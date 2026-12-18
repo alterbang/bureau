@@ -1,0 +1,68 @@
+export function initializeServiceRestart({
+  document, window, fetch, readApiResponse, showNotice, isBusy,
+  setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout,
+}) {
+  const restartServiceBtn = document.getElementById("restartServiceBtn");
+  const restartServiceStatus = document.getElementById("restartServiceStatus");
+  restartServiceBtn.addEventListener("click", async () => {
+    if (isBusy()) {
+      showNotice(window.bureauI18n.t("notice.jobs.wait.restart"));
+      return;
+    }
+    if (!window.confirm(window.bureauI18n.t("dialog.service.restart"))) return;
+    restartServiceBtn.disabled = true;
+    restartServiceStatus.hidden = false;
+    restartServiceStatus.textContent = window.bureauI18n.t("service.restart.requesting");
+    let oldInstance;
+    try {
+      const response = await fetch("/api/service", { cache: "no-store" });
+      if (response.status === 401) { window.location.href = "/login.html"; return; }
+      const status = await readApiResponse(response);
+      if (!response.ok || !status.instance_id) {
+        throw new Error(status.error || window.bureauI18n.t("service.status.unavailable"));
+      }
+      oldInstance = status.instance_id;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const res = await fetch("/api/service/restart", {
+          method: "POST", headers: { "X-Bureau-Request": "1" },
+          signal: controller.signal,
+        });
+        if (res.status === 401) { window.location.href = "/login.html"; return; }
+        const data = await readApiResponse(res);
+        if (!res.ok) throw Object.assign(new Error(data.error || window.bureauI18n.t("service.restart.failed")), { rejected: true });
+      } catch (err) {
+        if (err.rejected) throw err;
+        // A lost response does not confirm the restart: verify the new instance.
+      } finally {
+        clearTimeout(timeout);
+      }
+      restartServiceStatus.textContent = window.bureauI18n.t("service.restart.waiting");
+      const deadline = Date.now() + 60000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3000);
+        try {
+          const res = await fetch("/api/service", { cache: "no-store", signal: controller.signal });
+          if (res.status === 401) { window.location.href = "/login.html"; return; }
+          const data = await readApiResponse(res);
+          if (res.ok && data.instance_id && data.instance_id !== oldInstance) {
+            window.location.reload();
+            return;
+          }
+        } catch (_error) {
+          // The service may be unreachable during the restart.
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
+      throw new Error(window.bureauI18n.t("service.restart.notConfirmed"));
+    } catch (err) {
+      restartServiceStatus.textContent = err.message;
+    } finally {
+      restartServiceBtn.disabled = false;
+    }
+  });
+}

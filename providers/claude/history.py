@@ -1,0 +1,195 @@
+"""Reading Claude native sessions and transcripts."""
+
+import json
+import os
+from pathlib import Path
+
+from .models import claude_iso_from_ms, claude_message_text, claude_session_title
+
+
+def session_file(chat_id, projects_dir, valid_session):
+    if not valid_session(chat_id) or not projects_dir.is_dir():
+        return None
+    for path in projects_dir.glob(f"*/{chat_id}.jsonl"):
+        if path.is_file() and path.resolve().parent.parent == projects_dir.resolve():
+            return path
+    return None
+
+
+def read_chat(chat_id, session_file, *, translate):
+    """Project the native Claude transcript into Bureau history format."""
+    from claude_agent_sdk import get_session_info, get_session_messages
+
+    path = session_file(chat_id)
+    if path is None:
+        return None
+    info = get_session_info(chat_id)
+    if info is None:
+        return None
+    # SessionMessage does not expose timestamps: read them from transcript lines.
+    transcript_metadata = {}
+    with path.open(encoding="utf-8") as transcript:
+        for line in transcript:
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            if isinstance(entry.get("uuid"), str):
+                origin = entry.get("origin")
+                transcript_metadata[entry["uuid"]] = {
+                    "timestamp": entry.get("timestamp") or "",
+                    "origin_kind": origin.get("kind") if isinstance(origin, dict) else None,
+                }
+    messages = []
+    for item in get_session_messages(chat_id):
+        payload = item.message if isinstance(item.message, dict) else {}
+        metadata = transcript_metadata.get(item.uuid, {})
+        timestamp = metadata.get("timestamp", "")
+        if item.type == "user":
+            text = claude_message_text(payload.get("content"))
+            if text.strip():
+                message = {"role": "user", "content": text, "model": None,
+                           "ts": timestamp, "event_id": item.uuid}
+                if metadata.get("origin_kind") == "task-notification":
+                    message.update(
+                        role="status",
+                        status_title=translate("provider.claude.history.taskNotification"),
+                    )
+                messages.append(message)
+            continue
+        content = payload.get("content") if isinstance(payload.get("content"), list) else []
+        thought = "\n\n".join(block["thinking"] for block in content
+                              if isinstance(block, dict) and block.get("type") == "thinking"
+                              and isinstance(block.get("thinking"), str)
+                              and block["thinking"].strip())
+        if thought:
+            messages.append({"role": "thought", "content": thought, "model": None,
+                             "ts": timestamp, "event_id": None})
+        text = claude_message_text(content)
+        if text.strip():
+            messages.append({"role": "bot", "content": text, "model": payload.get("model"),
+                             "ts": timestamp, "event_id": item.uuid})
+    created_at = claude_iso_from_ms(info.created_at) or claude_iso_from_ms(info.last_modified)
+    return {
+        "id": chat_id,
+        "title": claude_session_title(info),
+        "created_at": created_at,
+        "last_message_at": claude_iso_from_ms(info.last_modified) or created_at,
+        "cwd": info.cwd,
+        "messages": messages,
+        "first_model": next((message["model"] for message in messages
+                             if message["role"] == "bot" and message["model"]), None),
+    }
+
+
+def native_sessions(valid_session):
+    from claude_agent_sdk import list_sessions
+
+    sessions = []
+    for info in list_sessions():
+        if not valid_session(info.session_id):
+            continue
+        created_at = claude_iso_from_ms(info.created_at) or claude_iso_from_ms(info.last_modified)
+        sessions.append({
+            "id": info.session_id,
+            "title": claude_session_title(info),
+            "created_at": created_at,
+            "last_message_at": claude_iso_from_ms(info.last_modified) or created_at,
+            "cwd": str(info.cwd) if info.cwd else None,
+        })
+    return sessions
+
+
+def fork_to_directory(chat_id, source_directory, target_directory, title, *,
+                      valid_session, session_file, projects_dir, logger):
+    from claude_agent_sdk import fork_session, project_key_for_directory
+
+    forked_id = None
+    fork_path = temp_path = target_path = None
+    temp_created = target_created = False
+    complete = False
+    try:
+        result = fork_session(
+            chat_id, directory=str(source_directory), title=title,
+        )
+        forked_id = result.session_id
+        if not valid_session(forked_id):
+            raise ValueError("ID della sessione Claude copiata non valido")
+        fork_path = session_file(forked_id)
+        if fork_path is None:
+            raise FileNotFoundError("la sessione Claude copiata non è stata creata")
+        # The path must match target_path built under the resolved root:
+        # aliases (8.3 short names, symlinks, "..") must resolve identically.
+        fork_path = fork_path.resolve()
+
+        projects_root = projects_dir.resolve()
+        target_project = projects_root / project_key_for_directory(str(target_directory))
+        target_project.mkdir(parents=True, exist_ok=True)
+        if target_project.resolve() != target_project:
+            raise ValueError("directory progetto Claude non valida")
+        target_path = target_project / f"{forked_id}.jsonl"
+        temp_path = target_project / f".{forked_id}.jsonl.tmp"
+
+        if source_directory != target_directory:
+            changed_directory = False
+            with fork_path.open(encoding="utf-8") as transcript:
+                entries = []
+                for line in transcript:
+                    entry = json.loads(line)
+                    if not isinstance(entry, dict):
+                        raise ValueError("cronologia Claude non valida")
+                    entry_directory = entry.get("cwd")
+                    if isinstance(entry_directory, str) and entry_directory:
+                        try:
+                            matches_source = (
+                                Path(entry_directory).expanduser().resolve()
+                                == source_directory
+                            )
+                        except (OSError, RuntimeError, ValueError):
+                            matches_source = False
+                        if matches_source:
+                            entry["cwd"] = str(target_directory)
+                            changed_directory = True
+                    entries.append(json.dumps(entry, ensure_ascii=False))
+            if not changed_directory:
+                raise ValueError("la cronologia Claude non contiene la directory di origine")
+            # Always write JSONL with LF, even on Windows (text mode would write CRLF).
+            with temp_path.open("x", encoding="utf-8", newline="\n") as transcript:
+                temp_created = True
+                transcript.write("\n".join(entries) + "\n")
+            os.chmod(temp_path, 0o600)
+            if target_path == fork_path:
+                os.replace(temp_path, fork_path)
+                temp_created = False
+            else:
+                if target_path.exists():
+                    raise FileExistsError("la sessione copiata esiste già")
+                os.replace(temp_path, target_path)
+                target_created = True
+                temp_created = False
+                fork_path.unlink()
+        elif target_path != fork_path:
+            if target_path.exists():
+                raise FileExistsError("la sessione copiata esiste già")
+            os.replace(fork_path, target_path)
+            target_created = True
+            fork_path = target_path
+
+        complete = True
+        return forked_id
+    finally:
+        if not complete:
+            for path, created in (
+                (temp_path, temp_created),
+                (target_path, target_created),
+                (fork_path, forked_id is not None),
+            ):
+                if path is not None and created:
+                    try:
+                        path.unlink(missing_ok=True)
+                    except OSError:
+                        logger.exception(
+                            "Impossibile rimuovere la copia Claude incompleta %s", path
+                        )

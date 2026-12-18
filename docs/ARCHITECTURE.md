@@ -1,0 +1,841 @@
+# Architettura e decisioni tecniche
+
+Scopo e configurazione nel [README](../README.md), verifiche in
+[TESTING](TESTING.md). Qui restano vincoli non ovvi e decisioni, non un
+inventario delle route; codice e test prevalgono sulle descrizioni.
+
+## Componenti
+
+- [app.py](../app.py): bootstrap del servizio; costruisce `Config`, crea
+  l'applicazione ASGI e avvia Uvicorn con TLS. Il codice di uscita permette al
+  supervisore di rilanciare il servizio quando il riavvio è richiesto dalla UI.
+- [bureau/web/app.py](../bureau/web/app.py): factory `create_app(config)`;
+  costruisce FastAPI. Il lifespan inizializza il runtime, applica migrazioni e
+  recuperi e, in chiusura, termina job, provider e risorse.
+- `bureau/core/` contiene configurazione, accesso SQLite, migrazioni numerate,
+  sicurezza, runtime dei job, provider e rewind; `bureau/services/` raccoglie
+  i servizi applicativi estratti.
+- [static/app.js](../static/app.js), `static/modules/` e [index.html](../static/index.html):
+  frontend vanilla con moduli ES, fetch, SSE e Markdown, senza build. `render_static_page`
+  sostituisce `{{hostname}}` con l'hostname del server, con escaping HTML e
+  `Cache-Control: no-cache`.
+  La barra laterale e il tour usano `static/Bureau Logo Small.png`; il clic sul
+  logo o sul nome Bureau apre `static/Bureau Logo.png` con la presentazione
+  localizzata.
+- [requirements/base.txt](../requirements/base.txt) elenca le dipendenze
+  comuni; `requirements/copilot.txt` e `requirements/claude.txt` isolano gli
+  SDK opzionali. L'aggregatore [requirements.txt](../requirements.txt)
+  conserva l'installazione completa. [constraints.txt](../constraints.txt)
+  registra le versioni verificate; `utilities/refresh-constraints.sh`
+  aggiorna il registro completo. FastAPI e Uvicorn servono HTTPS su Linux e
+  Windows; Werkzeug genera e verifica gli hash delle password.
+- [compatibility.json](../compatibility.json) registra le versioni delle CLI
+  verificate; `/api/versions` le confronta con quelle rilevate e con le versioni
+  SDK nei vincoli. Il confronto è informativo: una differenza non blocca l'uso.
+- Non c'è CI: le verifiche si eseguono sugli host reali, Linux e Windows;
+  comandi e limiti sono descritti in [TESTING](TESTING.md).
+- Copilot SDK avvia il runtime CLI locale autenticato; Copilot Studio usa Direct Line
+  dal backend; Claude usa il CLI Claude Code tramite Claude Agent SDK; Codex usa
+  il proprio app-server locale via stdio; Antigravity usa `agy acp` via stdio.
+  Rete e gestore del servizio sono configurazioni dell'host.
+
+Le risposte testuali oltre 1 KiB sono compresse con gzip se accettato dal
+client e se riduce il corpo, senza nuove dipendenze. Streaming/SSE e immagini
+(inclusi SVG) restano invariati. `Vary: Accept-Encoding` vale anche per le
+varianti non compresse e i 304 degli asset statici; le risposte compresse non
+riusano l'ETag della variante originale.
+
+## Lingua e cataloghi
+
+`bureau/services/locales.py` compone i cataloghi del core e dei provider
+senza importare gli SDK. La lingua è memorizzata in `bureau_settings` per
+l'intera istanza: il catalogo pubblico usa `Accept-Language` finché il primo
+accesso autenticato non inizializza la scelta; il cambio successivo richiede
+autenticazione. Le risposte linguistiche non sono memorizzate nella cache.
+
+I servizi emettono chiavi e parametri serializzabili per i messaggi Bureau;
+il confine HTTP risolve i marker nella lingua corrente. I risultati e i
+progressi persistiti dei job conservano i marker, così la lettura dopo un
+cambio lingua non modifica né riesegue il lavoro. Dati e diagnostiche
+originali dei provider restano invariati. Gli stati Bureau nelle cronologie
+native sono proiettati nella lingua corrente senza modificare i transcript;
+le chiavi dei titoli non assegnati restano nella UI, non nello storage nativo.
+Il backend compone titolo e corpo
+delle push nella lingua corrente al momento dell'invio; il service worker
+mostra il payload senza catalogo locale. `static/i18n-bootstrap.js` carica
+il catalogo prima degli script della pagina e applica i testi dichiarativi.
+
+Il tour è un dialogo della UI autenticata (`static/modules/guided-tour.js`).
+Si avvia al primo caricamento autenticato e conserva nel browser soltanto
+il marker di avvio. È riapribile dalla scheda Guida nelle Impostazioni.
+Mostra temporaneamente le sezioni, si posiziona accanto ai controlli reali
+e usa esempi locali quando mancano dati. Non aziona i controlli e non crea
+endpoint o stream. All'uscita ripristina la vista e il focus precedenti.
+
+## Struttura dei moduli
+
+`bureau/core/config.py` costruisce una configurazione immutabile a partire
+dall'ambiente, inclusa una copia non modificabile delle variabili necessarie ai
+processi figli. La factory passa `Config` al runtime web; i moduli non
+ricostruiscono percorsi o binari rileggendo l'ambiente.
+
+`bureau/core/db.py` apre le connessioni SQLite con WAL e `busy_timeout`.
+`bureau/core/migrations.py` applica le migrazioni numerate in transazione e
+`startup_recovery()` ripristina gli stati non terminali a ogni avvio. Il
+bootstrap importa `app.py` senza creare file o aprire il database: migrazioni e
+recuperi vengono eseguiti nel lifespan, all'avvio dell'applicazione.
+
+Ogni istanza FastAPI prende in prestito dal lifespan il loop già avviato da
+Uvicorn: in produzione non crea un secondo thread o loop. Su Windows Uvicorn
+usa `ProactorEventLoop` per supportare le pipe dei processi figli. Job e
+provider condividono il loop; le route sincrone lavorano su worker e vi
+accedono tramite il ponte dell'host, mentre sul loop si usa `await`.
+All'arresto il runtime attende le richieste in corso, chiude prima i job e poi
+gli adapter; la chiusura del loop e dell'executor resta al server.
+
+Sul loop `db.run_async()` esegue ogni unità SQLite interamente su un worker,
+con connessione aperta e chiusa nello stesso thread. Una transazione, incluso
+`BEGIN IMMEDIATE`, non attraversa un `await`; non si trasferiscono `g`,
+connessioni o cursori. Annullare l'attesa non annulla un commit già in corso:
+riconciliare dal DB, senza ripetere operazioni. Anche HTTP sincrono, push,
+filesystem pesante e altri I/O bloccanti vanno delegati per operazioni finite.
+
+`bureau/web/runtime.py` registra router FastAPI per autenticazione, chat, job,
+comandi, impostazioni, statistiche, push, trasferimenti e pagine statiche. I
+servizi per istanza vengono conservati nello stato dell'applicazione; le route
+sincrone vengono eseguite su worker. Il middleware ASGI applica sessione,
+autenticazione e log; OpenAPI, Swagger e ReDoc sono disattivati.
+`providers/claude/`, `providers/codex/` e
+`providers/antigravity/` contengono runtime, conversione dei dati e lettura
+delle sessioni; `providers/studio/` gestisce Direct Line e le conversazioni
+Studio. Codex e Antigravity condividono il trasporto `providers/jsonrpc.py`.
+`providers/registry.py` mantiene il catalogo e le capability condivise; gli
+adapter incapsulano le operazioni specifiche dei runtime. L'adapter
+`providers/copilot/integration.py` collega le sessioni native alle operazioni
+Copilot condivise. Il catalogo è esposto da `/api/providers`; non esiste una
+scoperta automatica dei provider. Selettore, impostazioni, modalità, cataloghi
+modelli e azioni della chat usano le capability dichiarate dal catalogo.
+Il core delega ai moduli le operazioni specifiche e non presume che un SDK sia
+installato: i requisiti Python sono separati in `base.txt` e nei file dei
+provider che ne hanno bisogno. Un modulo assente o non caricabile resta
+indisponibile senza impedire l'avvio o cancellare le sue sessioni e preferenze;
+le statistiche di un altro provider non devono dipendere da esso.
+
+I test costruiscono applicazioni isolate con la factory e una configurazione
+temporanea. `TestClient` gestisce il lifespan per i test di route; le verifiche
+dei comportamenti osservabili usano richieste e risposte su un listener Uvicorn
+locale, anche HTTPS. I test dei servizi e dei provider iniettano dipendenze
+simulate. Le prove con i runtime reali dei provider restano opt-in, come
+descritto in [TESTING](TESTING.md).
+
+I componenti estratti ricevono il logger dal runtime oppure usano
+`logging.getLogger(__name__)`. Se un test raggiunge un simbolo di terze parti
+tramite il backend e l'import si sposta, si corregge il test importando dalla
+libreria, non si reintroduce l'import in `app.py`.
+
+Il livello dei log Python è persistito in `bureau_settings` e si applica subito:
+predefinito ERROR, selezionabili anche WARNING e INFO. Il log di accesso è un
+middleware ASGI (logger `bureau.access`), indipendente dal server:
+classifica le risposte 4xx/5xx come ERROR e le altre come INFO. Alcuni avvisi
+non compaiono nel browser; il filtro non controlla output esterni o log del
+gestore del servizio.
+
+Il bootstrap i18n carica l'entry ES una sola volta dopo il catalogo; il login
+pubblico non importa l'app privata. `static/app.js` compone i moduli in
+`static/modules/`, che i test Node importano direttamente.
+
+## Dati e continuità
+
+I dati Bureau stanno in `~/.bureau/` su Linux e `%LOCALAPPDATA%\Bureau`
+su Windows; sessioni, configurazione, consumi e lock Copilot restano in
+`~/.copilot/` (su Windows `%USERPROFILE%\.copilot`). La factory esegue la
+migrazione iniziale una sola volta in transazione e usa `PRAGMA user_version`;
+il recupero di coda e rewind viene eseguito a ogni avvio.
+
+Copilot usa `list_sessions()` per l'elenco e `get_events()` per sessioni senza
+transcript locale o con un turno attivo. Negli altri casi legge
+`session-state/<id>/events.jsonl`. In tutti i casi la fonte è la sessione nativa,
+riprendibile da browser e CLI, anche se
+creata fuori da Bureau. I nomi restano in `workspace.yaml`, perché l'SDK
+non espone la rinomina.
+L'eliminazione usa `delete_session()`. Formato dei file e protocollo SDK sono
+dipendenze esterne, da ricontrollare a ogni aggiornamento.
+`legacy_image_response_suffix` filtra il suffisso delle istruzioni sulle
+immagini solo in lettura, senza modificare i prompt o gli eventi salvati.
+
+`bureau.db` conserva impostazioni per chat, `mcp_servers`, progressi e
+risultati testuali in `chat_jobs`, l'indice della sidebar
+(`native_session_cache`) e i marker `auto_model_responses`. L'indice riusa
+titolo, date e modello finché dimensione e mtime di `events.jsonl` e
+`workspace.yaml` non cambiano; altrimenti rilegge la sessione. Il marker Auto
+resta nel DB per essere condiviso tra browser. `GET /api/chats` espone cwd e
+`job_id` dei lavori in corso, che il frontend adotta aprendo una chat attiva da
+un'altra scheda o dopo un reload.
+
+Solo le chat Studio hanno cronologia propria (`studio_messages`) e token di
+conversazione cifrati. Le cronologie non si convertono tra provider: cambiare
+provider avvia una nuova chat; le modalità disponibili dipendono dal provider.
+
+### Comandi locali
+
+`/help`, `/cwd`, `/git` e `/autoname` sono gestiti da `/api/command`.
+La selezione di provider e modello avviene nella sidebar; l'azione Copia nel
+menu accanto alla sessione apre il selettore di directory e crea un fork nativo
+delle chat Copilot o Claude, con cronologia indipendente e directory di lavoro
+di destinazione, senza inviare prompt o consumare crediti per la copia.
+Copilot usa l'API sperimentale `client.rpc.sessions.fork` dell'SDK fissato,
+poi riprende la sola copia e ne persiste la directory con
+`session.rpc.metadata.set_working_directory`, prima di rilasciarla senza
+continuare lavori pendenti. Per titoli non accettati dall'SDK usa un nome
+temporaneo e ripristina quello originale nel workspace dopo il rilascio.
+La sola opzione `working_directory` di resume non aggiorna `workspace.yaml`.
+Gli errori del runtime sono espliciti, senza
+ricostruire o riassumere la cronologia come ripiego. I marker Auto sono
+duplicati nel DB; job, code e consumi non vengono duplicati.
+
+L'invio tra istanze usa `POST /api/chats/<id>/send` e l'API ricevente
+`POST /api/chat-transfers`, autenticata con bearer token condiviso configurato
+in Impostazioni e cifrato nella directory `bureau_chat_transfer/` dei dati
+Bureau. Invio e test usano una porta HTTPS del destinatario distinta
+dall'hostname, predefinita a `7891`, indipendentemente dalla porta del mittente.
+Il mittente non verifica certificato e hostname del destinatario: un
+impostore può intercettare token e cronologia, quindi la funzione è destinata
+solo a una rete privata fidata. Motivo: ogni istanza ha una propria CA
+autofirmata e la verifica richiederebbe di installare la CA di ogni
+destinatario sul sistema di ogni mittente. Il token autentica il mittente,
+non il destinatario. Le altre connessioni non cambiano. Il mittente crea un fork nativo
+temporaneo e invia soltanto il transcript Copilot `events.jsonl` o il JSONL
+Claude, compresso in gzip binario
+(protocollo 3, con hostname mittente nei metadati in un header separato);
+rimuove il fork locale dopo
+l'esito. Il destinatario limita il corpo compresso a 51 MiB e la decompressione
+a 50 MiB, quindi registra il transcript come nuova chat nella directory
+`bureau@<hostname-mittente>` creata nella directory dati Bureau e assegna
+permessi predefiniti. Per
+Copilot ricostruisce il workspace nativo necessario alla ripresa della sessione.
+La ricezione aggiorna nella stessa transazione una revisione persistente:
+le pagine aperte la controllano periodicamente e ricaricano la lista solo
+quando cambia, senza ricaricare la chat.
+Non trasferisce file, allegati, impostazioni, job o consumi. Entrambe le
+istanze devono usare il protocollo 3; le versioni SDK
+devono restare compatibili con il formato nativo.
+
+`/autoname` invia gli ultimi scambi testuali al runner configurato (per ora
+Copilot Studio) in una conversazione Direct Line temporanea e applica il solo
+titolo restituito alla sessione originale. Il contesto è limitato agli ultimi
+24 messaggi e 12.000 caratteri.
+
+`/cwd` imposta `working_directory` quando il provider consente il cambio.
+Senza argomenti apre un selettore limitato a Home, directory del servizio e
+directory della chat. Se non c'è una chat attiva o pendente, il frontend ne
+crea una con il provider selezionato, se supporta la directory di lavoro.
+
+`POST /api/new-chat` registra subito la riga in `chats` con la
+`working_directory`: quella della chat aperta, passata come `source_chat_id`, o
+quella del servizio se manca o non esiste più. La risposta riporta la directory,
+così la barra in basso la mostra prima del primo messaggio. Le righe delle chat
+Copilot mai avviate non compaiono nell'elenco, costruito dalle sessioni native.
+
+`/git` individua il repository dalla directory della chat e lancia Git con
+argomenti separati (senza shell), timeout e prompt interattivi disabilitati.
+L'ispettore mostra `/git status` all'apertura, al termine dei lavori e dopo
+comandi Git o cambi di directory; l'elenco include i singoli file non tracciati.
+`/git pull` aggiorna il branch corrente solo con albero di lavoro pulito e senza
+job Bureau o sessioni CLI Copilot attivi nel repository.
+Commit chiede se includere solo lo staged quando esiste, altrimenti esegue
+`git add .`; senza messaggio genera il subject con lo stesso runner selezionato
+per `/autoname`, inviando il diff staged a una conversazione Direct Line
+temporanea. Il prompt usa riepilogo ed estratto oltre 100 kB per limitarne la
+dimensione. Le richieste di autoname e commit non vengono aggiunte alle
+cronologie di Bureau; Copilot Studio può usare le azioni configurate e Bureau
+non misura l'eventuale consumo di token.
+Prima di eseguire commit, pull e push, Bureau seleziona il proprietario del
+remoto GitHub con `gh auth switch --hostname github.com --user <proprietario>`.
+Il remoto segue `branch.<nome>.pushRemote`, `remote.pushDefault`,
+`branch.<nome>.remote`, poi `origin` o l'unico remoto; usa gli URL di push,
+incluse le riscritture Git. Remoti GitHub con proprietari diversi sono ambigui.
+Per pull usa invece `branch.<nome>.remote` e gli URL di fetch.
+Senza remoti o con remoti non su `github.com`, non cambia account. Se il
+proprietario non è un account autenticato in `gh`, usa l'account predefinito
+impostato in Bureau, se presente. Il login resta manuale: account assente,
+errore di switch o token d'ambiente che prevale sull'account bloccano
+l'operazione; per commit le modifiche restano staged.
+Il cambio viene notificato anche se il comando Git successivo fallisce.
+Un lock globale serializza switch e comando Git tra le richieste Bureau,
+ma non protegge da cambi effettuati da CLI o altri processi.
+Non cambia autore Git, credenziali/helper HTTPS né chiavi SSH: per push HTTPS
+Git deve già usare le credenziali di `gh`; su SSH vale la configurazione SSH.
+Cambio ed eliminazione di branch sono rifiutati con worktree sporco o con job
+Bureau o sessioni CLI Copilot attivi nello stesso repository; l'eliminazione
+è quella sicura di Git.
+
+`/git release <messaggio>` propone la patch successiva al tag stabile locale o
+remoto più alto, oppure `v0.1.0`. Prima e dopo la conferma verifica repository,
+branch, commit, pulizia e tag; richiede il branch già presente su `origin` e
+credenziali di scrittura del servizio per Git e `gh`. Crea un tag annotato e
+una release stabile senza sovrascrivere tag. Errori successivi alla creazione
+del tag richiedono un controllo manuale, senza pulizia o retry automatici.
+
+## Consumi e statistiche
+
+I crediti Copilot si leggono in sola lettura da `session-store.db`:
+gli eventi `assistant.usage` sono effimeri. Il costo del turno si
+aggrega tra timestamp utente e compare sull'ultima risposta; dati mancanti non
+valgono zero.
+
+`attach_message_usage()` calcola la quota cache come
+`100 * SUM(cache_read_tokens) / SUM(input_tokens)` su `assistant_usage_events`,
+tool e sottoagenti inclusi: quota ponderata dei token di input, non media delle
+chiamate né risparmio economico. Si pubblica solo con denominatore positivo e
+contatori validi su tutte le righe del turno; una riga incompleta la rende
+indisponibile. Cache e costo sono indipendenti; lo schema legacy senza colonne
+cache mantiene i crediti. Durante un job SDK, `session.usage_info` fornisce
+contesto e limite, mostrati solo mentre il job è attivo e mai salvati.
+
+`GET /api/statistics/local` legge `assistant_usage_events` senza creare tabelle,
+raggruppa per `created_at` nel fuso IANA del server e somma i costi come interi
+`total_nano_aiu`, convertiti in AI Credits solo al confine API. Valori non
+forniti per tutte le righe restano null; un modello assente ha la voce
+«Modello non disponibile». I dati coprono solo eventi ancora presenti: uno zero
+significa nessuna registrazione, non zero consumo. Risposte e catalogo prezzi
+hanno una cache in memoria di 60 secondi; DB assente, schema incompatibile o
+errore di lettura producono JSON non-2xx, non zeri.
+
+`GET /api/statistics/codex/account` inoltra `account/usage/read` all'app-server
+Codex e mostra il riepilogo globale dell'attività token dell'account (totale
+storico e metriche giornaliere). Non è una misura di costo o della quota residua.
+
+Nell'SDK fissato `account.getQuota` espone snapshot di richieste, non una
+dotazione in AI Credits. `GET /api/statistics/account` interroga l'account
+autenticato a ogni aggiornamento: la ciambella mostra la percentuale consumata
+e il residuo per le quote finite positive, con richieste usate/incluse,
+rinnovo ed extra separati dai consumi locali. Quote illimitate, nulle o assenti
+non producono percentuali inventate; gli errori SDK producono JSON non-2xx.
+`models.list` dà prezzi correnti, non il costo storico. Il dettaglio SDK
+facoltativo riprende solo la sessione richiesta, rifiuta quelle occupate e usa
+`continue_pending_work=False` senza recupero transcript; un contesto non
+inizializzato resta indisponibile, senza prompt di inizializzazione.
+
+## Invio, recupero e permessi
+
+La UI invia FormData a `/api/chat/stream` con `async=true` e un `request_id`
+UUID; il backend registra il job, risponde `202` e avvia un task. Una sola
+connessione SSE autenticata per pagina riceve lo stato dei job di tutte le
+chat, senza polling periodico in condizioni normali. Lo stesso ID recupera il
+job invece di duplicarlo; un indice SQLite ammette un solo job attivo per chat,
+mentre chat distinte procedono in parallelo. Al termine la UI rilegge la
+cronologia. `sessionStorage` conserva solo i job della scheda e lo stato visuale
+minimo, mai il testo parziale.
+
+Ogni factory possiede un hub in memoria con cursore generazione/sequenza e
+replay limitato a 512 eventi e 4 MB. Lo snapshot fissa il cursore prima della
+lettura, serializzata con la lettura e pubblicazione degli stati senza bloccare
+il provider; se il cursore è scaduto, il buffer trabocca o il processo cambia,
+lo stream richiede una risincronizzazione e il browser riconcilia la lista e
+i job noti tramite GET. `Last-Event-ID` permette la ripresa nativa; in caso
+di errore il browser riconcilia i job e riapre lo stream ogni cinque secondi
+per cinque tentativi, poi ogni trenta finché resta disconnesso. Al ritorno
+online o in primo piano riallinea i job e riapre lo stream. Il nuovo stream
+riceve uno snapshot; i job noti vengono riconciliati tramite GET anche alla
+riapertura. Gli errori di connessione sono visibili, la sessione scaduta
+riporta al login e nessun prompt viene reinviato automaticamente. Il limite
+HTTP/1.1 di connessioni è condiviso dalle schede della stessa origine.
+
+I job sopravvivono alla disconnessione, non al processo: al recupero i job
+con PID non più attivo diventano errori, senza reinvio del prompt. La variante
+SSE diretta (senza `async=true`) termina invece il runner alla chiusura del
+flusso.
+
+Le modalità di Copilot sono Ask, Agent e Autopilot: Ask esclude gli
+strumenti operativi, Agent concede tutti i permessi in modalità interattiva e
+Autopilot in quella autonoma. Sono deleghe al runner, non sandbox. `chats.mode`
+distingue Agent e Autopilot dopo il reload. L'approvazione di un piano
+pendente (`pending_plan`, `/api/chat/plan/*`) non è un'autorizzazione per
+singola operazione. Claude offre anche la modalità Plan. Il ruolo `plan` è
+una proiezione sulla cronologia, non un archivio di approvazioni.
+
+I server MCP abilitati passano all'SDK con `mcp_servers` (stdio e
+HTTP Streamable; remoti solo HTTPS salvo loopback). In Agent e Autopilot
+`#nome-server` seleziona i server del turno, altrimenti valgono tutti gli
+abilitati; Ask e Copilot Studio li escludono. Skill e plugin sono impostazioni
+globali della CLI, verificate rileggendo l'elenco; policy del repository possono
+prevalere.
+
+Le preferenze di visibilità (attività, tool, Thought) sono solo CSS e
+`localStorage`: non cambiano eventi o richieste.
+
+## Runner SDK
+
+L'SDK è obbligatorio per Copilot. Il controllo di disponibilità verifica la presenza
+del pacchetto e rileva la versione della CLI. All'avvio il client verifica
+il protocollo 4 senza inviare prompt; gli errori sono
+espliciti. Per verificare la versione usata dal servizio eseguire
+`copilot --no-auto-update --version` con lo stesso binario: la CLI interattiva
+può eseguire una versione aggiornata in cache. La versione del runtime non è fissata.
+
+`chat_jobs.runner` distingue i lavori Copilot SDK, Claude, Codex, Antigravity
+e Copilot Studio. Le chat Copilot usano `provider = 'copilot'` e un solo
+runtime modulare; `cli` viene accettato come alias legacy in ingresso e
+convertito durante la migrazione dei record. L'elenco interroga il profilo
+nativo una sola volta. Il formato di trasferimento mantiene `cli` come
+identificatore compatibile del tipo di cronologia Copilot, non come runner.
+
+## Runner Antigravity
+
+`AntigravityManager` avvia `agy acp` su stdio e usa ACP per sessioni, modelli,
+streaming e interruzione. L'integrazione è stata verificata con CLI 1.5.19;
+non usa un SDK Python. L'elenco importa anche sessioni native; la cronologia
+usa `session/load` in un processo separato, senza alterare il turno in corso.
+La cancellazione usa `agy conversations clean` sull'ID selezionato. Non aprire
+la stessa sessione contemporaneamente nella CLI e in Bureau.
+
+Solo Agent è disponibile: Bureau approva automaticamente le richieste ACP
+`allow_once`, inclusi comandi e scritture, fermandosi se non è disponibile
+un'opzione riconosciuta. Eventuali policy native restano applicabili. MCP e
+personalizzazioni seguono la configurazione della CLI, non quella di Copilot.
+Il catalogo proviene da una sessione ACP: la presenza di un modello non
+garantisce che l'account possa utilizzarlo. «Modello corrente Antigravity»
+lascia invariata la scelta del runtime, anche dopo un modello esplicito.
+
+L'interruzione è confermata solo dalla risposta `cancelled`; un esito incerto
+blocca ulteriori invii nella sessione fino al riavvio. Bureau non ritenta i
+prompt. Sono supportati testo e immagini; ACP fornisce contesto corrente
+(`usage_update`), utilizzo token del turno (`session/prompt`) e modello attivo
+per «Modello corrente Antigravity», mentre la cronologia integra timestamp,
+modello e quota cache (`cache_read / (input + cache_read)`) dal transcript
+locale di Antigravity quando i turni corrispondono a `session/load`. Non sono
+disponibili crediti/costi, rinomina, rewind, copia con cronologia, coda,
+steering e statistiche di consumo.
+
+## Runner Codex
+
+`CodexManager` mantiene una connessione JSON-RPC allo
+[`app-server` ufficiale](https://developers.openai.com/codex/app-server/) via
+stdio, senza porte aggiuntive, SDK Python o shell intermediaria. Inizializza
+una volta il protocollo e separa risposte RPC ed eventi per sessione. Il
+trasporto usa sottoprocessi asyncio, letture concorrenti e scritture
+serializzate; EOF e crash sbloccano gli attendenti. Compatibilità
+verificata con Codex CLI 0.169.0; l'interfaccia resta sperimentale, gli errori di
+protocollo sono espliciti e i prompt non vengono ritentati.
+
+La nuova chat riceve subito l'ID nativo da `thread/start`; `thread/resume`
+riprende quelle non caricate dal processo corrente. La cronologia viene da
+`thread/turns/list` con item completi e paginazione, non da SQLite o dal parsing
+dei file interni. L'elenco usa `thread/list` e importa anche sessioni CLI, exec
+ed editor, escludendo quelle classificate come sottoagenti. Le chat vuote non
+sono ancora materializzate nel runtime: dopo un riavvio vanno ricreate.
+Rinomina ed eliminazione usano le API native; `/cwd`, `/git` e `/autoname`
+riusano i flussi Bureau. Il catalogo è quello di `model/list`, separato da
+Copilot; `auto` interno significa modello predefinito del runtime, non selezione
+automatica multimodello o Fusion.
+
+Ask usa `read-only` e può leggere file/eseguire strumenti: **non** equivale ad
+Ask senza strumenti di Copilot. Agent usa `danger-full-access`, quindi senza
+sandbox. Tutte le modalità impostano `approvalPolicy=never`: le operazioni
+vietate dal sandbox falliscono, senza approvazione automatica delle escalation.
+MCP, skill, plugin e istruzioni seguono la configurazione nativa Codex: la
+selezione `#server` e le impostazioni Copilot di Bureau non si applicano. Le
+policy del sandbox non rendono innocui MCP e hook configurati dall'utente, che
+devono essere fidati.
+
+Delta testuali, attività degli strumenti e riepiloghi di ragionamento alimentano
+i job esistenti. **Interrompi** invia `turn/interrupt`, ma solo
+`turn/completed` con stato `interrupted` conferma l'arresto; un timeout o una
+disconnessione non diventano successo. Un turno con esito incerto blocca ulteriori
+invii sulla stessa sessione fino al riavvio. Sono accettati testo e immagini;
+i file caricati sono temporanei, non un archivio degli allegati.
+
+Rispetto all'integrazione Copilot mancano in Bureau: domande/approvazioni
+interattive (una richiesta inattesa fallisce esplicitamente), steering e coda,
+Plan/Autopilot, rewind e copia con cronologia, livelli di ragionamento e Fusion,
+crediti e consumi per turno. Le statistiche Codex riguardano l'account.
+La cronologia Codex mostra gli scambi testuali e le immagini generate, ma
+non ricostruisce i pannelli tool/Thought o le anteprime degli allegati al reload.
+Sono limiti dell'integrazione, non necessariamente del CLI o del protocollo Codex.
+
+## Dettagli Copilot SDK
+
+Il selettore modelli interroga `/api/command` con `/model`, che chiama
+`list_models()`, aggiunge Auto se manca e restituisce un errore se il catalogo
+non è disponibile; gli ID sono validati e deduplicati nell'ordine del runtime.
+Il catalogo non garantisce disponibilità o quota.
+
+**Fusion.** Il catalogo dei tier esiste solo per sessione
+(`session.rpc.model.list().auto`): `GET /api/copilot/auto-tiers` crea una
+sessione temporanea senza strumenti, la elimina e tiene il risultato 10 minuti.
+`Fusion (Auto)` e `Fusion High (Auto)` inviano entrambi `auto`, con High
+tradotto nell'ID del catalogo. Servono i flag interni non documentati
+`DYNAMIC_AUTO_TIERS` e `HYDRAFUSION_PLAN_V2` (`COPILOT_AUTO_TIER_FLAGS`): senza
+catalogo la route risponde 503, e `session.auto_tier_switch_failed` fa fallire
+il turno invece di proseguire col livello precedente. `chats.auto_tier` ha tre
+stati: `NULL` mai scelto (nessun flag), `""` ritorno al predefinito, ID del
+tier richiesto con `set_auto_tier` prima di ogni turno. Una chat Auto
+resta `auto` per tutta la conversazione.
+
+**Ragionamento.** La tendina mostra solo `supported_reasoning_efforts` del
+modello (per Auto «Gestito da Fusion»); le API rifiutano livelli non pubblicati.
+`chats.reasoning_effort` è passato a create/resume solo per modelli espliciti.
+Alla ripresa Auto il runtime può conservare l'effort precedente: Bureau legge
+lo stato e, se presente, lo azzera con `session.model.switchTo` e
+`reasoningEffort: null` prima di applicare il tier. Il wrapper SDK omette i
+campi null, quindi per questa richiesta è necessario usare il client RPC grezzo.
+
+**Ciclo di vita.** `CopilotConnection` avvia pigramente un client e un runtime
+stdio sul loop dell'host, con lo stesso stato di occupazione, interazione
+e blocco delle sessioni. `bureau-sdk.lock` impedisce più proprietari sullo stesso
+profilo. Ogni turno esegue create/resume e poi `disconnect()`;
+l'apertura usa una sola lettura di `events.jsonl` quando disponibile e senza un
+turno SDK attivo, altrimenti legge gli eventi via RPC. Resume non riprende
+lavori pendenti né ripara transcript, e le sessioni CLI senza riga `chats` sono
+riprese, non ricreate. Permessi e modalità sono applicati via RPC prima
+dell'invio; Ask espone solo `ask_user` nei job asincroni. Autopilot usa
+`SessionMode.AUTOPILOT`; un idle intermedio non basta a chiudere il turno.
+`session.task_complete` conclude il lavoro; l'avviso
+`autopilot_continuation_limit` e `session.autopilot_stopped` lo terminano invece
+in errore, conservando il motivo dell'arresto senza inviare abort né far
+avanzare automaticamente la coda. L'arresto riguarda la richiesta Autopilot,
+non certifica l'inattività di eventuali attività in background del runtime.
+Il runner passa `config_directory`, `enable_config_discovery=True` ed
+`enable_skills=True` su create e resume: i default SDK non caricano le stesse
+skill della CLI.
+
+**Eventi e cronologia.** Delta, tool, errori e messaggi sono normalizzati nel
+contratto dei job. Gli eventi con `agentId` (sottoagenti) sono esclusi da
+risposte e cronologia. I timestamp sono millisecondi UTC, così i marker Auto
+corrispondono. La cronologia proietta `user.message`, `assistant.message`,
+`session.task_complete`, `session.info`, `session.warning` e `session.error`
+con testo; gli altri `session.*` sono lifecycle o telemetria. Gli
+`tool.execution_start` diventano pannelli Attività con nome, titolo
+e anteprime testuali, senza completamenti, header o argomenti opachi; il
+ridisegno durante i progressi non sposta lo scroll.
+
+**Thought.** Il runner chiede riepiloghi di ragionamento dettagliati e proietta
+solo `assistant.reasoning` e il `reasoningText` di `assistant.message`, senza
+duplicati, come sezioni Thought consecutive raggruppate. Sono riepiloghi del
+modello resi col parser Markdown sicuro: Bureau non ne genera né sostituisce
+di propri.
+
+**Generazione immagini.** La capability `image_generation` è distinta da
+`images` (allegati). L’invio passa per il turno normale: Copilot abilita
+`tools.image_generation` su create e resume con permessi completi fuori dal
+piano; Codex espone `imageGeneration` e Antigravity i blocchi immagine ACP.
+Gli adattatori proiettano gli eventi nativi in `tool.image` e in messaggi
+`image` con metadati `generation`, senza inviare i binari nei progressi.
+`GeneratedImages` conserva copie derivate degli originali (PNG, JPEG o WebP,
+massimo 32 MiB) in `generated-images/<chat>` nella configurazione di Bureau.
+La rotta autenticata `images/generated-<sha256>.<ext>` serve la copia anche
+con `?download=1`. La cronologia nativa permette di ricostruire la cache;
+eliminando la chat da Bureau vengono rimosse le copie.
+
+`/image` passa dalla normale rotta chat, non da `/api/command`: aggiunge
+istruzioni di generazione al prompt nativo e rifiuta l'esito testuale senza
+un `tool.image` generato. La cronologia nasconde le istruzioni aggiunte.
+Solo Copilot dichiara `image_generation_quality`: l'hook SDK imposta il
+livello sul tool nativo e il risultato ne verifica la conferma.
+Per Codex e Antigravity il livello si traduce in una richiesta di dettaglio
+visivo nel prompt: non è una qualità nativa confermata e non viene mostrato
+come tale nei metadati.
+
+**Anteprime `web_fetch`.** `WebFetchImages` correla avvio e completamento
+riuscito di `web_fetch` e mostra gli SVG statici come immagini separate, anche
+live. I frammenti raw contigui (`start_index`) dello stesso URL e turno si
+ricompongono solo senza buchi, fino a 1 MiB; XML, elementi o attributi attivi e
+riferimenti esterni sono rifiutati. L'endpoint autenticato
+`images/web-fetch-<sha256>.svg` ricostruisce il contenuto dagli eventi nativi,
+senza cache, richieste web o modifiche al transcript, con `nosniff`,
+`private, no-store` e CSP `default-src 'none'; sandbox`. Gli SVG arbitrari in
+`files/` restano vietati.
+
+In caso di timeout o chiusura dello stream SSE diretto, il runner esegue abort
+e detach; una pulizia non confermata blocca gli invii SDK fino al riavvio.
+SIGTERM e riavvio chiudono il gestore
+prima dell'uscita. La gestione di skill e plugin resta sulle API CLI, perché
+l'SDK non espone operazioni equivalenti.
+
+### Domande SDK
+
+Disponibili solo nei job SDK asincroni; SSE diretto resta non
+interattivo. Il provider collega `on_user_input_request` alle future del loop
+condiviso. `job_interactions` conserva solo dati operativi (ID della
+chat Bureau e della sessione SDK, generazione, payload, stato, risposta,
+scadenza, consegna) e si
+elimina con la chat. Gli accessi SQLite dal loop usano il confine su worker;
+nessuna transazione resta aperta durante un'attesa.
+
+Lo stato del job contiene `interactions` e `phase=waiting_for_user` /
+`delivering_response` lasciando `status=running`, così valgono unicità del job e
+blocchi su eliminazione e riavvio. Il browser mostra le domande solo nella chat
+d'origine, con `textContent`, senza salvarle nello storage.
+
+`POST /api/chat/jobs/<job_id>/interactions/<id>/resolve` richiede login, JSON e
+`X-Bureau-Request: 1`, e
+rifiuta Origin diverso e `Sec-Fetch-Site: cross-site`.
+Un aggiornamento condizionale su `pending` registra la prima scelta: ripeterla è
+idempotente, cambiarla dà 409; input non valido 400, assente 404, scaduta 410,
+runtime perso 409 (`runtime_lost`), conferma incerta 503 (`delivery_uncertain`)
+senza nuovi tentativi.
+
+Stati: `pending -> resolving -> resolved`; `pending -> expired/cancelled`;
+`interrupted` per richieste non consegnate a fine turno. `delivered_at` indica il
+tentativo di restituzione, non un ACK: la consegna è confermata solo da
+`user_input.completed`, e un turno concluso senza conferma è un errore. Un ID SDK
+non correlabile impedisce la domanda. La generazione fotografata sul job
+invalida le richieste dopo la ricreazione del gestore, anche con PID riutilizzato;
+i callback non si riprendono dopo un riavvio.
+
+Nella cronologia, sia da JSONL sia dagli eventi SDK, le chiamate `ask_user`
+diventano messaggi con titolo verde «Asked user» e domanda completa, fuori dal
+riquadro delle attività. Il completamento correlato mostra la risposta utente
+separatamente; il testo nativo «The user was unable to respond due to an error»
+è un errore, non una risposta, anche se il tool dichiara `success=true`.
+Questi messaggi non sono nuovi turni utente né punti di rewind e restano
+ricostruiti dalla sessione nativa, senza copie persistenti aggiuntive.
+Gli eventi nativi `abort` e le fasi Fusion annullate sono visibili nella
+cronologia con il motivo disponibile, senza assumere che una fase annullata
+implichi il fallimento dell'intero turno. Quando il job Bureau associato
+all'ID del messaggio registra una richiesta scaduta, l'evento di abort locale
+riporta anche tale dettaglio; senza questa correlazione resta il solo motivo
+nativo.
+
+I job Copilot asincroni non hanno timeout complessivo: in caso di successo
+terminano su idle o, in Autopilot, su `session.task_complete`.
+Le attese umane sono limitate a 15 minuti per domanda e 30 per job (clock
+monotono, attese simultanee non sommate).
+
+### Rewind SDK
+
+Solo per sessioni Copilot locali, tramite le API native
+`history.list_rewind_points`, `preview_rewind` e `rewind`. L'identità del punto è
+l'UUID dell'evento `user.message`, non ID messaggio, timestamp o posizione UI; le
+continuazioni Autopilot sono escluse. Il tracking file è attivo su create e
+resume; l'anteprima include solo modifiche dichiarate ripristinabili.
+
+`chat_rewind_previews` conserva revisioni opache a scadenza e digest di punti e
+anteprima; `chat_rewind_operations` solo metadati, esito minimo e impronta dei
+consumi interessati. Stesso ID e payload restituiscono lo stato registrato,
+payload diverso è conflitto. Le richieste mutative usano gli stessi controlli
+token/Origin/Sec-Fetch delle domande.
+
+Un lock per chat serializza le mutazioni HTTP, e un indicatore copre anche lo
+SSE diretto. Job SDK, domande o steering pendenti, piani ed elementi non terminali
+della coda (anche in pausa) impediscono il rewind. Un lock per repository
+coordina restore e comandi Git mutanti. La cronologia non viene mai riscritta
+direttamente.
+
+Esiti: `succeeded`, `partial`, `failed`, `uncertain`. La cronologia è
+considerata troncata solo se l'evento limite non c'è più dopo la chiamata; un
+esito parziale distingue troncamento e file saltati. Il browser recupera lo stesso
+ID operazione senza ritentare. Un'operazione `running` di un'altra istanza
+diventa `uncertain` tramite un identificatore d'istanza, non il PID; gli stati
+incerti bloccano nuove mutazioni e il riavvio. Una chat senza più messaggi
+continua a esistere con cronologia vuota.
+
+`session-store.db` resta in sola lettura: i consumi del turno rimosso sono
+correlati per rowid e fingerprint in `chat_rewind_operations`, così non migrano
+sull'ultimo turno visibile; se il troncamento non è confermato restano al turno
+presente.
+
+### Interruzione, steering e coda SDK
+
+`POST /api/chat/jobs/<id>/abort` è idempotente e distingue `requested`,
+`confirmed`, `uncertain`: conferma solo `session.idle` con `aborted=true`. Un
+timeout o una pulizia non riconciliata blocca la sessione fino al riavvio.
+`cancelled` conserva progressi e cronologia ma non annulla gli effetti dei tool;
+annulla le domande pendenti e cancella la coda non consegnata.
+
+`POST /api/chat/jobs/<id>/steer` invia `mode="immediate"` con un ID client
+stabile in `job_steers`; il risultato vale solo quando il messaggio SDK è
+osservato e segue un idle, e la chiusura del turno attende gli steering
+accettati. Dopo l'ACK la UI mostra subito il testo come messaggio utente;
+la cronologia nativa resta la fonte persistente e l'ID SDK evita duplicati.
+Steering e coda accettano solo testo, richiedono il token di
+mutazione e sono disabilitati durante domande o piani in attesa.
+
+`chat_queue` conserva ID client, testo, snapshot delle impostazioni, `sequence`
+monotona (unica per indice, FIFO anche a timestamp uguali) e stato. Inserimento e
+dispatch usano `BEGIN IMMEDIATE`. Massimo cinque elementi non consegnati per chat.
+Il dispatcher crea il job successivo solo dopo il successo confermato del
+precedente. Al riavvio `queued` diventa `paused` e `dispatching` diventa
+`uncertain`: la ripresa è esplicita. Stati: `queued -> dispatching -> sent ->
+completed`, con alternative `cancelled`, `failed`, `uncertain`, `paused`;
+`GET /api/chats/<id>/queue` ricostruisce la coda dopo reload.
+
+## Provider Claude
+
+`chats.provider = 'claude'` identifica le chat Claude; l'adapter registrato
+gestisce le operazioni comuni e mantiene il runtime Claude separato, senza
+ricadere nei percorsi Copilot.
+`ClaudeSdkManager` usa il loop condiviso e una generazione propria (usata da
+`refresh_job`); ogni turno apre e chiude un `ClaudeSDKClient`, cioè un processo
+CLI. L'ID della chat è l'ID di sessione: `session_id` al primo turno, poi
+`resume`; un `init` con ID diverso è un errore. Solo job asincroni.
+
+Le opzioni caricano le impostazioni native (`setting_sources` user, project,
+local) e chiedono riepiloghi del pensiero adattivo. Ask usa `tools=[]` con
+`dontAsk`, Agent `bypassPermissions`; Autopilot è rifiutato. Plan usa il modo
+nativo con soli tool di lettura e ricerca, senza MCP o tool di uscita dal piano:
+la risposta finale resta in attesa di conferma in Bureau. L’approvazione
+riprende la sessione in Agent; l’annullamento libera la chat senza eseguire il
+piano. I permessi degli strumenti in Agent rimangono automatici. Fuori da Plan
+gli MCP sono tradotti in stdio/http, senza il filtro `tools` per HTTP.
+
+Normalizzazione: delta di testo e pensiero dagli `StreamEvent`,
+`ThinkingBlock` come `assistant.reasoning` (id `<message_id>-thinking`),
+`ToolUseBlock` come `tool.execution_start`; i messaggi con `parent_tool_use_id`
+sono esclusi. `ResultMessage` chiude il turno: `terminal_reason`
+`aborted_streaming`/`aborted_tools` conferma l'interruzione, `is_error` produce
+un errore, altrimenti `done`. Le eccezioni dell'SDK diventano errori espliciti.
+
+La sidebar usa `list_sessions()` su tutti i progetti, incluse le sessioni della
+CLI `claude`. `get_session_messages()` non espone timestamp, letti dal `.jsonl`
+per `uuid`; testo e pensiero diventano messaggi, tool no. Il transcript sta
+nella directory progetto della cwd, quindi `/cwd` è rifiutato dopo il primo
+turno. Il catalogo modelli viene da `get_server_info()` (connessione senza
+prompt), in cache 10 minuti; `default` è mostrato come Auto.
+Le domande `AskUserQuestion`, anche con selezione multipla, usano le interazioni
+persistenti dei job. Il rewind Claude crea un fork prima del messaggio scelto,
+senza modificare la sessione originale né ripristinare file. Al primo messaggio
+crea una chat vuota, inizializzata nativamente al primo invio.
+Il selettore di ragionamento Claude invia `effort` anche con Auto; Claude Code
+può applicare un livello inferiore in base al modello e alle impostazioni.
+
+`total_cost_usd` è cumulativo per sessione, mentre `usage` riguarda il turno.
+Bureau mostra costo stimato e quota cache durante il turno, ricavando il costo
+dalla differenza dei totali cumulativi ricevuti quando il totale precedente è
+disponibile; la quota cache è
+`cache_read / (input + cache_read + cache_creation)`. Questi dettagli restano
+solo nella memoria della pagina e nei risultati transitori dei job, mai nel
+database Bureau. Le sessioni riaperte mostrano il modello dalla cronologia
+nativa, senza costo o quota cache; l'SDK non espone il totale storico dopo la
+chiusura del turno. Di conseguenza Bureau non offre statistiche mensili Claude.
+`GET /api/claude/settings`
+restituisce le versioni e lo stato dei due SDK, metodo di autenticazione Claude,
+eventuale uso di `ANTHROPIC_API_KEY` e hash/data del commit attivo.
+
+## Confini di sicurezza e integrazioni
+
+Accesso con hash password e cookie firmati da chiave persistente; shell e
+MCP agiscono come l'utente del servizio. L'eliminazione controlla job e lock CLI.
+Riavvio e aggiornamento controllano attività e code di Bureau e rewind non
+riconciliati, non le sessioni CLI esterne. Il riavvio richiede supervisione
+verificata: con systemd `MainPID`
+deve coincidere col processo e `Restart` essere `always` o `on-failure`; su
+Windows il task avvia `pythonw.exe` e `run-hidden.py`, che lancia
+`run-bureau.ps1` con `CREATE_NO_WINDOW` e ne attende la chiusura. Lo script
+PowerShell imposta `BUREAU_SUPERVISOR_PID` e avvia l'app tramite lo stesso
+launcher senza console, che scrive i log del servizio. L'app verifica che il
+supervisore sia attivo e fra i propri antenati. Gli installer aggiornano il task esistente
+a servizio fermo; `stop` riconosce e arresta il supervisore e i suoi figli. Il rilancio
+effettivo è garantito dallo script, non verificabile dall'app.
+
+L'updater non segue branch o upstream: ricava il repository GitHub dall'URL
+configurato in `origin`, verifica l'identità via API e seleziona la release
+pubblicata con versione SemVer stabile più alta. L'API pubblica è letta senza
+autenticazione; per repository privati usa `gh api` con l'identità non
+interattiva dell'utente del servizio. Il tag remoto viene risolto a un commit
+completo, anche per tag annotati. La conferma lega repository, branch (anche
+`HEAD` scollegato), revisione iniziale, ID release, tag, versione e SHA.
+Il collaudo reale e le precauzioni per i due host sono descritti in
+[TESTING](TESTING.md#aggiornamenti-da-github-release).
+Prima di modificare il checkout il servizio rilegge quella release, ne
+riverifica tag e SHA e controlla pulizia e ascendenza Git. Una release
+successiva non cambia la selezione; tag spostati, release ritirate, storie
+divergenti e verifiche fallite bloccano l'operazione. Le verifiche fallite
+restano errori in cache, mai uno stato «aggiornato». L'aggiornamento di un
+branch è fast-forward; in detached HEAD resta detached. Nessun downgrade,
+reset o stash. Gli script manuali invocano lo stesso selettore e verificatore
+e aggiornano i requisiti base e gli SDK già installati. Richiedono servizio
+fermo e porta libera: non avviano né arrestano Bureau, nemmeno dopo la
+conferma. Con un'istanza attiva si usa l'aggiornamento in Impostazioni che
+controlla job, code e rewind. Il Git manuale per i commit intermedi resta
+fuori da Bureau.
+
+Portabilità Windows: `os.kill(pid, 0)` termina il processo (`process_exists` usa
+`OpenProcess`); il lock d'istanza usa `msvcrt.locking`; file e
+sottoprocessi usano UTF-8 esplicito e file scritti LF.
+
+Gli installer utente hanno nomi simmetrici in `deploy/linux/` e
+`deploy/windows/`: `install`, `start`, `stop`, `status`, `update`,
+`uninstall`. L'installazione da zero risolve l'ultima GitHub Release stabile
+e clona il tag; da un checkout esistente usa invece la revisione già presente.
+Linux installa i prerequisiti mancanti con apt e registra systemd.
+Windows usa winget per Git/Python e un'attività pianificata con sessione
+interattiva per accedere ai profili e alle credenziali dell'utente.
+Entrambi avviano Bureau e verificano l'endpoint HTTPS prima di dichiarare
+successo. Il rilevatore provider controlla CLI, SDK necessari e credenziali
+locali Studio senza invocare agenti o verificare autenticazioni remote; in
+assenza di provider avvisa ma lascia accessibili login e Impostazioni.
+
+Alla registrazione, l'unità systemd acquisisce il `PATH` della shell e i
+percorsi espliciti delle CLI (`COPILOT_BIN`, `CLAUDE_BIN`, `CODEX_BIN`,
+`ANTIGRAVITY_BIN`), dei profili (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) e della
+coppia TLS. Per modificarli usare `sudo systemctl edit bureau.service`,
+senza inserire segreti nell'unità. Su Windows usare variabili d'ambiente
+persistenti dell'utente. `status` indica dove leggere i log del supervisore.
+
+I comandi verificano che unità o attività appartengano a clone e utente
+correnti prima di modificarle. `stop` arresta il servizio systemd o
+l'attività e l'albero di processi supervisionato Windows, poi verifica che
+la porta HTTPS configurata non ascolti più. Su Windows la sola terminazione del task
+non basta: si registrano i discendenti prima di fermarlo e si ricontrollano
+PID e data di creazione prima di terminare i superstiti. `uninstall` richiede
+conferma e rimuove supervisione e virtualenv, non clone, database o
+configurazione.
+
+`bureau_tls_port` nella directory dati dell'istanza contiene la porta HTTPS
+scelta dall'installer come intero decimale ASCII. Il bootstrap inoltra
+l'opzione al checkout; la reinstallazione senza opzione conserva il valore.
+Solo l'assenza del file implica il default `7891`; un valore non valido è un
+errore. `Config.tls_port`, la sonda HTTPS locale e gli script di gestione
+leggono questa configurazione; non è definita nell'unità systemd o nel task.
+
+Uvicorn è l'unico server, identico su Linux e Windows: un processo, un solo
+listener HTTPS sulla porta configurata, senza porta HTTP di ripiego o header proxy
+fidati. Un problema TLS o di bind interrompe l'avvio con esito non zero;
+l'access log Uvicorn è disattivato per evitare duplicati e `bureau.access`
+registra richieste e status. `SessionMiddleware` usa `bureau_secret` e cookie
+firmati Secure, HttpOnly e SameSite=Lax.
+
+Il certificato server viene da `BUREAU_TLS_CERT`/`BUREAU_TLS_KEY`, se entrambi
+impostati (un solo percorso è un errore esplicito), altrimenti da una CA locale
+generata e rinnovata in `bureau_tls/`. Con un certificato fornito non viene
+generata una CA: `ensure_tls_certificates` non viene chiamata, la coppia è
+validata subito con `SSLContext.load_cert_chain` invece di scoprirne un errore
+al primo handshake, e `/api/tls/ca` resta 503 perché non c'è una CA locale da
+scaricare. Con la CA locale i SAN derivano da hostname, FQDN, risoluzione
+del nome e `ip -j address show`. Includono gli indirizzi privati e quelli
+dello spazio condiviso (RFC 6598). Dopo il login è possibile scaricare solo
+il certificato della CA locale. Il service worker è network-only: nessuna
+cache di API, credenziali o conversazioni.
+
+Con la CA locale, al riavvio il servizio rigenera il certificato server se
+cambiano gli indirizzi. Per forzare il rinnovo a servizio fermo, rinominare
+`server.crt` e riavviare tramite gli [script di gestione](../README-it.md#gestione-del-servizio).
+Rinominare invece l'intera directory `bureau_tls/` genera una nuova CA al
+riavvio: proteggere il backup delle chiavi e ripetere la
+[verifica sui dispositivi](../README-it.md#accedi-dal-browser).
+
+Le push sono opt-in per browser e origin: SQLite conserva le iscrizioni, mentre
+la chiave VAPID è generata al primo utilizzo e conservata in `bureau_push/` con
+permessi privati. API autenticate su HTTPS registrano, rinnovano e rimuovono le
+iscrizioni; le mutazioni verificano anche origine e intestazione anti-CSRF. Gli
+endpoint sono limitati ai servizi push supportati e l'invio non segue redirect.
+I job asincroni segnalano gli stati terminali di tutti i provider e, per Copilot
+e Claude, le domande pendenti. L'invio cifrato avviene fuori dal loop del job;
+iscrizioni scadute restano inattive finché non vengono rimosse o sostituite,
+evitando di riattivarle silenziosamente; gli altri errori sono registrati nei
+log, senza ritentare. Il TTL delle domande non supera la loro scadenza. Il
+payload cifrato contiene cartella, titolo e anteprima limitata dell'evento;
+il service worker mostra un avviso e apre la chat.
+Rinnovi non consegnati al server vengono sincronizzati alla riapertura. Le
+notifiche locali restano separate e sono sospese dove la push è attiva.
+
+Secret e token Direct Line sono cifrati con Fernet, con chiave nello stesso
+profilo; salvataggio e rimozione richiedono HTTPS e l'API non restituisce il
+valore. Gli ID utente sono `dl_<UUID>`; gli errori riportano operazione e codice
+stabile, mai secret o messaggi remoti. Un 403 non dimostra da solo una causa.
+
+## Non-obiettivi
+
+L'integrazione GitHub nativa, gli agenti di revisione nella UI e la conversione
+delle cronologie tra provider sono fuori ambito.

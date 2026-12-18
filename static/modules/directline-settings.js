@@ -1,0 +1,86 @@
+export function initializeDirectlineSettings({
+  document, window, fetch, readApiResponse,
+}) {
+const directlineForm = document.getElementById("directlineForm");
+const directlineSecret = document.getElementById("directlineSecret");
+const directlineStatus = document.getElementById("directlineStatus");
+const saveDirectlineSecret = document.getElementById("saveDirectlineSecret");
+const removeDirectlineSecret = document.getElementById("removeDirectlineSecret");
+
+async function loadDirectlineSettings() {
+  try {
+    const response = await fetch("/api/directline/settings", { cache: "no-store" });
+    if (response.status === 401) {
+      window.location.href = "/login.html";
+      return;
+    }
+    const data = await readApiResponse(response);
+    if (!response.ok) throw new Error(data.error || window.bureauI18n.t("common.httpError", { status: response.status }));
+    directlineStatus.textContent = data.configured
+      ? window.bureauI18n.t("settings.directline.saved")
+      : window.bureauI18n.t("settings.directline.notConfigured");
+    removeDirectlineSecret.hidden = !data.configured;
+  } catch (error) {
+    directlineStatus.textContent = error.message;
+  }
+}
+
+directlineForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (window.location.protocol !== "https:") {
+    directlineStatus.textContent = window.bureauI18n.t("settings.directline.httpsSave");
+    return;
+  }
+  saveDirectlineSecret.disabled = true;
+  directlineStatus.textContent = window.bureauI18n.t("settings.status.saving");
+  try {
+    const response = await fetch("/api/directline/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bureau-Request": "1" },
+      body: JSON.stringify({ secret: directlineSecret.value }),
+    });
+    if (response.status === 401) {
+      window.location.href = "/login.html";
+      return;
+    }
+    const data = await readApiResponse(response);
+    if (!response.ok) throw new Error(data.error || window.bureauI18n.t("common.httpError", { status: response.status }));
+    directlineSecret.value = "";
+    await loadDirectlineSettings();
+  } catch (error) {
+    directlineStatus.textContent = error.message;
+  } finally {
+    saveDirectlineSecret.disabled = false;
+  }
+});
+
+removeDirectlineSecret.addEventListener("click", async () => {
+  if (!window.confirm(window.bureauI18n.t("dialog.directline.remove"))) return;
+  if (window.location.protocol !== "https:") {
+    directlineStatus.textContent =
+      window.bureauI18n.t("settings.directline.httpsRemove");
+    return;
+  }
+  removeDirectlineSecret.disabled = true;
+  try {
+    const response = await fetch("/api/directline/settings", {
+      method: "DELETE", headers: { "X-Bureau-Request": "1" },
+    });
+    if (response.status === 401) {
+      window.location.href = "/login.html";
+      return;
+    }
+    const data = await readApiResponse(response);
+    if (!response.ok) throw new Error(data.error || window.bureauI18n.t("common.httpError", { status: response.status }));
+    await loadDirectlineSettings();
+  } catch (error) {
+    directlineStatus.textContent = error.message;
+  } finally {
+    removeDirectlineSecret.disabled = false;
+  }
+});
+
+loadDirectlineSettings();
+
+
+}

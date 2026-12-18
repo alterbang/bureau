@@ -1,0 +1,22 @@
+{
+  "provider.codex.label": "OpenAI Codex",
+  "provider.codex.short_label": "Codex",
+  "provider.codex.ask_mode": "Ask (read-only)",
+  "provider.codex.auto_model": "Codex default",
+  "provider.codex.validation.modes": "Plan and Autopilot are not available with Codex",
+  "provider.codex.validation.async": "Codex requires asynchronous submission",
+  "provider.codex.validation.tools": "Codex uses MCP and tools configured in its CLI, not Copilot tools",
+  "provider.codex.validation.attachments": "Codex supports images and text files, not generic binary attachments",
+  "provider.codex.status.cliMissing": "Codex CLI not found: install it or configure CODEX_BIN",
+  "provider.codex.status.notAuthenticated": "Codex is not authenticated: run codex login on the host",
+  "provider.codex.error.closing": "Codex runtime is shutting down; restart the service",
+  "provider.codex.error.terminated": "Codex runtime has stopped; restart the service",
+  "provider.codex.error.abortNotReady": "The Codex turn is not ready to be interrupted",
+  "provider.codex.error.uncertain": "Codex outcome is uncertain: check the history and restart the service",
+  "provider.codex.error.sessionBusy": "Codex session is already in use",
+  "provider.codex.error.noResponse": "No response received from Codex",
+  "provider.codex.error.turnFailed": "Codex turn failed",
+  "provider.codex.error.connectionLost": "Codex connection interrupted; restart the service",
+  "provider.codex.error.unsupportedRequest": "Unsupported Codex interactive request: {method}",
+  "provider.codex.error.turnTimeout": "Codex turn timed out"
+}

@@ -1,0 +1,122 @@
+const assert = require("node:assert/strict");
+
+(async () => {
+  const { createJobController } = await import("../static/modules/job-controller.js");
+  const activeJobs = new Map();
+  const calls = [];
+  const cleared = [];
+  const queued = [];
+  const branches = [];
+  const rendered = [];
+  let currentChatId = null;
+  let pendingChatId = null;
+  let finishGet;
+  const controller = createJobController({
+    window: { location: {}, bureauI18n: { t: (key) => key } },
+    jobFetch: async (job, url, options = {}) => {
+      calls.push({ id: job.id, url, method: options.method || "GET" });
+      if (options.method === "POST") throw new Error("202 persa");
+      return new Promise((resolve) => { finishGet = resolve; });
+    },
+    showNotice() {},
+    rememberJob: (job) => activeJobs.set(job.id, job),
+    clearJob: (job) => { activeJobs.delete(job.id); cleared.push(job.id); },
+    activeJobs,
+    restorePendingJob: () => { throw new Error("job già noto adottato di nuovo"); },
+    getCurrentChatId: () => currentChatId,
+    getPendingChatId: () => pendingChatId,
+    setPendingChatId: (chatId) => { pendingChatId = chatId; },
+    jobEventWaiters: new Map(),
+    terminalJobResults: new Map(),
+    jobReconciliations: new Map(),
+    jobEventVersions: new WeakMap(),
+    completedJobIds: new Set(),
+    completedJobOrder: [],
+    toolActivityName: (item) => item,
+    chatQueues: new Map(),
+    findJobProgressElement: () => null,
+    setThinkingMessage() {},
+    renderJobProgress: (job) => rendered.push({ id: job.id, interactions: job.interactions }),
+    renderChatQueue() {},
+    loadChatList() {},
+    loadChatQueue: async (id) => { queued.push(id); },
+    loadChatBranch: async (id) => { branches.push(id); },
+  });
+
+  const newJob = { id: "request-1", chat_id: null, accepted: false, new_chat_pending: true };
+  const otherJob = { id: "request-2", chat_id: "chat-2", accepted: true };
+  activeJobs.set(newJob.id, newJob);
+  activeJobs.set(otherJob.id, otherJob);
+  await controller.startJobRequest("/api/chat/stream", { method: "POST" }, newJob);
+  const firstWait = controller.waitForJob(newJob);
+  const secondWait = controller.waitForJob(otherJob);
+
+  const question = { id: "question-1", status: "pending", payload: { allow_freeform: true } };
+  controller.applyIncomingJobState({
+    job_id: newJob.id, chat_id: "chat-1", status: "running",
+    interactions: [question], progress: {},
+  }, true);
+  assert.equal(pendingChatId, "chat-1");
+  assert.deepEqual(rendered.at(-1), { id: newJob.id, interactions: [question] });
+  finishGet({ res: { status: 404, ok: false }, data: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(activeJobs.has(newJob.id), true);
+
+  currentChatId = "elsewhere";
+  pendingChatId = null;
+  const terminal = (job, chat) => ({
+    job_id: job.id, chat_id: chat, status: "done", result: { chat_id: chat, type: "done" },
+  });
+  controller.applyIncomingJobState(terminal(otherJob, "chat-2"), true);
+  assert.deepEqual(await secondWait, { chat_id: "chat-2", type: "done" });
+  controller.applyIncomingJobState(terminal(newJob, "chat-1"), true);
+  assert.deepEqual(await firstWait, { chat_id: "chat-1", type: "done" });
+  const renderCount = rendered.length;
+  controller.applyIncomingJobState(terminal(newJob, "chat-1"), true);
+
+  assert.equal(rendered.length, renderCount);
+  assert.deepEqual(cleared, ["request-2", "request-1"]);
+  assert.deepEqual(queued, ["chat-2", "chat-1"]);
+  assert.deepEqual(branches, []);
+  assert.deepEqual(calls, [
+    { id: "request-1", url: "/api/chat/stream", method: "POST" },
+    { id: "request-1", url: "/api/chat/jobs/request-1", method: "GET" },
+  ]);
+
+  const { openJobEventStream } = await import("../static/modules/job-events.js");
+  const disconnectedJob = { id: "request-3", chat_id: "chat-3", accepted: true };
+  activeJobs.set(disconnectedJob.id, disconnectedJob);
+  currentChatId = "chat-3";
+  const disconnectedWait = controller.waitForJob(disconnectedJob);
+  let timer;
+  let recovery;
+  class DisconnectedEventSource {
+    constructor() { this.listeners = new Map(); }
+    addEventListener(name, callback) { this.listeners.set(name, callback); }
+    emit(name) { this.listeners.get(name)?.(); }
+    close() {}
+  }
+  let source;
+  class TestEventSource extends DisconnectedEventSource {
+    constructor() { super(); source = this; }
+  }
+  const stream = openJobEventStream({
+    EventSourceClass: TestEventSource,
+    setTimer: (callback) => { timer = callback; return 1; },
+    clearTimer: () => { timer = null; },
+    onSnapshot() {}, onJob() {}, onResync() {},
+    onRecover: () => { recovery = controller.recoverKnownJobs(); },
+  });
+  source.emit("open");
+  source.emit("error");
+  timer();
+  finishGet({ res: { status: 200, ok: true }, data: terminal(disconnectedJob, "chat-3") });
+  await recovery;
+  assert.deepEqual(await disconnectedWait, { chat_id: "chat-3", type: "done" });
+  assert.deepEqual(branches, ["chat-3"]);
+  assert.deepEqual(calls.at(-1), {
+    id: "request-3", url: "/api/chat/jobs/request-3", method: "GET",
+  });
+  stream.close();
+  console.log("Job: 202 persa, domanda pendente, due chat e terminali senza reinvio");
+})().catch((error) => { console.error(error); process.exitCode = 1; });

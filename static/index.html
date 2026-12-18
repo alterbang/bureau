@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#171922">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bureau">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Bureau @{{hostname}}</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body style="visibility:hidden">
+  <div id="wallpaperLayer" class="wallpaper-layer" aria-hidden="true"></div>
+  <div class="app">
+    <aside id="sidebar" class="sidebar">
+      <div class="bureau-heading">
+        <button id="bureauLogoBtn" class="bureau-brand" type="button"
+                aria-label="Ingrandisci il logo di Bureau" aria-haspopup="dialog"
+                aria-controls="bureauLogoDialog" title="Ingrandisci il logo"
+                data-i18n-attr="aria-label=chat.logo.enlarge;title=chat.logo.enlarge_title">
+          <img class="bureau-logo" src="/Bureau%20Logo%20Small.png" width="48" height="48" alt="">
+          <span>Bureau</span>
+        </button>
+        <span class="bureau-hostname">@{{hostname}}</span>
+      </div>
+      <div class="sidebar-actions">
+        <button id="settingsBtn" class="new-chat-btn sidebar-icon-btn" type="button"
+                aria-controls="settingsView" aria-expanded="false"
+                aria-label="Impostazioni" title="Impostazioni"
+                data-i18n-attr="aria-label=common.settings;title=common.settings">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+          </svg>
+          <span data-i18n="common.settings">Impostazioni</span>
+        </button>
+        <button id="newChatBtn" class="new-chat-btn sidebar-primary-btn" type="button" disabled
+                data-i18n="chat.new">+ Nuova chat</button>
+      </div>
+      <button id="serviceUpdateIndicator" class="new-chat-btn" type="button" hidden
+              data-i18n="service.update.available">Aggiornamento disponibile</button>
+      <div id="chatViewOptions" class="chat-view-options" role="group" aria-label="Vista chat"
+           data-i18n-attr="aria-label=chat.view.label">
+        <button type="button" data-chat-list-view="folders" aria-pressed="true"
+                data-i18n="chat.view.folders">Cartelle</button>
+        <button type="button" data-chat-list-view="history" aria-pressed="false"
+                data-i18n="chat.view.history">Cronologia</button>
+      </div>
+      <div id="chatList" class="chat-list"></div>
+      <div class="sidebar-selects">
+        <label class="model-select">
+          <span data-i18n="provider.label">Provider</span>
+          <select id="providerSelect" aria-label="Provider" data-i18n-attr="aria-label=provider.label" disabled></select>
+        </label>
+        <label class="model-select" id="modelSettings">
+          <span data-model-label data-i18n="chat.model.new">Modello nuova chat</span>
+          <select id="modelSelect" disabled aria-label="Modello nuova chat" data-i18n-attr="aria-label=chat.model.new"></select>
+        </label>
+        <label class="model-select" id="reasoningSettings" hidden>
+          <span data-i18n="chat.reasoning">Ragionamento</span>
+          <select id="reasoningSelect" disabled aria-label="Ragionamento" data-i18n-attr="aria-label=chat.reasoning"></select>
+        </label>
+        <label class="model-select">
+          <span data-i18n="chat.mode.bureau">Modalità Bureau</span>
+          <select data-permission-mode disabled></select>
+        </label>
+      </div>
+      <span id="sidebarWidthIndicator" class="sidebar-width-indicator" aria-hidden="true" hidden></span>
+    </aside>
+
+    <div class="main">
+      <header>
+        <button id="menuBtn" class="menu-btn" aria-label="Apri menu chat" data-i18n-attr="aria-label=chat.menu.open">☰</button>
+        <h1 id="chatHeaderTitle" class="chat-header-title is-placeholder" data-i18n="chat.newHeading">Nuova chat</h1>
+        <div class="header-actions">
+          <button id="chatHeaderActionsBtn" class="visibility-btn" type="button"
+                  popovertarget="chatHeaderActionsPanel" aria-expanded="false"
+                  aria-label="Azioni sessione" title="Azioni sessione" hidden
+                  data-i18n-attr="aria-label=chat.session.actions;title=chat.session.actions">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="5" r="2"/>
+              <circle cx="12" cy="12" r="2"/>
+              <circle cx="12" cy="19" r="2"/>
+            </svg>
+          </button>
+          <button id="visibilityBtn" class="visibility-btn" type="button"
+                  popovertarget="visibilityPanel" aria-expanded="false"
+                  aria-label="Visibilità elementi chat"
+                  title="Visibilità elementi chat"
+                  data-i18n-attr="aria-label=chat.visibility.label;title=chat.visibility.label">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" aria-hidden="true">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+          <button id="inspectorBtn" class="visibility-btn inspector-toggle-btn" type="button"
+                  aria-controls="inspectorPanel" aria-expanded="false" aria-pressed="false"
+                  aria-label="Ispettore sessione" title="Ispettore sessione"
+                  data-i18n-attr="aria-label=chat.inspector;title=chat.inspector">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2.5"/>
+              <line x1="15" y1="4" x2="15" y2="20"/>
+              <line x1="17.5" y1="9" x2="19" y2="9"/>
+              <line x1="17.5" y1="13" x2="19" y2="13"/>
+            </svg>
+          </button>
+        </div>
+        <div id="chatHeaderActionsPanel" class="chat-actions-popover" popover="auto"
+             role="group" aria-label="Azioni sessione"
+             data-i18n-attr="aria-label=chat.session.actions"></div>
+        <div id="visibilityPanel" class="chat-actions-popover visibility-panel" popover="auto"
+             role="group" aria-label="Visibilità chat"
+             data-i18n-attr="aria-label=chat.visibility.panel">
+          <label><input type="checkbox" data-chat-visibility="activity" checked>
+            <span data-i18n="chat.visibility.activity">Attività in corso</span></label>
+          <label><input type="checkbox" data-chat-visibility="tools" checked>
+            <span data-i18n="chat.visibility.tools">Uso tools</span></label>
+          <label><input type="checkbox" data-chat-visibility="thoughts" checked>
+            <span data-i18n="chat.visibility.thoughts">Thought</span></label>
+        </div>
+      </header>
+
+      <div id="chatNotice" class="chat-notice" role="status" aria-live="polite" hidden></div>
+      <section id="settingsView" class="settings-view" aria-labelledby="settingsTitle" hidden>
+        <h2 id="settingsTitle" tabindex="-1" data-i18n="common.settings">Impostazioni</h2>
+        <div class="settings-tabs" role="tablist" aria-label="Sezioni impostazioni" data-i18n-attr="aria-label=settings.sections">
+          <button id="generalSettingsTab" type="button" role="tab" aria-selected="true"
+                  aria-controls="generalSettingsPanel" data-i18n="settings.tab.general">Generali</button>
+          <button id="themesSettingsTab" type="button" role="tab" aria-selected="false"
+                  aria-controls="themesSettingsPanel" tabindex="-1" data-i18n="settings.tab.themes">Temi</button>
+          <button id="providersSettingsTab" type="button" role="tab" aria-selected="false"
+                  aria-controls="providersSettingsPanel" tabindex="-1" data-i18n="settings.tab.providers">Provider</button>
+          <button id="guideSettingsTab" type="button" role="tab" aria-selected="false"
+                  aria-controls="guideSettingsPanel" tabindex="-1" data-i18n="tour.guide">Guida</button>
+        </div>
+        <div id="generalSettingsPanel" role="tabpanel" aria-labelledby="generalSettingsTab">
+        <div class="settings-grid">
+          <section class="settings-card" aria-labelledby="restartSettingsTitle">
+            <h3 id="restartSettingsTitle" data-i18n="settings.restart.title">Riavvio servizio</h3>
+            <p data-i18n="settings.restart.description">Applica gli aggiornamenti del backend. Richiede systemd o il lanciatore Windows e nessun lavoro in esecuzione.</p>
+            <button id="restartServiceBtn" type="button" data-i18n="settings.restart.button">Riavvia servizio</button>
+            <p id="restartServiceStatus" role="status" aria-live="polite" hidden></p>
+          </section>
+          <section class="settings-card" aria-labelledby="updateSettingsTitle">
+            <h3 id="updateSettingsTitle" data-i18n="settings.updates.title">Aggiornamenti Bureau</h3>
+            <div class="service-version-summary">
+              <p id="serviceUpdateVersion" data-i18n="settings.updates.loading.version">Verifica della versione...</p>
+              <p id="copilotSdkStatus" role="status" aria-live="polite" data-i18n="settings.updates.loading.copilot">Verifica Copilot SDK...</p>
+              <p id="claudeSdkStatus" role="status" aria-live="polite" data-i18n="settings.updates.loading.claude">Verifica Claude Agent SDK...</p>
+              <p id="codexCliStatus" role="status" aria-live="polite" data-i18n="settings.updates.loading.codex">Verifica Codex CLI...</p>
+            </div>
+            <p data-i18n="settings.updates.description">Mostra la versione installata, l'ultima GitHub Release stabile e le sue note. Aggiorna codice e dipendenze Python, poi riavvia Bureau; non aggiorna le CLI Copilot, Claude e Codex.</p>
+            <pre id="serviceUpdateNotes" hidden></pre>
+            <button id="checkServiceUpdateBtn" type="button" data-i18n="settings.updates.check">Verifica aggiornamenti</button>
+            <button id="applyServiceUpdateBtn" type="button" disabled data-i18n="settings.updates.apply">Aggiorna e riavvia</button>
+            <p id="serviceUpdateStatus" role="status" aria-live="polite"></p>
+          </section>
+          <section class="settings-card" aria-labelledby="loggingSettingsTitle">
+            <h3 id="loggingSettingsTitle" data-i18n="settings.logging.title">Log di sistema</h3>
+            <p data-i18n="settings.logging.description">Il livello vale per i log Python di Bureau e per le richieste HTTP. Alcuni avvisi non sono visibili nel browser.</p>
+            <label class="model-select" for="logLevel"><span data-i18n="settings.logging.level">Livello dei log</span>
+              <select id="logLevel" disabled>
+                <option value="error" data-i18n="settings.logging.error">Solo errori</option>
+                <option value="warning" data-i18n="settings.logging.warning">Errori e avvisi</option>
+                <option value="info" data-i18n="settings.logging.info">Informazioni, avvisi ed errori</option>
+              </select>
+            </label>
+            <p id="logLevelStatus" role="status" aria-live="polite" data-i18n="common.loading">Caricamento...</p>
+          </section>
+          <section class="settings-card" aria-labelledby="githubSettingsTitle">
+            <h3 id="githubSettingsTitle" data-i18n="settings.github.title">Account GitHub predefinito</h3>
+            <p><span data-i18n="settings.github.description.before">Usato per</span>
+              <code>/git commit</code> <span data-i18n="settings.github.description.and">e</span> <code>/git push</code>
+              <span data-i18n="settings.github.description.after">se il proprietario del remoto non è un account autenticato in gh. Il login si gestisce da terminale.</span></p>
+            <form id="githubSettingsForm" class="sidebar-form">
+              <label for="githubDefaultUser" data-i18n="settings.github.username">Nome utente GitHub (opzionale)</label>
+              <input id="githubDefaultUser" type="text" maxlength="39" autocomplete="off" spellcheck="false" disabled>
+              <button id="githubSettingsSave" type="submit" disabled data-i18n="common.save">Salva</button>
+            </form>
+            <p id="githubSettingsStatus" role="status" aria-live="polite" data-i18n="common.loading">Caricamento...</p>
+          </section>
+          <section class="settings-card" aria-labelledby="notificationsSettingsTitle">
+            <h3 id="notificationsSettingsTitle" data-i18n="settings.notifications.title">Notifiche</h3>
+            <p data-i18n="settings.notifications.description">Ricevi una notifica quando termina un lavoro o quando Copilot o Claude ti fanno una domanda, anche ad app chiusa. Cartella, titolo e anteprima del messaggio possono comparire sulla schermata di blocco o mentre l’app è aperta.</p>
+            <button id="pushNotificationToggle" type="button" disabled data-i18n="settings.notifications.enable">Attiva notifiche push</button>
+            <button id="pushNotificationTest" type="button" disabled data-i18n="settings.notifications.test">Invia push di prova</button>
+            <p id="pushNotificationStatus" role="status" aria-live="polite" data-i18n="settings.notifications.checking">Verifica delle notifiche push...</p>
+          </section>
+          <section class="settings-card" aria-labelledby="mcpSettingsTitle">
+            <h3 id="mcpSettingsTitle" data-i18n="settings.mcp.title">Server MCP disponibili</h3>
+            <p data-i18n="settings.mcp.description">Gestisci i server MCP configurati in Bureau.</p>
+            <div id="mcpConfigList"></div>
+            <form id="mcpForm" class="sidebar-form">
+              <input id="mcpName" placeholder="Nome server" aria-label="Nome server" required
+                     data-i18n-attr="placeholder=settings.mcp.name;aria-label=settings.mcp.name">
+              <textarea id="mcpConfig" rows="4" placeholder='{"type":"http","url":"https://learn.microsoft.com/api/mcp","tools":["*"]}' aria-label="Configurazione JSON MCP" required
+                        data-i18n-attr="aria-label=settings.mcp.config"></textarea>
+              <small data-i18n="settings.mcp.details">Supporta stdio locale (`command`, `args`, `env`) e HTTP Streamable (`type: "http"`, `url`, `headers`, `tools`). I server abilitati vengono usati nelle chat con permessi MCP.</small>
+              <button type="submit" data-i18n="settings.mcp.add">Aggiungi server</button>
+            </form>
+          </section>
+          <section class="settings-card skills-settings-card" aria-labelledby="skillsSettingsTitle">
+            <h3 id="skillsSettingsTitle" data-i18n="settings.skills.title">Skill e plugin disponibili</h3>
+            <p data-i18n="settings.skills.description">Le selezioni valgono per le sessioni future di Copilot, anche fuori da Bureau.</p>
+            <div id="skillsList" data-i18n="common.loading">Caricamento...</div>
+            <form id="skillAddForm" class="skill-add-form">
+              <label for="skillSource" data-i18n="settings.skills.add">Aggiungi una skill</label>
+              <input id="skillSource" name="source" type="text" maxlength="2048"
+                     placeholder="https://…/SKILL.md oppure /percorso/server/skill"
+                     data-i18n-attr="placeholder=settings.skills.placeholder"
+                     autocomplete="off" required>
+              <small data-i18n="settings.skills.details">URL HTTPS a SKILL.md o percorso assoluto sul server. Aggiunge al profilo personale: usa solo fonti fidate.</small>
+              <button id="skillAddButton" type="submit" data-i18n="settings.skills.add">Aggiungi skill</button>
+            </form>
+          </section>
+          <section class="settings-card" aria-labelledby="httpsSettingsTitle">
+            <h3 id="httpsSettingsTitle" data-i18n="settings.https.title">HTTPS e installazione</h3>
+            <p data-i18n="settings.https.description">Scarica la CA per fidarti del certificato HTTPS su questo dispositivo.</p>
+            <a class="settings-action" href="/api/tls/ca" data-i18n="settings.https.download">Scarica certificato CA</a>
+            <small><span data-i18n="settings.https.url">URL HTTPS effettivo:</span> <code id="settingsHttpsUrl"></code></small>
+            <small data-i18n="settings.https.note">Il download non è disponibile offline.</small>
+          </section>
+          <section class="settings-card" aria-labelledby="directlineSettingsTitle">
+            <h3 id="directlineSettingsTitle" data-i18n="settings.directline.title">Secret Direct Line</h3>
+            <p data-i18n="settings.directline.description">Inserisci un secret Direct Line rigenerato. Viene cifrato sul server e non viene mai mostrato di nuovo. La chiave di cifratura è conservata separatamente con permessi privati.</p>
+            <form id="directlineForm" class="sidebar-form">
+              <label for="directlineSecret" data-i18n="settings.directline.secret">Secret Direct Line</label>
+              <input id="directlineSecret" name="secret" type="password" maxlength="4096"
+                     autocomplete="new-password" spellcheck="false" required>
+              <button id="saveDirectlineSecret" type="submit" data-i18n="settings.directline.save">Salva secret</button>
+            </form>
+            <p id="directlineStatus" role="status" aria-live="polite" data-i18n="settings.directline.checking">Verifica configurazione...</p>
+            <button id="removeDirectlineSecret" type="button" hidden data-i18n="settings.directline.remove">Rimuovi secret</button>
+            <small data-i18n="settings.directline.note">Il salvataggio richiede HTTPS. Copilot Studio usa testo semplice; allegati, modalità Plan e comandi CLI non sono disponibili.</small>
+          </section>
+          <section class="settings-card" aria-labelledby="autonameSettingsTitle">
+            <h3 id="autonameSettingsTitle" data-i18n="settings.tasks.title">Provider per compiti di servizio</h3>
+            <p data-i18n="settings.tasks.description">/autoname usa gli scambi testuali recenti della chat per generare il titolo. Il messaggio di commit usa separatamente il diff staged. Il contenuto viene inviato in una conversazione temporanea, non salvata nella cronologia di Bureau. Copilot Studio può usare le azioni configurate; Bureau non misura l'eventuale consumo di token. Senza un provider assegnato, il compito non genera testo.</p>
+            <div id="serviceTaskSettings"></div>
+          </section>
+          <section class="settings-card" aria-labelledby="chatTransferSettingsTitle">
+            <h3 id="chatTransferSettingsTitle" data-i18n="settings.transfer.title">Trasferimento chat tra Bureau</h3>
+            <p data-i18n="settings.transfer.description">Genera o incolla un token, salvalo e usalo anche sull'altra istanza. Le chat ricevute vengono organizzate automaticamente per host mittente.</p>
+            <form id="chatTransferSettingsForm" class="sidebar-form">
+              <label for="chatTransferToken" data-i18n="settings.transfer.token">Token condiviso</label>
+              <input id="chatTransferToken" type="password" maxlength="256"
+                     autocomplete="new-password" spellcheck="false"
+                     placeholder="Incolla un token oppure generane uno"
+                     data-i18n-attr="placeholder=settings.transfer.placeholder">
+              <div class="settings-button-row">
+                <button id="generateChatTransferToken" type="button" data-i18n="settings.transfer.generate">Genera</button>
+                <button id="toggleChatTransferToken" type="button" aria-pressed="false" data-i18n="settings.transfer.show">Mostra</button>
+                <button id="saveChatTransferSettings" type="submit" data-i18n="common.save">Salva</button>
+                <button id="testChatTransfer" type="button" data-i18n="settings.transfer.test">Test</button>
+              </div>
+              <small data-i18n="settings.transfer.note">Campo vuoto: mantiene il token attuale. Il test usa il token salvato. Il token è cifrato sul server; il salvataggio richiede HTTPS.</small>
+              <small data-i18n="settings.transfer.warning">Solo rete privata fidata: il certificato del destinatario non è verificato; un impostore può intercettare token e chat.</small>
+              <p id="chatTransferSettingsStatus" role="status" aria-live="polite" data-i18n="common.loading">Caricamento...</p>
+            </form>
+          </section>
+          <section class="settings-card" aria-labelledby="versionsSettingsTitle">
+            <h3 id="versionsSettingsTitle" data-i18n="settings.versions.title">Versioni e compatibilità</h3>
+            <p data-i18n="settings.versions.description">Confronto informativo tra componenti installati e combinazione verificata. Le versioni diverse non vengono bloccate.</p>
+            <div class="versions-table-wrap">
+              <table class="versions-table">
+                <caption data-i18n="settings.versions.caption">Versioni dei componenti Bureau</caption>
+                <thead>
+                  <tr><th scope="col" data-i18n="settings.versions.component">Componente</th><th scope="col" data-i18n="settings.versions.installed">Installata</th><th scope="col" data-i18n="settings.versions.verified">Verificata</th><th scope="col" data-i18n="settings.versions.status">Stato</th></tr>
+                </thead>
+                <tbody id="versionsTableBody">
+                  <tr><td colspan="4" data-i18n="common.loading">Caricamento...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section class="settings-card" aria-labelledby="languageSettingsTitle">
+            <h3 id="languageSettingsTitle" data-i18n="app.language.label">Lingua dell'istanza</h3>
+            <label class="model-select" for="instanceLanguageSelect">
+              <span data-i18n="app.language.label">Lingua dell'istanza</span>
+              <select id="instanceLanguageSelect" disabled></select>
+            </label>
+            <p id="instanceLanguageStatus" role="status" aria-live="polite"></p>
+          </section>
+        </div>
+        <div class="settings-footer">
+          <button id="logoutBtn" type="button" data-i18n="settings.logout">Disconnetti da Bureau</button>
+        </div>
+        </div>
+        <section id="themesSettingsPanel" class="themes-settings-panel" role="tabpanel"
+                 aria-labelledby="themesSettingsTab" hidden>
+          <section class="settings-card" aria-labelledby="colorThemesTitle">
+            <h3 id="colorThemesTitle" data-i18n="themes.colors.title">Palette e colore accento</h3>
+            <p data-i18n="themes.colors.description">Scegli una palette scura o chiara, oppure personalizza liberamente il colore accento per pulsanti, bordi attivi e messaggi inviati.</p>
+            <div id="colorThemeChoices" class="theme-choices" aria-label="Palette colori"
+                 data-i18n-attr="aria-label=themes.colors.label"></div>
+            <div class="theme-accent-row">
+              <label for="themeCustomAccent" data-i18n="themes.colors.custom">Colore accento personalizzato</label>
+              <input id="themeCustomAccent" class="theme-accent-picker" type="color" value="#5b8cff"
+                     aria-label="Colore accento personalizzato"
+                     data-i18n-attr="aria-label=themes.colors.custom">
+              <button id="themeResetAccentBtn" type="button" data-i18n="themes.colors.reset">Ripristina accento palette</button>
+            </div>
+          </section>
+          <section class="settings-card" aria-labelledby="backgroundThemesTitle">
+            <h3 id="backgroundThemesTitle" data-i18n="themes.background.title">Sfondo e superfici in vetro</h3>
+            <p data-i18n="themes.background.description">Imposta un'illustrazione o una foto dal dispositivo, e regola sfocatura dei pannelli e intensità dello sfondo.</p>
+            <div class="theme-controls-row">
+              <label class="model-select" for="themeBackgroundSelect"><span data-i18n="themes.background.label">Sfondo</span>
+                <select id="themeBackgroundSelect">
+                  <option value="aurora" data-i18n="themes.background.aurora">Aurora</option>
+                  <option value="alpine" data-i18n="themes.background.alpine">Paesaggio crepuscolare</option>
+                  <option value="topo" data-i18n="themes.background.topo">Onde topografiche</option>
+                  <option value="blueprint" data-i18n="themes.background.blueprint">Griglia Blueprint</option>
+                  <option value="nebula" data-i18n="themes.background.nebula">Nebulosa cosmica</option>
+                  <option value="solid" data-i18n="themes.background.solid">Tinta unita pura</option>
+                  <option id="themeCustomBgOption" value="custom" hidden data-i18n="themes.background.custom">Immagine caricata</option>
+                </select>
+              </label>
+              <div class="theme-upload-actions">
+                <label class="settings-action" for="themeBackgroundUpload" data-i18n="themes.background.upload">Tua foto…</label>
+                <input id="themeBackgroundUpload" type="file" accept="image/*" hidden>
+                <button id="themeClearCustomBg" type="button" hidden data-i18n="themes.background.remove">Rimuovi foto</button>
+              </div>
+            </div>
+            <div class="theme-sliders-grid">
+              <label class="theme-range-field" for="themeGlassBlur">
+                <span><span data-i18n="themes.background.glass">Vetro</span> <strong id="themeGlassBlurValue">18 px</strong></span>
+                <input id="themeGlassBlur" type="range" min="0" max="32" value="18">
+              </label>
+              <label class="theme-range-field" for="themeBgOpacity">
+                <span><span data-i18n="themes.background.intensity">Intensità sfondo</span> <strong id="themeBgOpacityValue">68%</strong></span>
+                <input id="themeBgOpacity" type="range" min="0" max="100" value="68">
+              </label>
+            </div>
+          </section>
+          <section class="settings-card" aria-labelledby="animationThemesTitle">
+            <h3 id="animationThemesTitle" data-i18n="themes.animation.title">Animazioni</h3>
+            <p data-i18n="themes.animation.description">Controlla le transizioni dei messaggi e degli indicatori di attività; rispetta automaticamente la riduzione movimento del sistema.</p>
+            <label class="model-select" for="themeAnimationSelect"><span data-i18n="themes.animation.profile">Profilo animazioni</span>
+              <select id="themeAnimationSelect">
+                <option value="off" data-i18n="themes.animation.off">Spente / Istantanee</option>
+                <option value="soft" data-i18n="themes.animation.soft">Morbide e discrete</option>
+                <option value="vivid" data-i18n="themes.animation.vivid">Vive e luminose</option>
+                <option value="cinema" data-i18n="themes.animation.cinema">Elastiche (Spring)</option>
+              </select>
+            </label>
+          </section>
+          <section class="settings-card" aria-labelledby="watermarkThemesTitle">
+            <h3 id="watermarkThemesTitle" data-i18n="themes.watermark.title">Logo in filigrana</h3>
+            <div class="theme-watermark-controls">
+              <label class="theme-watermark-toggle" for="themeHideWatermark">
+                <input id="themeHideWatermark" type="checkbox">
+                <span data-i18n="themes.watermark.hide">Nascondi il logo in filigrana</span>
+              </label>
+              <label class="theme-range-field theme-watermark-opacity" for="themeWatermarkOpacity">
+                <span><span data-i18n="themes.watermark.opacity">Opacità filigrana</span>
+                  <strong id="themeWatermarkOpacityValue">4%</strong></span>
+                <input id="themeWatermarkOpacity" type="range" min="1" max="10" value="4"
+                       aria-label="Opacità filigrana"
+                       data-i18n-attr="aria-label=themes.watermark.opacity">
+              </label>
+            </div>
+          </section>
+        </section>
+        <section id="providersSettingsPanel" class="themes-settings-panel" role="tabpanel"
+                 aria-labelledby="providersSettingsTab" hidden>
+          <section class="settings-card" aria-labelledby="providersSettingsTitle">
+            <h3 id="providersSettingsTitle" data-i18n="provider.label">Provider</h3>
+            <div id="providerTiles" class="provider-tiles"></div>
+            <p id="providersSettingsStatus" role="status" aria-live="polite" data-i18n="common.loading">Caricamento...</p>
+          </section>
+          <section class="settings-card" aria-labelledby="statisticsSettingsTitle">
+            <h3 id="statisticsSettingsTitle" data-i18n="settings.statistics.title">Statistiche</h3>
+            <p data-i18n="settings.statistics.description">Consumi locali e statistiche distinte per provider.</p>
+            <div id="providerStatisticsButtons"></div>
+          </section>
+          <section class="settings-card" aria-labelledby="providerComparisonTitle">
+            <h3 id="providerComparisonTitle" data-i18n="providers.comparison.title">Confronto funzionalità</h3>
+            <p><span data-i18n="providers.comparison.description.before">Il confronto vale anche per i provider disattivati:</span>
+              <span class="provider-comparison-mark is-supported">✓</span> <span data-i18n="providers.comparison.declared">funzionalità dichiarata,</span>
+              <span class="provider-comparison-mark">- </span> <span data-i18n="providers.comparison.notDeclared">non dichiarata.</span>
+              <span data-i18n="providers.comparison.description.after">Alcune dipendono dallo stato della chat: Claude permette di cambiare directory prima del primo messaggio.</span></p>
+            <div class="provider-comparison-wrap" role="region" aria-labelledby="providerComparisonTitle" tabindex="0">
+              <table id="providerComparison" aria-labelledby="providerComparisonTitle"></table>
+            </div>
+          </section>
+        </section>
+        <section id="guideSettingsPanel" class="themes-settings-panel" role="tabpanel"
+                 aria-labelledby="guideSettingsTab" hidden>
+          <section class="settings-card" aria-labelledby="guideSettingsTab">
+            <p data-i18n="tour.intro">Scopri i controlli di Bureau senza inviare messaggi o cambiare impostazioni.</p>
+            <button id="startTourBtn" type="button" aria-haspopup="dialog" aria-controls="tourDialog"
+                    data-i18n="tour.label">Avvia la guida interattiva</button>
+          </section>
+        </section>
+      </section>
+      <section id="statisticsView" class="statistics-view" aria-labelledby="statisticsTitle" hidden>
+        <div class="statistics-header">
+          <button id="statisticsBackBtn" type="button" data-i18n="stats.back">← Impostazioni</button>
+          <h2 id="statisticsTitle" tabindex="-1" data-i18n="stats.githubCopilot.title">Statistiche GitHub Copilot</h2>
+          <div>
+            <button id="statisticsRefreshBtn" type="button" data-i18n="common.refresh">Aggiorna</button>
+            <span id="statisticsUpdatedAt" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+        <div class="statistics-content">
+          <section id="accountStatisticsCard" class="statistics-card" aria-labelledby="accountStatisticsTitle">
+            <h3 id="accountStatisticsTitle" data-i18n="stats.account.title">Quota mensile account</h3>
+            <p id="accountStatisticsStatus" role="status" aria-live="polite" data-i18n="stats.account.loading">Verifica disponibilità...</p>
+            <div id="accountStatisticsQuotas" class="statistics-account-quotas"></div>
+          </section>
+          <section id="codexAccountStatisticsCard" class="statistics-card" aria-labelledby="codexAccountStatisticsTitle" hidden>
+            <h3 id="codexAccountStatisticsTitle" data-i18n="stats.codex.title">Uso globale dell'account Codex</h3>
+            <p id="codexAccountStatisticsStatus" role="status" aria-live="polite"></p>
+            <div id="codexAccountStatisticsSummary" class="statistics-summary"></div>
+          </section>
+          <section id="localStatisticsCard" class="statistics-card" aria-labelledby="localStatisticsTitle">
+            <div class="statistics-section-header">
+              <h3 id="localStatisticsTitle" data-i18n="stats.local.title">Consumi giornalieri locali</h3>
+              <label for="statisticsMonth" data-i18n="stats.month">Mese</label>
+              <select id="statisticsMonth"></select>
+            </div>
+            <p id="localStatisticsStatus" role="status" aria-live="polite" data-i18n="common.loading">Caricamento...</p>
+            <div id="localStatisticsSummary" class="statistics-summary"></div>
+            <p id="localStatisticsCoverage" class="statistics-muted"></p>
+            <div id="statisticsChart" class="statistics-chart" role="group" aria-label="Grafico dei crediti AI registrati per giorno"
+                 data-i18n-attr="aria-label=stats.chart.label"></div>
+            <div class="statistics-table-wrap">
+              <table id="statisticsDaysTable">
+                <caption data-i18n="stats.days.caption">Valori giornalieri registrati localmente</caption>
+                <thead><tr><th scope="col" data-i18n="stats.day">Giorno</th><th scope="col">AI Credits</th><th scope="col" data-i18n="stats.events">Eventi</th><th scope="col" data-i18n="settings.versions.status">Stato</th></tr></thead>
+                <tbody id="statisticsDaysBody"></tbody>
+              </table>
+            </div>
+            <h4 data-i18n="stats.models.title">Ripartizione per modello</h4>
+            <div class="statistics-table-wrap">
+              <table id="statisticsModelsTable">
+                <caption data-i18n="stats.models.caption" data-i18n-unit="AI Credits">AI Credits locali e token per modello</caption>
+                <thead><tr><th scope="col" data-i18n="stats.model">Modello</th><th scope="col">AI Credits</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col" data-i18n="stats.events">Eventi</th><th scope="col" data-i18n="settings.versions.status">Stato</th></tr></thead>
+                <tbody id="statisticsModelsBody"></tbody>
+              </table>
+            </div>
+            <h4 data-i18n="stats.sessions.title">Sessioni con attività nel periodo</h4>
+            <div class="statistics-table-wrap">
+              <table id="statisticsSessionsTable">
+                <caption data-i18n="stats.sessions.caption">Titoli delle sessioni locali; non vengono mostrati prompt o risultati</caption>
+                <thead><tr><th scope="col" data-i18n="stats.session">Sessione</th><th scope="col">AI Credits</th><th scope="col" data-i18n="stats.events">Eventi</th><th scope="col" data-i18n="settings.versions.status">Stato</th><th scope="col" data-i18n="stats.detail">Dettaglio</th></tr></thead>
+                <tbody id="statisticsSessionsBody"></tbody>
+              </table>
+            </div>
+            <div class="statistics-pagination">
+              <button id="statisticsPreviousPage" type="button" disabled data-i18n="stats.previous">Precedente</button>
+              <span id="statisticsPageStatus" aria-live="polite"></span>
+              <button id="statisticsNextPage" type="button" disabled data-i18n="stats.next">Successiva</button>
+            </div>
+          </section>
+          <details id="statisticsPricesDetails" class="statistics-card">
+            <summary data-i18n="stats.prices.title">Prezzi correnti dei modelli</summary>
+            <p class="statistics-muted" data-i18n="stats.prices.description">Catalogo SDK corrente: i prezzi non ricostruiscono il costo storico fatturato.</p>
+            <button id="statisticsPricesRefresh" type="button" data-i18n="stats.prices.refresh">Aggiorna catalogo</button>
+            <p id="statisticsPricesStatus" role="status" aria-live="polite"></p>
+            <div class="statistics-table-wrap">
+              <table id="statisticsPricesTable">
+                <caption data-i18n="stats.prices.caption">Prezzi correnti per batch di token</caption>
+                <thead><tr><th scope="col" data-i18n="stats.model">Modello</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col" data-i18n="stats.cache_read">Cache letta</th><th scope="col" data-i18n="stats.token_batch">Batch token</th><th scope="col" data-i18n="stats.multiplier">Moltiplicatore</th></tr></thead>
+                <tbody id="statisticsPricesBody"></tbody>
+              </table>
+            </div>
+          </details>
+          <section id="sessionStatisticsDetails" class="statistics-card" aria-labelledby="sessionStatisticsTitle" hidden>
+            <h3 id="sessionStatisticsTitle" data-i18n="stats.session_detail">Dettaglio SDK della sessione</h3>
+            <p id="sessionStatisticsStatus" role="status" aria-live="polite"></p>
+            <div id="sessionStatisticsContent"></div>
+          </section>
+        </div>
+      </section>
+      <div id="chatView" class="chat-view">
+        <div id="providerDisabledNotice" class="chat-notice" role="status" hidden data-i18n="chat.provider.disabled">
+          Provider disattivato: riattivalo nelle impostazioni per inviare messaggi.
+        </div>
+        <div class="chat-workspace">
+          <div class="chat-column">
+            <div class="messages-area">
+              <main id="messages" class="messages"></main>
+              <div id="chatUsage" class="chat-usage-summary" aria-live="polite"></div>
+            </div>
+            <div class="composer-dock">
+              <div id="attachmentPicker" class="attachment-picker" hidden>
+                <div id="attachmentDropzone" class="attachment-dropzone" role="button" tabindex="0">
+                  <span data-i18n="chat.attachments.drop">Clicca per selezionare o trascina file</span>
+                  <small data-i18n="chat.attachments.limit">Qualsiasi tipo di file · massimo 10 MB ciascuno</small>
+                </div>
+                <div id="attachmentPreviews" class="attachment-previews"></div>
+                <input id="attachmentInput" type="file" name="files" multiple hidden>
+              </div>
+              <div id="slashSuggestions" class="slash-suggestions" hidden></div>
+              <div id="interactionChoices" class="interaction-choices" role="group"
+                aria-label="Risposte rapide" hidden
+                data-i18n-attr="aria-label=chat.quick_replies"></div>
+              <form id="chatForm" class="input-bar">
+                <textarea id="input" placeholder="Scrivi un messaggio..." rows="1" autofocus
+                          data-i18n-attr="placeholder=chat.message.placeholder"></textarea>
+                <div class="composer-actions">
+                  <div class="composer-actions-left">
+                    <button type="button" id="attachmentBtn" class="attachment-btn" aria-label="Allega file" aria-expanded="false" title="Allega file"
+                            data-i18n-attr="aria-label=chat.attach;title=chat.attach">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14"></path>
+                      </svg>
+                    </button>
+                    <span class="composer-hint" data-i18n="chat.composer.hint">Invio per mandare · Shift+Invio a capo</span>
+                  </div>
+                  <div class="composer-actions-right">
+                    <button type="button" id="abortBtn" aria-label="Interrompi lavoro"
+                      title="Interrompi lavoro" hidden
+                      data-i18n-attr="aria-label=job.abort;title=job.abort">
+                      <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24">
+                        <path d="M7 7h10v10H7z"></path>
+                      </svg>
+                      <span id="abortBtnLabel" class="button-label" data-i18n="job.abort">Interrompi</span>
+                    </button>
+                    <button type="button" id="steerBtn" aria-label="Invia indicazione ora"
+                      title="Invia indicazione durante il lavoro" hidden
+                      data-i18n-attr="aria-label=job.steer_now;title=job.steer_during">
+                      <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24">
+                        <path d="M5 19 19 5M8 5h11v11"></path>
+                      </svg>
+                      <span class="button-label" data-i18n="job.send_now">Invia ora</span>
+                    </button>
+                    <button type="submit" id="sendBtn" data-mode="send"
+                      aria-label="Invia messaggio" title="Invia messaggio"
+                      data-i18n-attr="aria-label=chat.send;title=chat.send">
+                      <svg class="button-icon button-icon-send" aria-hidden="true" viewBox="0 0 24 24">
+                        <path d="M5 12h14m-6-6 6 6-6 6"></path>
+                      </svg>
+                      <svg class="button-icon button-icon-queue" aria-hidden="true" viewBox="0 0 24 24">
+                        <path d="M4 6h16M4 12h9M4 18h7m5-6v7m-3-3 3 3 3-3"></path>
+                      </svg>
+                      <span id="sendBtnLabel" class="button-label" data-i18n="chat.send.label">Invia</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <aside id="inspectorPanel" class="inspector-panel" aria-label="Ispettore sessione" hidden
+           data-i18n-attr="aria-label=chat.inspector">
+      <div class="inspector-sections">
+        <section class="inspector-card" aria-labelledby="inspectorRepoTitle">
+          <h3 id="inspectorRepoTitle" data-i18n="inspector.repo">Repository e Git</h3>
+          <div id="inspectorRepoContent" class="inspector-card-body"></div>
+        </section>
+        <section class="inspector-card" aria-labelledby="inspectorToolsTitle">
+          <h3 id="inspectorToolsTitle" data-i18n="inspector.tools">Strumenti eseguiti</h3>
+          <div id="inspectorToolsContent" class="inspector-card-body"></div>
+        </section>
+        <section class="inspector-card" aria-labelledby="inspectorQueueTitle">
+          <h3 id="inspectorQueueTitle" data-i18n="inspector.queue">Coda messaggi</h3>
+          <div id="inspectorQueueContent" class="inspector-card-body"></div>
+        </section>
+      </div>
+      <span id="inspectorWidthIndicator" class="sidebar-width-indicator" aria-hidden="true" hidden></span>
+    </aside>
+  </div>
+
+  <dialog id="tourDialog" class="rewind-dialog tour-dialog" aria-labelledby="tourTitle"
+          aria-describedby="tourStep tourDescription">
+    <p id="tourStep" class="rewind-dialog-label"></p>
+    <h2 id="tourTitle" tabindex="-1" autofocus></h2>
+    <div id="tourWelcome" class="tour-welcome" hidden>
+      <img src="/Bureau%20Logo%20Small.png" width="72" height="72" alt="" aria-hidden="true">
+      <div id="tourWelcomeIntro"></div>
+      <p id="tourWelcomeDisclaimer" class="tour-welcome-disclaimer"></p>
+    </div>
+    <p id="tourDescription"></p>
+    <ul id="tourJobControls" hidden></ul>
+    <aside id="tourExample" class="tour-example" hidden>
+      <strong data-i18n="tour.example">Esempio</strong>
+      <p id="tourExampleText"></p>
+    </aside>
+    <div class="rewind-dialog-actions">
+      <button type="button" data-tour-action="back" data-i18n="tour.back">Indietro</button>
+      <button type="button" data-tour-action="next" data-i18n="tour.next">Avanti</button>
+      <button type="button" data-tour-action="close" data-i18n="tour.close">Chiudi tour</button>
+    </div>
+  </dialog>
+
+  <dialog id="bureauLogoDialog" class="bureau-logo-dialog" aria-labelledby="bureauLogoTitle" aria-describedby="bureauLogoIntro">
+    <form method="dialog" class="bureau-logo-dialog-bar">
+      <h2 id="bureauLogoTitle">Bureau <span data-i18n="chat.logo.claim">Un solo posto per i tuoi agenti</span></h2>
+      <button type="submit" autofocus aria-label="Chiudi il logo ingrandito"
+              data-i18n="common.close" data-i18n-attr="aria-label=chat.logo.close">Chiudi</button>
+    </form>
+    <img src="/Bureau%20Logo.png" width="512" height="512"
+         alt="Logo di Bureau: una B stilizzata con circuiti luminosi multicolore."
+         data-i18n-attr="alt=chat.logo.description">
+    <p id="bureauLogoIntro" data-i18n="chat.logo.intro">Il tuo lavoro non finisce quando chiudi una finestra. I tuoi agenti continuano, tu scegli quando e da dove riprendere.</p>
+    <p><strong data-i18n="chat.logo.tagline">Le tue sessioni, sul tuo computer.</strong></p>
+    <p><button id="bureauLogoTourBtn" type="button" aria-haspopup="dialog" aria-controls="tourDialog"
+               data-i18n="tour.label">Avvia la guida interattiva</button></p>
+  </dialog>
+
+  <dialog id="directoryPicker" class="directory-picker" aria-labelledby="directoryPickerTitle">
+    <form method="dialog" class="directory-picker-header">
+      <h2 id="directoryPickerTitle" data-i18n="directory.title">Scegli progetto</h2>
+      <button type="submit" aria-label="Chiudi" data-i18n-attr="aria-label=common.close">×</button>
+    </form>
+    <p id="directoryPickerCurrent" class="directory-picker-current"></p>
+    <div id="directoryPickerRoots" class="directory-picker-roots" aria-label="Posizioni rapide"
+         data-i18n-attr="aria-label=directory.quick_locations"></div>
+    <button id="directoryPickerParent" class="directory-picker-parent" type="button"
+            data-i18n="directory.parent">↑ Cartella superiore</button>
+    <div id="directoryPickerList" class="directory-picker-list" aria-label="Sottocartelle"
+         data-i18n-attr="aria-label=directory.subfolders_label"></div>
+    <p id="directoryPickerStatus" role="status" aria-live="polite"></p>
+    <div class="directory-picker-actions">
+      <button id="directoryPickerSelect" type="button" data-i18n="directory.select">Usa questa directory</button>
+      <button id="directoryPickerCancel" type="button" data-i18n="common.cancel">Annulla</button>
+    </div>
+  </dialog>
+
+  <dialog id="gitCommitScopeDialog" class="rewind-dialog" aria-labelledby="gitCommitScopeTitle">
+    <h2 id="gitCommitScopeTitle" data-i18n="git.commit_scope.title">Quali modifiche committare?</h2>
+    <p data-i18n="git.commit_scope.description">Ci sono modifiche già staged. Puoi includere solo quelle selezionate oppure tutte le modifiche della directory della chat.</p>
+    <div class="rewind-dialog-actions">
+      <button id="gitCommitStagedOnly" type="button" data-i18n="git.commit_scope.staged">Solo staged</button>
+      <button id="gitCommitAll" type="button" data-i18n="git.commit_scope.all">Tutte le modifiche</button>
+      <button id="gitCommitCancel" type="button" data-i18n="common.cancel">Annulla</button>
+    </div>
+  </dialog>
+
+  <dialog id="rewindDialog" class="rewind-dialog" aria-labelledby="rewindTitle">
+    <h2 id="rewindTitle" data-i18n="rewind.title">Torna prima di questo messaggio</h2>
+    <p class="rewind-dialog-label" data-i18n="rewind.selected_prompt">Prompt selezionato</p>
+    <pre id="rewindPrompt" class="rewind-prompt"></pre>
+    <p id="rewindWarning" class="rewind-warning"></p>
+    <fieldset id="rewindModes" class="rewind-modes">
+      <legend data-i18n="rewind.restore">Che cosa ripristinare</legend>
+      <label><input type="radio" name="rewindMode" value="conversation" checked>
+        <span data-i18n="rewind.conversation_only">Solo conversazione</span></label>
+      <label id="rewindFilesModeLabel">
+        <input id="rewindFilesMode" type="radio" name="rewindMode"
+          value="conversation-and-files" disabled>
+        <span data-i18n="rewind.conversation_files">Conversazione e file</span>
+      </label>
+    </fieldset>
+    <div id="rewindFilePreview" class="rewind-file-preview" hidden></div>
+    <p id="rewindStatus" role="status" aria-live="polite"></p>
+    <div class="rewind-dialog-actions">
+      <button id="rewindApply" type="button" disabled data-i18n="rewind.apply">Ripristina conversazione</button>
+      <button id="rewindVerify" type="button" hidden data-i18n="rewind.verify">Verifica esito</button>
+      <button id="rewindCancel" type="button" data-i18n="common.cancel">Annulla</button>
+    </div>
+  </dialog>
+
+  <script src="/pwa.js"></script>
+  <script src="/i18n-bootstrap.js" data-entry="/app.js"></script>
+</body>
+</html>

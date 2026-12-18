@@ -1,0 +1,22 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+
+const html = fs.readFileSync("static/index.html", "utf8");
+assert.doesNotMatch(html, /runnerForm|runnerSelect|Applica modalità|Modalità backend/);
+assert.match(html, /id="restartServiceBtn"/);
+const launcher = fs.readFileSync("deploy/windows/run-bureau.ps1", "utf8");
+const stopScript = fs.readFileSync("deploy/windows/stop.ps1", "utf8");
+const installer = fs.readFileSync("deploy/windows/install.ps1", "utf8");
+assert.doesNotMatch(launcher, /COPILOT_RUNNER|ValidateSet\("sdk", "cli"\)/);
+assert.match(launcher, /\[Parameter\(DontShow\)\]\[string\]\$Runner/);
+assert.doesNotMatch(installer, /-Runner|\$Runner/);
+assert.equal(fs.existsSync("deploy/windows/install-task.ps1"), false);
+assert.match(launcher, /bureau-service\.log/);
+assert.doesNotMatch(launcher, /webchat-service\.log/);
+assert.match(stopScript, /Get-BureauArgumentPattern/);
+assert.match(stopScript, /Get-BureauTask/);
+assert.match(installer, /Register-ScheduledTask/);
+assert.match(installer, /deploy\\windows\\run-bureau\.ps1/);
+assert.doesNotMatch(stopScript, /run-webchat\.ps1/);
+assert.equal(fs.existsSync("deploy/windows/run-webchat.ps1"), false);
+console.log("Copilot SDK unico: nessun selettore o richiesta delle impostazioni runner");

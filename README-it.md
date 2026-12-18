@@ -1,0 +1,312 @@
+<h1 align="center"><img src="static/Bureau%20Logo%20Small.png" width="96" height="96" alt="Logo di Bureau: una B stilizzata con circuiti luminosi multicolore"><br>Bureau<br><sub>Un solo posto per i tuoi agenti.</sub></h1>
+
+[English version](README.md) · [Installazione](#installazione) · [Provider](#configura-i-tuoi-provider) · [Prima chat](#la-prima-chat) · [Gestione del servizio](#gestione-del-servizio) · [AGPL-3.0-only](LICENSE)
+
+Bureau è un’**interfaccia web self-hosted per agenti di programmazione**.
+Installalo sul computer Linux o Windows dove tieni i tuoi progetti e collegati
+via HTTPS dal desktop o dal telefono. È pensato per **una sola persona su
+una LAN fidata**. Non esporlo su Internet.
+
+Avvia una sessione di GitHub Copilot nel terminale, riaprila dal telefono e
+chiedi a Copilot di eseguire i test. Nel frattempo passa a una chat separata
+con Claude o Codex. Chiudere il browser non interrompe il lavoro, arrestare
+il servizio Bureau sì.
+
+<p align="center">
+  <a href="docs/screenshots/desktop-it.png"><img src="docs/screenshots/desktop-it.png" width="76%" alt="Bureau su desktop con elenco delle sessioni, chat e ispettore Git"></a>
+  <a href="docs/screenshots/mobile-it.png"><img src="docs/screenshots/mobile-it.png" width="21%" alt="La stessa conversazione sulla ricerca dei sentieri vista dal telefono"></a>
+  <br><em>La stessa sessione su desktop e telefono, con dati di esempio. Seleziona un’immagine per ingrandirla.</em>
+</p>
+
+<details>
+  <summary><strong>Bureau in azione · Desktop</strong> — Passa a Claude mentre GitHub Copilot continua a lavorare</summary>
+  <p align="center">
+    <img src="docs/screenshots/switch-it.gif" width="840" alt="Chiedi a Copilot di aggiungere un pulsante di esportazione, scegli entrambi i formati GPX e GeoJSON e apri la sessione Claude subito sotto. L’indicatore verde di Copilot resta acceso.">
+  </p>
+</details>
+
+<details>
+  <summary><strong>Bureau in azione · Desktop</strong> — Controlla le modifiche Git e gli strumenti usati</summary>
+  <p align="center">
+    <img src="docs/screenshots/inspector-it.gif" width="840" alt="Demo animata: apri l’ispettore della sessione per vedere il branch, i file modificati e gli strumenti usati dall’agente.">
+  </p>
+</details>
+
+<details>
+  <summary><strong>Bureau in azione · Mobile</strong> — Riprendi la conversazione dal telefono</summary>
+  <p align="center">
+    <img src="docs/screenshots/reply-it.gif" width="320" alt="Demo animata: chiedi all’agente di aggiungere test per la ricerca e leggi i risultati sul telefono.">
+  </p>
+</details>
+
+## Cosa gira in locale?
+
+**Il browser si collega direttamente a Bureau.** Non serve attivare [Copilot CLI Remote](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/steer-remotely), [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control) o [l’accesso remoto a Codex nell’app ChatGPT](https://learn.chatgpt.com/docs/remote-connections).
+
+**Ospiti l’interfaccia, non i modelli.** Bureau usa i tuoi account e gli
+strumenti dei provider. Restano validi i costi e i limiti di ciascun provider.
+Gli agenti possono eseguire comandi e modificare file con i permessi
+dell’utente che esegue Bureau. [Leggi le note su sicurezza e privacy](SECURITY.md).
+
+Bureau non sincronizza la cronologia con il cloud. Il provider continua a
+elaborare le richieste secondo le proprie politiche sulla privacy e mantiene
+le proprie impostazioni di sincronizzazione. Ad esempio, [la sincronizzazione
+delle sessioni di Copilot CLI](https://docs.github.com/en/copilot/concepts/security-governance-and-network-settings/session-data#session-syncing)
+è distinta dal controllo remoto.
+
+### Sul telefono o su un secondo computer
+
+Installa Bureau sul telefono come **app web progressiva (PWA)** direttamente
+dal browser. Le [notifiche Web Push](#app-mobile-e-notifiche) ti avvisano
+quando termina un lavoro o quando Copilot o Claude ti fanno una domanda,
+**anche ad app chiusa**.
+
+**[Porta una sessione su un altro Bureau](#inoltro-tra-istanze).**
+Inoltra una sessione Copilot o Claude direttamente a un’altra istanza
+sulla tua rete privata e riprendi lì la conversazione, senza esportarla
+a mano.
+
+## Installazione
+
+Bureau gira direttamente sul computer come **servizio supervisionato**.
+Il progetto non distribuisce un’immagine Docker o un file Compose ufficiali.
+Esegui l’installer per
+[Linux](#linux) o [Windows](#windows) con il tuo utente abituale. Lo script
+verifica la presenza di Git e Python 3.11 o successivo, ti chiede di scegliere
+una password, avvia Bureau e controlla che risponda via HTTPS.
+
+**Vuoi solo dare un’occhiata?** Puoi [accedere e provare la guida](#accedi-dal-browser)
+anche senza provider. Per iniziare subito a chattare, [configura prima il provider](#configura-i-tuoi-provider)
+così l’installer potrà rilevarne la CLI.
+
+I comandi rapidi eseguono uno script da `main` che su una macchina nuova
+installa l’ultima release stabile di GitHub. Se preferisci leggere il codice
+prima di eseguirlo, clona il repository, passa al [tag della release](https://github.com/alterbang/bureau/releases/latest)
+che ti interessa, esamina lo script per [Linux](deploy/linux/install.sh) o
+[Windows](deploy/windows/install.ps1) nel clone ed esegui da lì il
+[comando di installazione](#gestione-del-servizio). Da un clone si installa
+la revisione selezionata.
+
+### Linux
+
+Servono `curl`, systemd e accesso a `sudo`. Esegui lo script **senza**
+`sudo`. Lo script registra `bureau.service` per l’avvio automatico
+all’accensione. Se `apt-get` non è disponibile, installa prima Git,
+Python 3.11 o successivo con `venv` e `iproute2`.
+
+```bash
+curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/linux/install.sh -o bureau-install.sh && bash ./bureau-install.sh
+```
+
+### Windows
+
+Esegui questa riga in PowerShell. L’installer usa `winget` se manca Git
+o Python. L’attività pianificata **Bureau** parte all’accesso a Windows e
+resta in esecuzione finché la sessione è aperta.
+
+```powershell
+irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1 | iex
+```
+
+### Opzioni dell’installer
+
+L’installer include automaticamente nell’ambiente Python di Bureau (`.venv`) l’SDK di ogni CLI GitHub Copilot o Claude rilevata. Il rilevamento usa il `PATH` dell’installer e gli eventuali `COPILOT_BIN` o `CLAUDE_BIN`; non verifica l’autenticazione. Puoi anche includere esplicitamente gli SDK per CLI non ancora installate. Gli altri provider non richiedono SDK. `none` disattiva la selezione automatica, ma non disinstalla gli SDK già presenti.
+
+| Opzione | Linux | Windows |
+| --- | --- | --- |
+| GitHub Copilot SDK | `--providers copilot` | `-Providers copilot` |
+| Claude Agent SDK | `--providers claude` | `-Providers claude` |
+| Entrambi gli SDK | `--providers all` | `-Providers all` |
+| Disattivare la selezione automatica degli SDK | `--providers none` | `-Providers none` |
+| Porta HTTPS (predefinita `7891`) | `--port 8443` | `-Port 8443` |
+
+Su Linux, aggiungi le opzioni dopo `./bureau-install.sh` nel comando rapido.
+Su Windows, scarica lo script ed eseguilo con `-File`. Per esempio, per
+installare entrambi gli SDK e usare la porta `8443`:
+
+```powershell
+$installer = Join-Path $env:TEMP 'bureau-install.ps1'
+iwr -UseBasicParsing https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1 -OutFile $installer
+if ($?) { powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Providers all -Port 8443 }
+```
+
+## Configura i tuoi provider
+
+Configura almeno un provider con l’utente che esegue Bureau. GitHub Copilot
+è facoltativo. Se hai installato la CLI di Copilot o Claude **dopo** Bureau
+e manca il relativo SDK, [arresta Bureau e riesegui l’installer](#gestione-del-servizio)
+per rilevare la CLI e aggiungere l’SDK.
+
+| Provider | Configurazione sul computer che esegue Bureau |
+| --- | --- |
+| GitHub Copilot | Installa [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/overview) ed effettua l’accesso. |
+| Claude | Installa [Claude Code](https://code.claude.com/docs/en/setup) e accedi con `claude auth login`. Se il servizio ha una chiave `ANTHROPIC_API_KEY`, questa ha la precedenza. |
+| Codex | Installa [Codex CLI](https://developers.openai.com/codex/cli/) con supporto per `app-server` ed esegui `codex login`. |
+| Antigravity | Installa la [CLI di Antigravity](https://antigravity.google/docs/getting-started?tab=cli) ed esegui `agy acp --login`. La modalità Agent approva automaticamente comandi e modifiche ai file. |
+| Copilot Studio | Salva un secret Direct Line in **Impostazioni → Generali**. Bureau usa l’endpoint europeo. |
+
+**I provider sono modulari.** Chi contribuisce al progetto può creare una
+nuova integrazione in `providers/` e dichiararne le funzionalità nel
+[registro dei provider](providers/registry.py). Bureau usa queste informazioni
+per mostrare i controlli supportati da ciascun provider.
+Per iniziare, leggi [Come contribuire](CONTRIBUTING.md).
+
+## Accedi dal browser
+
+Per impostazione predefinita Bureau crea un’autorità di certificazione (CA)
+locale. Verificala prima di installarla su un dispositivo: il dispositivo
+accetterà tutti i certificati firmati da quella CA.
+
+1. Copia sul dispositivo solo il certificato della CA tramite un canale
+   fidato. Il percorso è `~/.bureau/bureau_tls/ca.crt` su Linux o
+   `%LOCALAPPDATA%\Bureau\bureau_tls\ca.crt` su Windows.
+2. Confronta l’impronta SHA-256 con quella mostrata dall’installer, poi
+   installa il certificato come CA attendibile. Su iOS abilita anche la
+   fiducia completa in **Impostazioni → Generali → Info → Impostazioni
+   attendibilità certificati**.
+3. Apri l’indirizzo HTTPS mostrato dall’installer o da `status`. Da un altro
+   dispositivo sostituisci `localhost` con il nome del computer sulla LAN o
+   il suo IP privato, mantenendo la porta indicata. Accedi con la password
+   scelta durante l’installazione.
+
+Se hai già un certificato attendibile, prima dell’installazione imposta
+`BUREAU_TLS_CERT` e `BUREAU_TLS_KEY` nell’ambiente del servizio con i percorsi
+assoluti della catena di certificati e della chiave privata. Salta i passaggi
+sulla CA locale.
+
+## App mobile e notifiche
+
+Apri l’indirizzo HTTPS di Bureau sul dispositivo e installa l’app dal browser:
+
+- **Android:** apri il menu di Chrome e scegli **Installa app**.
+- **iPhone o iPad:** in Safari scegli **Condividi → Aggiungi alla schermata Home**.
+  Se compare l’opzione **Apri come app web**, attivala, poi tocca **Aggiungi**.
+  Per le notifiche Web Push servono iOS o iPadOS 16.4 o successivo e l’app
+  aggiunta alla schermata Home.
+
+Apri Bureau dalla schermata Home e accedi. In **Impostazioni → Generali →
+Notifiche** scegli **Attiva notifiche push**, concedi il permesso e tocca
+**Invia push di prova**. Ripeti su ogni dispositivo.
+
+Tocca la notifica di un lavoro per aprire la chat corrispondente. Per farlo,
+il dispositivo deve poter raggiungere Bureau sulla rete privata. Le anteprime
+dei messaggi possono apparire sulla schermata di blocco.
+
+## La prima chat
+
+La guida interattiva si apre al primo accesso in ogni profilo del browser.
+Puoi chiuderla con Esc e riaprirla da
+**Impostazioni → Guida → Avvia la guida interattiva**. Non invia messaggi.
+Puoi scegliere tra italiano e inglese in **Impostazioni → Generali → Lingua dell’istanza**.
+
+1. In **Impostazioni → Provider** verifica che il tuo provider sia attivo.
+   Riavvia il servizio se richiesto. **Confronto funzionalità** mostra
+   modalità e strumenti supportati da ogni provider, anche se disattivato.
+2. Nella barra a sinistra scegli provider, modello e modalità. Cambiando
+   provider apri una chat separata. Usa **Nuova chat** per iniziare un’altra
+   conversazione con lo stesso provider.
+3. Digita `/` per vedere i comandi disponibili. Se trovi `/cwd`, usalo per
+   scegliere la cartella del progetto. Poi prova a chiedere: *Come si
+   eseguono i test di questo progetto?*
+
+Apri l’**Ispettore sessione** a destra per vedere lo stato Git, gli strumenti
+usati e i messaggi in coda. Ritrovi le conversazioni in **Cartelle** o
+**Cronologia**. Evita di usare la stessa sessione contemporaneamente da
+Bureau e dalla CLI. **Elimina** cancella anche la cronologia nativa, non
+solo la voce nella barra laterale.
+
+Le opzioni **Fusion (Auto)** e **Fusion High (Auto)** di Copilot sono
+sperimentali. High può consumare più crediti. I permessi degli agenti
+variano in base al provider e non isolano il sistema. Lavora solo in
+cartelle fidate e controlla le modifiche.
+
+### Generare immagini
+
+In modalità Agent usa `/image [low|medium|high] [descrizione]` per chiedere
+un’immagine anziché una risposta testuale. Prova `/image una mappa dei sentieri ad acquerello`.
+GitHub Copilot (anche Autopilot), Codex e Antigravity possono usare gli
+strumenti nativi se l’account e il modello lo consentono. Ad esempio,
+`/image high un gatto` imposta la qualità nativa su Copilot. Su Codex e
+Antigravity il livello facoltativo indica il dettaglio visivo nel prompt,
+senza controllare la qualità nativa o il costo. Senza descrizione, `/image`
+usa il contesto della chat, se presente. La generazione può
+consumare crediti aggiuntivi. Apri l’anteprima o scegli **Scarica immagine**
+per salvare l’originale. La scheda mostra i dettagli disponibili, come prompt,
+modello, dimensioni, qualità e crediti. Gli allegati sono una funzione distinta.
+
+### Copiare una chat o tornare a un messaggio precedente
+
+Per Copilot e Claude, **Copia** crea una chat indipendente in una cartella
+esistente senza copiare i file né cambiare branch Git. **Rewind** di Claude
+crea una nuova chat prima del messaggio selezionato, senza ripristinare i file.
+**Plan** di Claude attende approvazione prima di implementare; alle sue domande
+si può rispondere nella chat.
+
+## Inoltro tra istanze
+
+Usa **Inoltra** per inviare una chat Copilot o Claude a un’altra istanza
+di Bureau, per esempio da un computer fisso a un portatile. Il destinatario
+riceve una nuova chat per lo stesso provider e l’originale resta sul mittente.
+Si trasferisce solo la cronologia, non i file del progetto, gli allegati, le
+impostazioni della chat o i lavori in corso.
+
+**Usa l’inoltro solo su una rete privata fidata.** Bureau non verifica il
+certificato del destinatario. Un impostore potrebbe intercettare il token e
+la cronologia.
+
+1. In **Impostazioni → Generali → Trasferimento chat tra Bureau** genera
+   un token e salvalo su entrambe le istanze.
+2. Seleziona **Test** nelle Impostazioni, poi **Inoltra** nel menu della
+   chat. In entrambi i casi indica il nome o l’IP del destinatario e,
+   separatamente, la sua porta HTTPS se diversa da `7891`.
+3. Se non ricevi conferma, controlla l’elenco delle chat sul destinatario
+   prima di riprovare.
+
+## Gestione del servizio
+
+Esegui i comandi dalla cartella di installazione, con l’utente che ha
+installato Bureau. La cartella predefinita è `~/.local/share/bureau` su
+Linux o `%LOCALAPPDATA%\Programs\Bureau` su Windows.
+
+| Azione | Linux | Windows (PowerShell) |
+| --- | --- | --- |
+| Mostrare stato, URL e percorso dei log | `bash deploy/linux/status.sh` | `.\deploy\windows\status.ps1` |
+| Arrestare | `bash deploy/linux/stop.sh` | `.\deploy\windows\stop.ps1` |
+| Avviare | `bash deploy/linux/start.sh` | `.\deploy\windows\start.ps1` |
+| Installare o riconfigurare | `bash deploy/linux/install.sh` | `.\deploy\windows\install.ps1` |
+| Aggiornare a servizio fermo | `bash deploy/linux/update.sh` | `.\deploy\windows\update.ps1` |
+| Disinstallare | `bash deploy/linux/uninstall.sh` | `.\deploy\windows\uninstall.ps1` |
+
+**Riavvio e aggiornamento.** Attendi la fine dei lavori in corso e in coda,
+poi risolvi eventuali rewind in sospeso. In **Impostazioni → Generali**
+scegli **Riavvia servizio** oppure leggi le note in **Aggiornamenti Bureau**
+e seleziona **Aggiorna e riavvia**. Bureau installa solo la release stabile
+che confermi. Le CLI dei provider si aggiornano separatamente. Se un
+aggiornamento non riesce, controlla i log prima di riavviare: il ripristino
+non è automatico.
+
+**Dal terminale.** Arrestare Bureau interrompe i lavori in corso. Per
+aggiornare esegui `stop`, poi `update` e, solo se l’aggiornamento riesce,
+`start`. Per aggiungere un SDK o cambiare porta, esegui `stop` e poi
+`install` con le opzioni desiderate. L’installer avvia Bureau e conserva
+la porta salvata se non ne indichi una. Il rilevamento automatico degli SDK
+avviene anche quando reinstalli a servizio fermo. Su Windows, riesegui
+l’installer a servizio fermo per aggiornare un task esistente al lanciatore
+senza finestra.
+
+### Dati e backup
+
+Bureau conserva impostazioni, dati dei lavori, allegati, credenziali, chiavi
+e certificati TLS in `~/.bureau` su Linux o `%LOCALAPPDATA%\Bureau` su Windows.
+**Questa cartella da sola non è un backup completo.** Copilot, Claude e Codex
+conservano la cronologia delle sessioni nei rispettivi profili. Salva
+separatamente quei profili e i tuoi progetti. Proteggi i backup con la stessa
+cura con cui proteggi il computer.
+
+**La disinstallazione** rimuove il servizio e il suo ambiente Python dopo
+conferma. Conserva il clone e i dati di Bureau. Se non usi più la CA locale,
+rimuovila dalle autorità attendibili di ogni dispositivo.
+
+[Sicurezza e privacy](SECURITY.md) · [Novità](CHANGELOG.md) · [Come contribuire](CONTRIBUTING.md)
+
+Copyright © 2026 Paolo Franchini · [AGPL-3.0-only](LICENSE)

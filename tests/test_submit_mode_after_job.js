@@ -1,0 +1,130 @@
+const assert = require("node:assert/strict");
+
+async function run(result, viaEvents = false) {
+  const { createChatSubmit } = await import("../static/modules/chat-submit.js");
+  let finish;
+  const messages = [];
+  let refreshes = 0;
+  let submissions = 0;
+  let focusCalls = 0;
+  const modeSelect = { value: "ask" };
+  const chatModes = new Map([["chat-1", "ask"]]);
+  const chatPermissions = new Map([["chat-1", []]]);
+  const node = () => ({ remove() {}, classList: { add() {} } });
+  const context = {
+    window: { bureauI18n: { t: (key) => ({
+      "chat.thinking": "Copilot sta pensando...",
+      "chat.prompt.useSelectedMcp": "Usa i server MCP selezionati per aiutarmi.",
+      "chat.prompt.analyzeAttachmentsAlone": "Analizza i file allegati.",
+    })[key] || key } },
+    busy: false, permissionModeSaving: false, pendingPlan: false,
+    currentChatId: "chat-1", pendingChatId: null,
+    currentChatProvider: "cli", pendingChatProvider: "cli", lastPermissionMode: "ask",
+    providerAvailability: { cli: true },
+    input: { value: "Messaggio", focus() { focusCalls += 1; } }, attachedFiles: [],
+    modelSelect: { value: "auto" }, reasoningSelect: { value: "" },
+    permissionModeSelects: [modeSelect], chatModes, chatPermissions,
+    chatProviders: new Map([["chat-1", "cli"]]), chatModels: new Map(),
+    chatAutoTiers: new Map(), chatReasoningEfforts: new Map(), chatUsages: new Map(),
+    chatPlans: new Map(), messagesEl: { append() {} },
+    attachmentPicker: {}, attachmentBtn: { setAttribute() {} },
+    settingsView: { hidden: true }, statisticsView: { hidden: true },
+    document: { hidden: false }, sessionStorage: { setItem() {} },
+    FormData: class { append() {} },
+    currentChatJob: () => null, isCurrentChatBusy: () => false,
+    isDirectoryPickerCommand: () => false, modelForSelection: (value) => value,
+    autoTiersAvailable: () => false, reasoningControlsAvailable: () => false,
+    rememberTransientClaudeUsage() {},
+    selectedPermissions: () => modeSelect.value === "agent" ? ["all"] : [],
+    canUseMcpMentions: () => false, selectedMcpServerIds: () => [],
+    providerSupports: () => false,
+    showNotice() {}, renderMcpServers() {}, updateChatBusyState() {}, autoResize() {},
+    renderAttachmentPreviews() {}, updateSlashSuggestions() {}, renderChatUsage() {},
+    createJobActivityElement: node, newRequestId: () => "job-1", rememberJob() {},
+    addMessage: (text, role) => { messages.push({ text, role }); return node(); },
+    streamChat: () => new Promise((resolve, reject) => {
+      finish = (value) => value instanceof Error ? reject(value) : resolve(value);
+    }),
+    loadChatList: async () => true,
+    refreshChatMessages: async () => { refreshes += 1; },
+    setProviderControls() {}, setModelControls() {},
+  };
+  if (viaEvents) {
+    const { createJobController } = await import("../static/modules/job-controller.js");
+    const activeJobs = new Map();
+    const controller = createJobController({
+      window: context.window, activeJobs, jobEventWaiters: new Map(),
+      terminalJobResults: new Map(), jobReconciliations: new Map(), jobEventVersions: new WeakMap(),
+      completedJobIds: new Set(), completedJobOrder: [], chatQueues: new Map(),
+      getCurrentChatId: () => context.currentChatId,
+      getPendingChatId: () => context.pendingChatId,
+      setPendingChatId: (value) => { context.pendingChatId = value; },
+      rememberJob: (job) => activeJobs.set(job.id, job),
+      clearJob: (job) => activeJobs.delete(job.id),
+      restorePendingJob() { throw new Error("job già noto"); },
+      jobFetch: async (job, _url, options) => {
+        assert.equal(options.method, "POST");
+        submissions += 1;
+        return { res: { ok: true, status: 202 }, data: { job_id: job.id, chat_id: "chat-1" } };
+      },
+      showNotice() {}, toolActivityName: (item) => item, findJobProgressElement: () => null,
+      renderJobProgress() {}, renderChatQueue() {}, loadChatList() {},
+      loadChatQueue: async () => {}, loadChatBranch: async () => {},
+    });
+    context.rememberJob = (job) => activeJobs.set(job.id, job);
+    context.streamChat = async (_formData, _pending, _activity, job) => {
+      finish = (data) => {
+        const event = { job_id: job.id, chat_id: data.chat_id, status: "done", result: data };
+        controller.applyIncomingJobState(event, true);
+        controller.applyIncomingJobState(event, true);
+      };
+      await controller.startJobRequest("/api/chat/stream", { method: "POST" }, job);
+      return controller.waitForJob(job);
+    };
+  }
+  Object.assign(context, createChatSubmit({ ...context, state: context }));
+  const submission = context.submitChat({ preventDefault() {} });
+  assert.equal(typeof finish, "function");
+  modeSelect.value = "agent";
+  chatModes.set("chat-1", "agent");
+  chatPermissions.set("chat-1", ["all"]);
+  finish(result);
+  await submission;
+  assert.equal(chatModes.get("chat-1"), "agent");
+  assert.deepEqual(chatPermissions.get("chat-1"), ["all"]);
+  assert.equal(modeSelect.value, "agent");
+  assert.equal(focusCalls, 0, "il completamento non deve spostare il focus sul composer");
+  return { messages, refreshes, submissions };
+}
+
+(async () => {
+  const { createJobState } = await import("../static/modules/job-state.js");
+  const cancelled = await run({ type: "cancelled", chat_id: "chat-1" });
+  assert.equal(cancelled.messages.filter((message) => message.role === "bot").length, 0);
+  assert.equal(cancelled.refreshes, 1);
+  const done = await run({ type: "done", chat_id: "chat-1", reply: "Fatto" });
+  assert.equal(done.messages.filter((message) => message.role === "bot").length, 1);
+  assert.equal(done.refreshes, 1);
+  const replayed = await run({ type: "done", chat_id: "chat-1", reply: "Fatto" }, true);
+  assert.equal(replayed.submissions, 1);
+  assert.equal(replayed.messages.filter((message) => message.role === "bot").length, 1);
+  assert.equal(replayed.refreshes, 1);
+  const failed = await run(new Error("Errore di rete"));
+  assert.equal(failed.messages.filter((message) => message.role === "error").length, 1);
+
+  const restored = {
+    currentChatId: "chat-1", pendingChatId: null,
+    settingsView: { hidden: true }, statisticsView: { hidden: true },
+    renderJobProgress() {}, removeJobProgress() {}, updateChatBusyState() {},
+    reconcileJob: async () => {}, terminalJobResults: new Map(),
+    waitForJob: async () => ({ type: "cancelled", chat_id: "chat-1" }),
+    loadChatList: async () => true, openChat: async () => true,
+  };
+  Object.assign(restored, createJobState({
+    ...restored,
+    getCurrentChatId: () => restored.currentChatId,
+    getPendingChatId: () => restored.pendingChatId,
+  }));
+  await restored.restorePendingJob({ id: "job-1", chat_id: "chat-1" });
+  console.log("La modalità scelta durante il job resta invariata dopo interruzione e risposta");
+})().catch((error) => { console.error(error); process.exitCode = 1; });

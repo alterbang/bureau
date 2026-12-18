@@ -1,0 +1,317 @@
+export function providerDisplayName(provider, providerDefinition) {
+  const definition = providerDefinition(provider);
+  return definition?.short_label || definition?.label || provider;
+}
+
+export function createProviderSettings({
+  state, document, window, Option, providerDefinition, providerDisplayName,
+  providerSupports, providerSelect, newChatBtn, permissionModeSelects,
+  modelSelect, reasoningSettings, attachmentBtn, attachmentPicker,
+  renderAttachmentPreviews, loadModels, openStatistics, updateChatBusyState,
+  providersSettingsStatus, jsonRequest, showNotice,
+}) {
+function defaultProviderMode(provider) {
+  const modes = providerDefinition(provider)?.modes || [];
+  return modes.includes("agent") ? "agent" : modes[0] || "ask";
+}
+
+function setProviderControls(provider) {
+  providerSelect.value = provider;
+  syncProviderAvailability();
+  const definition = providerDefinition(provider);
+  permissionModeSelects.forEach((select) => {
+    const modes = definition?.modes || [];
+    const selectedMode = select.value;
+    select.replaceChildren(...modes.map((mode) => new Option(
+      definition.mode_labels?.[mode] || {
+        ask: "Ask", agent: "Agent", autopilot: "Autopilot",
+      }[mode] || mode,
+      mode,
+    )));
+    select.value = modes.includes(selectedMode) ? selectedMode : defaultProviderMode(provider);
+    select.disabled = !providerSupports(provider, "permissions") || state.permissionModeSaving;
+  });
+  const supportsModels = providerSupports(provider, "model_catalog");
+  document.getElementById("modelSettings").hidden = !supportsModels;
+  modelSelect.disabled = !supportsModels || state.modelCatalogReadyProvider !== provider;
+  reasoningSettings.hidden = true;
+  if (supportsModels && state.modelCatalogProvider !== provider) loadModels(provider);
+  const supportsAttachments = ["images", "text_files", "binary_files"]
+    .some((capability) => providerSupports(provider, capability));
+  attachmentBtn.hidden = !supportsAttachments;
+  if (!supportsAttachments) {
+    state.attachedFiles = [];
+    attachmentPicker.hidden = true;
+    attachmentBtn.setAttribute("aria-expanded", "false");
+    renderAttachmentPreviews();
+  }
+}
+
+function renderProviderComparison(providers) {
+  const capabilityLabels = {
+    bureau_mcp: "provider.capability.bureauMcp",
+    images: "provider.capability.images",
+    image_generation: "provider.capability.imageGeneration",
+    image_generation_quality: "provider.capability.imageGenerationQuality",
+    text_files: "provider.capability.textFiles",
+    binary_files: "provider.capability.binaryFiles",
+    model_catalog: "provider.capability.modelCatalog",
+    permissions: "provider.capability.permissions",
+    plan: "provider.capability.plan",
+    abort: "provider.capability.abort",
+    rename: "provider.capability.rename",
+    rewind: "provider.capability.rewind",
+    change_directory: "provider.capability.changeDirectory",
+    copy: "provider.capability.copy",
+    transfer: "provider.capability.transfer",
+    git_commands: "provider.capability.gitCommands",
+    image_prompt_marker: "provider.capability.imagePromptMarker",
+    working_directory: "provider.capability.workingDirectory",
+    auto_model_preserves_selection: "provider.capability.autoModelPreservesSelection",
+    native_thread_metadata: "provider.capability.nativeThreadMetadata",
+    transient_usage: "provider.capability.transientUsage",
+    submission: "provider.capability.submission",
+    copilot_sdk_runner: "provider.capability.copilotSdkRunner",
+  };
+  const modeLabels = { ask: "Ask", agent: "Agent", autopilot: "Autopilot" };
+  const modes = [...new Set(providers.flatMap((provider) => provider.modes))];
+  const capabilities = [...new Set(providers.flatMap((provider) => provider.capabilities))];
+  const table = document.getElementById("providerComparison");
+  if (!providers.length) {
+    table.replaceChildren();
+    return;
+  }
+  const head = document.createElement("thead");
+  const header = document.createElement("tr");
+  const featureHeader = document.createElement("th");
+  featureHeader.scope = "col";
+  featureHeader.textContent = window.bureauI18n.t("providers.comparison.feature");
+  header.appendChild(featureHeader);
+  for (const provider of providers) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = provider.label;
+    header.appendChild(cell);
+  }
+  head.appendChild(header);
+  const body = document.createElement("tbody");
+  const rows = [
+    ...modes.map((mode) => ({
+      label: window.bureauI18n.t("providers.comparison.mode", {
+        mode: modeLabels[mode] || mode,
+      }),
+      supports: (provider) => provider.modes.includes(mode),
+    })),
+    ...capabilities.map((capability) => ({
+      label: capabilityLabels[capability]
+        ? window.bureauI18n.t(capabilityLabels[capability]) : capability,
+      supports: (provider) => provider.capabilities.includes(capability),
+    })),
+  ];
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    const label = document.createElement("th");
+    label.scope = "row";
+    label.textContent = row.label;
+    tr.appendChild(label);
+    for (const provider of providers) {
+      const cell = document.createElement("td");
+      const supported = row.supports(provider);
+      cell.className = supported ? "provider-comparison-mark is-supported" : "provider-comparison-mark";
+      cell.textContent = supported ? "✓" : "-";
+      cell.setAttribute("aria-label", window.bureauI18n.t(
+        supported ? "providers.feature.declared" : "providers.feature.notDeclared",
+      ));
+      tr.appendChild(cell);
+    }
+    body.appendChild(tr);
+  }
+  table.replaceChildren(head, body);
+}
+
+function renderProviderCatalog(providers) {
+  if (!Array.isArray(providers) || providers.some((provider) =>
+    !provider || typeof provider.id !== "string" || typeof provider.label !== "string"
+      || typeof provider.icon !== "string" || !Array.isArray(provider.modes)
+      || !Array.isArray(provider.capabilities)
+      || (provider.legacy_ids !== undefined && !Array.isArray(provider.legacy_ids)))) {
+    throw new Error(window.bureauI18n.t("providers.error.invalidCatalog"));
+  }
+  state.providerDefinitions = new Map(providers.map((provider) => [provider.id, provider]));
+  if (state.providerDefinitions.size !== providers.length) {
+    throw new Error(window.bureauI18n.t("providers.error.duplicateCatalog"));
+  }
+  state.providerAliases = new Map(providers.flatMap((provider) =>
+    (provider.legacy_ids || []).map((alias) => [alias, provider.id])));
+  if (state.providerAliases.size !== providers.reduce(
+    (count, provider) => count + (provider.legacy_ids || []).length, 0,
+  ) || [...state.providerAliases.keys()].some((alias) => state.providerDefinitions.has(alias))) {
+    throw new Error(window.bureauI18n.t("providers.error.duplicateAlias"));
+  }
+  providerSelect.replaceChildren(...providers.map(
+    (provider) => new Option(providerDisplayName(provider.id), provider.id),
+  ));
+  const statisticsButtons = document.getElementById("providerStatisticsButtons");
+  statisticsButtons.replaceChildren();
+  for (const provider of providers) {
+    if (!Array.isArray(provider.statistics) || provider.statistics.length === 0) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = provider.short_label || provider.label;
+    button.addEventListener("click", () => openStatistics(provider.id));
+    statisticsButtons.appendChild(button);
+  }
+  const tiles = document.querySelector(".provider-tiles");
+  tiles.replaceChildren();
+  for (const provider of providers) {
+    const label = document.createElement("label");
+    label.className = "provider-tile";
+    const icon = document.createElement("img");
+    icon.src = provider.icon;
+    icon.alt = "";
+    icon.referrerPolicy = "no-referrer";
+    const name = document.createElement("span");
+    name.textContent = provider.label;
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.dataset.providerEnabled = provider.id;
+    toggle.disabled = true;
+    toggle.addEventListener("change", () => saveProviderToggle(toggle));
+    label.append(icon, name, toggle);
+    tiles.appendChild(label);
+  }
+  state.providerToggles = [...tiles.querySelectorAll("[data-provider-enabled]")];
+  renderProviderComparison(providers);
+}
+
+async function loadProviderCatalog() {
+  const data = await jsonRequest("/api/providers", "GET");
+  renderProviderCatalog(data.providers);
+  if (!state.providerDefinitions.has(providerSelect.value)) {
+    providerSelect.value = state.providerDefinitions.has("copilot")
+      ? "copilot" : data.providers[0]?.id || "";
+  }
+}
+
+function syncProviderAvailability() {
+  const available = state.providerAvailability || {};
+  for (const option of providerSelect.options) {
+    option.hidden = option.disabled = !available[option.value];
+  }
+  providerSelect.disabled = !Object.values(available).some(Boolean);
+  newChatBtn.disabled = !available[providerSelect.value];
+  for (const toggle of state.providerToggles) {
+    toggle.checked = Boolean(state.configuredProviders?.[toggle.dataset.providerEnabled]);
+    toggle.disabled = state.providerSettingsBusy || !state.providerAvailability;
+  }
+  updateChatBusyState();
+}
+
+function applyProviderAvailability(providers, moduleStatus) {
+  const ids = state.providerToggles.map((toggle) => toggle.dataset.providerEnabled);
+  if (!providers || !moduleStatus || ids.some((id) =>
+    typeof providers[id] !== "boolean" || typeof moduleStatus[id]?.state !== "string")) {
+    throw new Error(window.bureauI18n.t("providers.error.invalidSettings"));
+  }
+  state.configuredProviders = providers;
+  state.providerAvailability = Object.fromEntries(ids.map((id) => [
+    id, providers[id] && moduleStatus[id].state === "loaded",
+  ]));
+  if (!ids.length) {
+    providersSettingsStatus.textContent =
+      window.bureauI18n.t("settings.providers.none");
+    syncProviderAvailability();
+    return;
+  }
+  if (!state.currentChatId && !state.pendingChatId && !state.providerAvailability[providerSelect.value]) {
+    const first = ids.find((id) => state.providerAvailability[id]);
+    if (first) {
+      state.pendingChatProvider = first;
+      setProviderControls(first);
+      setModeSelection(first, state.lastPermissionMode);
+    }
+  }
+  const unavailable = ids.find((id) =>
+    providers[id] && moduleStatus[id].state !== "loaded");
+  if (!unavailable) {
+    providersSettingsStatus.textContent = "";
+  } else {
+    const stateKeys = {
+      restart_required: "settings.providers.restartRequired",
+      module_missing: "settings.providers.moduleMissing",
+      dependency_missing: "settings.providers.dependencyMissing",
+      internal_error: "settings.providers.internalError",
+    };
+    const provider = state.providerDefinitions.get(unavailable);
+    const stateKey = stateKeys[moduleStatus[unavailable].state]
+      || "settings.providers.unavailable";
+    providersSettingsStatus.textContent = window.bureauI18n.t(
+      "settings.providers.providerUnavailable",
+      {
+        provider: provider?.label || unavailable,
+        status: window.bureauI18n.t(stateKey),
+      },
+    );
+  }
+  syncProviderAvailability();
+}
+
+async function loadProviderSettings() {
+  if (state.providerSettingsBusy) return;
+  state.providerSettingsBusy = true;
+  syncProviderAvailability();
+  try {
+    const data = await jsonRequest("/api/providers/settings", "GET");
+    applyProviderAvailability(data.providers, data.module_status);
+  } catch (error) {
+    providersSettingsStatus.textContent = window.bureauI18n.t(
+      "settings.providers.loadError", { error: error.message },
+    );
+    showNotice(providersSettingsStatus.textContent);
+  } finally {
+    state.providerSettingsBusy = false;
+    syncProviderAvailability();
+  }
+}
+
+async function saveProviderToggle(toggle) {
+  if (state.providerSettingsBusy || !state.providerAvailability) return;
+  state.providerSettingsBusy = true;
+  const enabled = toggle.checked;
+  syncProviderAvailability();
+  providersSettingsStatus.textContent = window.bureauI18n.t("settings.status.saving");
+  try {
+    const data = await jsonRequest("/api/providers/settings", "PUT", {
+      provider: toggle.dataset.providerEnabled, enabled,
+    });
+    applyProviderAvailability(data.providers, data.module_status);
+    if (enabled && state.providerAvailability?.[toggle.dataset.providerEnabled]) {
+      providersSettingsStatus.textContent = window.bureauI18n.t("settings.status.saved");
+    }
+  } catch (error) {
+    providersSettingsStatus.textContent = window.bureauI18n.t(
+      "settings.providers.saveError", { error: error.message },
+    );
+  } finally {
+    state.providerSettingsBusy = false;
+    syncProviderAvailability();
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) loadProviderSettings();
+});
+
+function setModeSelection(provider, mode = defaultProviderMode(provider)) {
+  const availableModes = providerDefinition(provider)?.modes || [];
+  const selectedMode = availableModes.includes(mode) ? mode : defaultProviderMode(provider);
+  permissionModeSelects.forEach((select) => {
+    if (availableModes.includes(selectedMode)) select.value = selectedMode;
+  });
+}
+
+
+  return { defaultProviderMode, setProviderControls, setModeSelection,
+    renderProviderCatalog, loadProviderCatalog, syncProviderAvailability,
+    applyProviderAvailability, loadProviderSettings };
+}

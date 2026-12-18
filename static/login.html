@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#171922">
+<title data-i18n="login.title" data-i18n-hostname="{{hostname}}">Login - Bureau @{{hostname}}</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="stylesheet" href="/login.css">
+</head>
+<body style="visibility:hidden">
+  <form id="loginForm" class="login-box">
+    <h1>🔒 Bureau @{{hostname}}</h1>
+    <input type="password" id="password" placeholder="Password"
+           data-i18n-attr="placeholder=login.password" autofocus required>
+    <button type="submit" data-i18n="login.submit">Accedi</button>
+    <p id="err" class="err"></p>
+  </form>
+  <script src="/pwa.js"></script>
+  <script src="/i18n-bootstrap.js" data-entry="/login.js"></script>
+</body>
+</html>

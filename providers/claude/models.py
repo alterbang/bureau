@@ -1,0 +1,59 @@
+"""Claude request and data normalization."""
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import re
+
+
+@dataclass(frozen=True)
+class ClaudeChatRequest:
+    chat_id: str
+    is_new: bool
+    model: str
+    mode: str
+    working_directory: str
+    servers: tuple = ()
+    images: tuple = ()
+    reasoning_effort: str | None = None
+
+
+CLAUDE_REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
+def claude_live_message_usage(raw_usage, turn_cost):
+    usage = {}
+    if isinstance(raw_usage, dict):
+        counts = [
+            raw_usage.get("input_tokens"),
+            raw_usage.get("cache_read_input_tokens"),
+            raw_usage.get("cache_creation_input_tokens"),
+        ]
+        if all(type(value) is int and value >= 0 for value in counts):
+            denominator = sum(counts)
+            if denominator:
+                usage["cached_percent"] = 100 * counts[1] / denominator
+    if turn_cost is not None:
+        usage["cost_usd"] = turn_cost
+    return usage or None
+
+
+def claude_iso_from_ms(value):
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    return datetime.fromtimestamp(value / 1000, timezone.utc).isoformat(
+        timespec="milliseconds").replace("+00:00", "Z")
+
+
+def claude_message_text(content):
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+    return "\n\n".join(block["text"] for block in content
+                       if isinstance(block, dict) and block.get("type") == "text"
+                       and isinstance(block.get("text"), str) and block["text"].strip())
+
+
+def claude_session_title(info):
+    title = re.sub(r"\s+", " ", info.custom_title or info.summary or "").strip()
+    return title[:120]

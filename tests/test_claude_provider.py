@@ -1,0 +1,1012 @@
+import isolated_env
+import asyncio
+import base64
+import gzip
+import json
+import os
+import sys
+import tempfile
+import time
+import types
+import unittest
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from unittest.mock import patch
+
+
+# Modulo claude_agent_sdk simulato: i test non avviano il runtime reale.
+@dataclass
+class TextBlock:
+    text: str
+
+
+@dataclass
+class ThinkingBlock:
+    thinking: str
+    signature: str = ""
+
+
+@dataclass
+class ToolUseBlock:
+    id: str
+    name: str
+    input: dict
+
+
+@dataclass
+class SystemMessage:
+    subtype: str
+    data: dict
+
+
+@dataclass
+class AssistantMessage:
+    content: list
+    model: str
+    parent_tool_use_id: str = None
+    message_id: str = None
+    uuid: str = None
+
+
+@dataclass
+class StreamEvent:
+    uuid: str
+    session_id: str
+    event: dict
+    parent_tool_use_id: str = None
+
+
+@dataclass
+class ResultMessage:
+    subtype: str
+    is_error: bool
+    session_id: str
+    total_cost_usd: float = None
+    usage: dict = None
+    result: str = None
+    errors: list = None
+    terminal_reason: str = None
+
+
+@dataclass
+class PermissionResultAllow:
+    updated_input: dict
+
+
+@dataclass
+class PermissionResultDeny:
+    message: str
+
+
+@dataclass
+class SessionInfo:
+    session_id: str
+    summary: str
+    last_modified: int
+    custom_title: str = None
+    cwd: str = None
+    created_at: int = None
+
+
+@dataclass
+class SessionMessage:
+    type: str
+    uuid: str
+    session_id: str
+    message: dict = field(default_factory=dict)
+
+
+class FakeOptions:
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+class FakeClient:
+    script = []
+    created = []
+    prompts = []
+
+    def __init__(self, options):
+        self.options = options
+        FakeClient.created.append(options)
+
+    async def connect(self):
+        pass
+
+    async def disconnect(self):
+        pass
+
+    async def query(self, prompt):
+        if isinstance(prompt, str):
+            FakeClient.prompts.append(prompt)
+        else:
+            FakeClient.prompts.extend([message async for message in prompt])
+
+    async def receive_response(self):
+        for message in FakeClient.script:
+            await asyncio.sleep(0)
+            if callable(message):
+                await message(self.options)
+                continue
+            yield message
+
+    async def interrupt(self):
+        pass
+
+    async def get_server_info(self):
+        return {"models": [
+            {"value": "default"}, {"value": "opus"}, {"value": "sonnet"},
+            {"value": "opus[1m]"}, {"value": "haiku"},
+        ]}
+
+
+fake_sdk = types.ModuleType("claude_agent_sdk")
+fake_sdk.ClaudeAgentOptions = FakeOptions
+fake_sdk.ClaudeSDKClient = FakeClient
+fake_sdk.PermissionResultAllow = PermissionResultAllow
+fake_sdk.PermissionResultDeny = PermissionResultDeny
+fake_sdk.sessions = {}
+fake_sdk.messages = {}
+fake_sdk.deleted = []
+fake_sdk.renamed = []
+fake_sdk.list_sessions = lambda: list(fake_sdk.sessions.values())
+fake_sdk.get_session_info = lambda session_id: fake_sdk.sessions.get(session_id)
+fake_sdk.get_session_messages = lambda session_id: fake_sdk.messages.get(session_id, [])
+fake_sdk.rename_session = lambda session_id, title: fake_sdk.renamed.append((session_id, title))
+fake_sdk.delete_session = lambda session_id: fake_sdk.deleted.append(session_id)
+fake_sdk.project_key_for_directory = lambda directory: "project-key"
+fake_types = types.ModuleType("claude_agent_sdk.types")
+for item in (TextBlock, ThinkingBlock, ToolUseBlock, SystemMessage, AssistantMessage,
+             StreamEvent, ResultMessage):
+    setattr(fake_types, item.__name__, item)
+fake_sdk.types = fake_types
+
+
+class ClaudeProviderTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.modules = patch.dict(sys.modules, {
+            "claude_agent_sdk": fake_sdk, "claude_agent_sdk.types": fake_types,
+        })
+        cls.modules.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.modules.stop()
+
+    def setUp(self):
+        self.home = tempfile.TemporaryDirectory()
+        self.addCleanup(self.home.cleanup)
+        self.projects = Path(self.home.name) / "claude-projects"
+        self.backend = isolated_env.create_test_backend(self,
+            home=self.home.name, claude_projects_dir=self.projects,
+        )
+        self.projects.mkdir(parents=True, exist_ok=True)
+        for item in (
+            patch.object(self.backend, "claude_status", return_value=("0.2.182", None)),
+            patch.object(self.backend, "codex_available", return_value=False),
+        ):
+            item.start()
+            self.addCleanup(item.stop)
+        fake_sdk.sessions.clear()
+        fake_sdk.messages.clear()
+        fake_sdk.deleted.clear()
+        fake_sdk.renamed.clear()
+        FakeClient.created.clear()
+        FakeClient.prompts.clear()
+        FakeClient.script = []
+        self.backend.claude_manager.models = None
+        self.backend.claude_manager.session_costs.clear()
+        self.backend.COMPONENTS["bureau.jobs"].transient_results.clear()
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            for table in ("chat_jobs", "chats", "mcp_servers"):
+                db.execute(f"DELETE FROM {table}")
+            db.commit()
+        self.client = isolated_env.test_client(self.backend)
+        isolated_env.login(self.client)
+
+    def test_claude_transfer_validation_import_and_rollback_are_module_operations(self):
+        module = self.backend.PROVIDER_REGISTRY.module("claude")
+        chat_id = str(uuid.uuid4())
+        transcript = b'{"type":"user","cwd":"/source"}\n'
+        destination = self.projects / "destination"
+        self.assertEqual(module.validate_transfer_transcript(transcript), transcript)
+        rewritten = module.rewrite_transfer_transcript(transcript, destination)
+        self.assertEqual(
+            json.loads(rewritten.decode().strip())["cwd"], str(destination),
+        )
+        imported = module.receive_transfer(
+            chat_id, "Trasferita", transcript, destination, None,
+        )
+        self.assertTrue(imported.is_file())
+        self.assertEqual(
+            json.loads(imported.read_text(encoding="utf-8").strip())["cwd"],
+            str(destination),
+        )
+        module.rollback_transfer_import(imported)
+        self.assertFalse(imported.exists())
+        with self.assertRaises((ValueError, json.JSONDecodeError)):
+            module.validate_transfer_transcript(b"non-json\n")
+
+    def create_chat(self):
+        response = self.client.post("/api/new-chat", json={"provider": "claude"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["provider"], "claude")
+        return response.json()["chat_id"]
+
+    def test_init_db_removes_archived_claude_usage(self):
+        chat_id, job_id = str(uuid.uuid4()), str(uuid.uuid4())
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute(
+                "CREATE TABLE claude_turn_usage "
+                "(chat_id TEXT, message_uuid TEXT, session_cost_usd REAL)"
+            )
+            db.execute(
+                "INSERT INTO claude_turn_usage VALUES (?, ?, ?)",
+                (chat_id, "message", 1.25),
+            )
+            db.execute(
+                "INSERT INTO chat_jobs "
+                "(id, chat_id, status, owner_pid, runner, result) "
+                "VALUES (?, ?, 'done', 1, 'claude', ?)",
+                (job_id, chat_id, json.dumps({
+                    "type": "done", "usage": {"cost_usd": 1.25},
+                    "message_usage": {"cached_percent": 80}, "model": "claude-test",
+                })),
+            )
+            db.commit()
+        self.backend.init_db()
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            tables = {
+                row["name"] for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+            stored = json.loads(db.execute(
+                "SELECT result FROM chat_jobs WHERE id = ?", (job_id,)
+            ).fetchone()["result"])
+        self.assertNotIn("claude_turn_usage", tables)
+        self.assertNotIn("usage", stored)
+        self.assertNotIn("message_usage", stored)
+        self.assertEqual(stored["model"], "claude-test")
+
+    def write_session(self, chat_id, entries):
+        project = self.projects / "-progetto"
+        project.mkdir(exist_ok=True)
+        with (project / f"{chat_id}.jsonl").open("w", encoding="utf-8") as transcript:
+            for entry_uuid, timestamp in entries:
+                transcript.write(json.dumps({"uuid": entry_uuid, "timestamp": timestamp}) + "\n")
+
+    def send(self, chat_id, message="ciao", mode="agent", permissions='["all"]', *,
+             files=None, **extra):
+        request_id = str(uuid.uuid4())
+        response = self.client.post("/api/chat/stream", data={
+            "message": message, "chat_id": chat_id, "permissions": permissions,
+            "mode": mode, "async": "true", "request_id": request_id, **extra,
+        }, files=files)
+        return request_id, response
+
+    def wait_for_job(self, job_id):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            response = self.client.get(f"/api/chat/jobs/{job_id}")
+            self.assertEqual(response.status_code, 200)
+            if response.json()["status"] != "running":
+                return response.json()
+            time.sleep(0.01)
+        self.fail("Il job Claude non è terminato")
+
+    def test_new_chat_requires_available_sdk(self):
+        with patch.object(self.backend, "claude_status",
+                          return_value=(None, "Claude Agent SDK non installato")):
+            response = self.client.post("/api/new-chat", json={"provider": "claude"})
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("Claude Agent SDK", response.json()["error"])
+        chat_id = self.create_chat()
+        with self.backend.DATABASE_SCOPE.open():
+            row = self.backend.get_db().execute(
+                "SELECT provider, mode FROM chats WHERE id = ?", (chat_id,)
+            ).fetchone()
+        self.assertEqual((row["provider"], row["mode"]), ("claude", "agent"))
+
+    def test_job_normalizes_stream_tools_thoughts_and_records_cost(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [
+            SystemMessage("init", {"session_id": chat_id}),
+            StreamEvent("e1", chat_id, {"type": "message_start", "message": {"id": "msg_1"}}),
+            StreamEvent("e2", chat_id, {"type": "content_block_delta",
+                                        "delta": {"type": "thinking_delta", "thinking": "Penso"}}),
+            AssistantMessage([ThinkingBlock("Penso al piano")], "claude-test",
+                             message_id="msg_1", uuid="a1"),
+            AssistantMessage([ToolUseBlock("t1", "Bash", {"command": "ls"})], "claude-test",
+                             message_id="msg_1", uuid="a2"),
+            AssistantMessage([TextBlock("interno")], "claude-test",
+                             parent_tool_use_id="t9", uuid="sub"),
+            StreamEvent("e3", chat_id, {"type": "content_block_delta",
+                                        "delta": {"type": "text_delta", "text": "Fatto"}}),
+            AssistantMessage([TextBlock("Fatto")], "claude-test", message_id="msg_2", uuid="a3"),
+            ResultMessage("success", False, chat_id, total_cost_usd=0.25, result="Fatto",
+                          usage={"input_tokens": 10, "cache_read_input_tokens": 30,
+                                 "cache_creation_input_tokens": 10, "output_tokens": 5}),
+        ]
+        job_id, response = self.send(chat_id)
+        self.assertEqual(response.status_code, 202)
+        job = self.wait_for_job(job_id)
+        self.assertEqual(job["status"], "done", job)
+        self.assertEqual(job["runner"], "claude")
+        self.assertEqual(job["result"]["reply"], "Fatto")
+        self.assertEqual(job["result"]["model"], "claude-test")
+        self.assertEqual(job["result"]["usage"], {"cost_usd": 0.25})
+        self.assertEqual(job["result"]["message_usage"], {
+            "cost_usd": 0.25, "cached_percent": 60,
+        })
+        self.assertEqual(job["result"]["message_uuid"], "a3")
+        self.assertEqual(job["progress"]["content"], "Fatto")
+        self.assertEqual(job["progress"]["thoughts"],
+                         [{"id": "msg_1-thinking", "content": "Penso al piano"}])
+        self.assertEqual(job["progress"]["tools"][0]["data"]["toolName"], "Bash")
+        options = FakeClient.created[0]
+        self.assertEqual(options.session_id, chat_id)
+        self.assertEqual(options.permission_mode, "bypassPermissions")
+        self.assertNotIn("model", options.__dict__)
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            stored = json.loads(db.execute(
+                "SELECT result FROM chat_jobs WHERE id = ?", (job_id,)
+            ).fetchone()["result"])
+            tables = {
+                row["name"] for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+        self.assertNotIn("usage", stored)
+        self.assertNotIn("message_usage", stored)
+        self.assertNotIn("claude_turn_usage", tables)
+
+    def test_runtime_errors_and_foreign_sessions_are_explicit(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("error_during_execution", True, chat_id,
+                                           errors=["limite raggiunto"])]
+        job = self.wait_for_job(self.send(chat_id)[0])
+        self.assertEqual(job["status"], "error")
+        self.assertIn("limite raggiunto", job["result"]["error"])
+        FakeClient.script = [SystemMessage("init", {"session_id": str(uuid.uuid4())})]
+        job = self.wait_for_job(self.send(chat_id)[0])
+        self.assertEqual(job["status"], "error")
+        self.assertIn("different session", job["result"]["error"])
+
+    def test_internal_errors_are_retranslated_without_retry(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("failure", True, chat_id)]
+        job_id, _ = self.send(chat_id)
+        english = self.wait_for_job(job_id)
+        self.assertEqual(english["result"]["error"], "Claude terminated with an error (failure)")
+        self.client.put("/api/language", json={"language": "it"})
+        italian = self.client.get(f"/api/chat/jobs/{job_id}").json()
+        self.assertEqual(italian["result"]["error"], "Claude ha terminato con errore (failure)")
+        self.assertEqual(len(FakeClient.prompts), 1)
+
+    def test_interrupted_turn_is_cancelled(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("error_during_execution", True, chat_id,
+                                           terminal_reason="aborted_streaming")]
+        job = self.wait_for_job(self.send(chat_id)[0])
+        self.assertEqual(job["status"], "cancelled")
+        self.assertEqual(job["abort_state"], "confirmed")
+
+    def test_modes_map_to_claude_permissions_and_reject_unsupported(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
+        self.wait_for_job(self.send(chat_id, mode="ask", permissions="[]")[0])
+        self.assertEqual(FakeClient.created[-1].tools, [])
+        self.assertEqual(FakeClient.created[-1].permission_mode, "dontAsk")
+        _, response = self.send(chat_id, mode="edit", permissions='["shell","write"]')
+        self.assertEqual(response.status_code, 400)
+        _, response = self.send(chat_id, mode="autopilot")
+        self.assertEqual(response.status_code, 400)
+        _, response = self.send(chat_id, plan="true")
+        self.assertEqual(response.status_code, 400)
+
+    def test_history_projects_transcript_without_archived_usage(self):
+        chat_id = self.create_chat()
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Riassunto", 1_700_000_000_000,
+                                                 custom_title="Titolo", cwd="/tmp")
+        self.write_session(chat_id, [
+            ("u1", "2026-01-01T10:00:00.000Z"), ("b1", "2026-01-01T10:00:01.000Z"),
+            ("u2", "2026-01-01T10:01:00.000Z"), ("b2", "2026-01-01T10:01:01.000Z"),
+            ("u3", "2026-01-01T10:02:00.000Z"), ("b3", "2026-01-01T10:02:01.000Z"),
+            ("u4", "2026-01-01T10:03:00.000Z"), ("b4", "2026-01-01T10:03:01.000Z"),
+        ])
+        assistant = lambda text, thinking=None: {"model": "claude-test", "content": (
+            [{"type": "thinking", "thinking": thinking}] if thinking else []
+        ) + [{"type": "text", "text": text}]}
+        fake_sdk.messages[chat_id] = [
+            SessionMessage("user", "u1", chat_id, {"content": "primo"}),
+            SessionMessage("assistant", "b1", chat_id, assistant("uno", "rifletto")),
+            SessionMessage("user", "u2", chat_id, {"content": [{"type": "text", "text": "secondo"}]}),
+            SessionMessage("assistant", "b2", chat_id, assistant("due")),
+            SessionMessage("user", "u3", chat_id, {"content": "dalla CLI"}),
+            SessionMessage("assistant", "b3", chat_id, assistant("tre")),
+            SessionMessage("user", "u4", chat_id, {"content": "quarto"}),
+            SessionMessage("user", "tool", chat_id, {"content": [
+                {"type": "tool_result", "tool_use_id": "x", "content": "ok"}]}),
+            SessionMessage("assistant", "b4", chat_id, assistant("quattro")),
+        ]
+        response = self.client.get(f"/api/chats/{chat_id}")
+        self.assertEqual(response.status_code, 200)
+        messages = response.json()
+        self.assertEqual([message["role"] for message in messages],
+                         ["user", "thought", "bot", "user", "bot", "user", "bot", "user", "bot"])
+        self.assertEqual(messages[0]["ts"], "2026-01-01T10:00:00.000Z")
+        bots = [message for message in messages if message["role"] == "bot"]
+        self.assertTrue(all("usage" not in message for message in bots))
+        self.assertTrue(all(message["model"] == "claude-test" for message in bots))
+        self.assertEqual(self.client.get("/api/statistics/claude/local").status_code, 404)
+
+    def test_history_distinguishes_task_notifications_from_user_messages(self):
+        chat_id = self.create_chat()
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Riassunto", 1_700_000_000_000)
+        self.write_session(chat_id, [("b1", "2026-01-01T10:00:00Z"),
+                                     ("u1", "2026-01-01T10:00:02Z")])
+        path = self.projects / "-progetto" / f"{chat_id}.jsonl"
+        with path.open("a", encoding="utf-8") as transcript:
+            transcript.write(json.dumps({
+                "uuid": "notification", "timestamp": "2026-01-01T10:00:01Z",
+                "origin": {"kind": "task-notification"}, "promptSource": "system",
+            }) + "\n")
+        text = "<task-notification>\n<status>stopped</status>\n</task-notification>"
+        fake_sdk.messages[chat_id] = [
+            SessionMessage("assistant", "b1", chat_id, {"content": [
+                {"type": "text", "text": "Attendo il risultato."}]}),
+            SessionMessage("user", "notification", chat_id, {"content": text}),
+            SessionMessage("user", "u1", chat_id, {"content": text}),
+        ]
+
+        response = self.client.get(f"/api/chats/{chat_id}")
+        self.assertEqual(response.status_code, 200)
+        messages = response.json()
+        self.assertEqual([message["role"] for message in messages], ["bot", "status", "user"])
+        self.assertEqual(messages[1]["status_title"], "Claude task notification")
+        self.assertEqual(messages[1]["content"], text)
+        self.assertEqual(messages[1]["ts"], "2026-01-01T10:00:01Z")
+        self.assertEqual(messages[2]["content"], text)
+        self.client.put("/api/language", json={"language": "it"})
+        italian = self.client.get(f"/api/chats/{chat_id}").json()
+        self.assertEqual(italian[1]["status_title"], "Notifica attività Claude")
+        self.assertEqual(italian[1]["content"], text)
+        self.assertEqual(italian[2]["content"], text)
+
+    def test_sidebar_rename_delete_and_cwd_lock(self):
+        chat_id = str(uuid.uuid4())
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Dalla CLI", 1_700_000_000_000,
+                                                 cwd="/tmp", created_at=1_690_000_000_000)
+        self.write_session(chat_id, [("u1", "2026-01-01T10:00:00.000Z")])
+        with patch.object(self.backend, "native_sessions", return_value=[]):
+            chats = self.client.get("/api/chats").json()
+        claude_chat = next(chat for chat in chats if chat["id"] == chat_id)
+        self.assertEqual((claude_chat["provider"], claude_chat["title"]), ("claude", "Dalla CLI"))
+        self.assertEqual(claude_chat["cwd"], "/tmp")
+        isolated_env.select_chat(self.client, chat_id)
+        response = self.client.post("/api/command", json={"command": "/cwd /tmp", "chat_id": chat_id})
+        self.assertEqual(response.status_code, 409)
+        response = self.client.put(f"/api/chats/{chat_id}/title", json={"title": "Nuovo"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(fake_sdk.renamed, [(chat_id, "Nuovo")])
+        response = self.client.delete(f"/api/chats/{chat_id}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(fake_sdk.deleted, [chat_id])
+        with self.backend.DATABASE_SCOPE.open():
+            self.assertIsNone(self.backend.get_db().execute(
+                "SELECT 1 FROM chats WHERE id = ?", (chat_id,)).fetchone())
+
+    def test_untitled_native_session_leaves_display_fallback_to_ui(self):
+        chat_id = str(uuid.uuid4())
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "", 1_700_000_000_000)
+        with patch.object(self.backend, "native_sessions", return_value=[]):
+            chats = self.client.get("/api/chats").json()
+        chat = next(item for item in chats if item["id"] == chat_id)
+        self.assertEqual(chat["title"], "")
+        self.assertEqual(
+            self.backend.PROVIDER_REGISTRY.module("claude")
+            .notification_metadata(chat_id)["title"], "",
+        )
+        fake_sdk.sessions[chat_id].custom_title = "Senza titolo"
+        with patch.object(self.backend, "native_sessions", return_value=[]):
+            chats = self.client.get("/api/chats").json()
+        self.assertEqual(
+            next(item for item in chats if item["id"] == chat_id)["title"],
+            "Senza titolo",
+        )
+
+    def test_copy_forks_claude_chat_into_another_working_directory(self):
+        # Non "bureau": su filesystem case-insensitive coincide con la cartella dati Bureau.
+        source = Path(self.home.name) / "origine-copia"
+        target = Path(self.home.name) / "origine-copia-ui"
+        source.mkdir()
+        target.mkdir()
+        chat_id = self.create_chat()
+        fake_sdk.sessions[chat_id] = SessionInfo(
+            chat_id, "Titolo", 1_700_000_000_000, cwd=str(source),
+        )
+        original_dir = self.projects / "-bureau"
+        original_dir.mkdir()
+        original_path = original_dir / f"{chat_id}.jsonl"
+        original_path.write_text(json.dumps({
+            "type": "user", "uuid": "source-message", "cwd": str(source),
+            "message": {"content": "richiesta"},
+        }) + "\n", encoding="utf-8")
+        copied_id = str(uuid.uuid4())
+
+        def fake_fork(session_id, directory, title):
+            self.assertEqual((session_id, directory, title), (chat_id, str(source), "Titolo"))
+            (original_dir / f"{copied_id}.jsonl").write_text(
+                json.dumps({
+                    "type": "user", "uuid": "fork-message", "cwd": str(source),
+                    "message": {"content": "richiesta"},
+                }) + "\n",
+                encoding="utf-8",
+            )
+            return types.SimpleNamespace(session_id=copied_id)
+
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute(
+                "UPDATE chats SET title = 'Titolo', working_directory = ?, "
+                "permissions = '[\"all\"]', mode = 'agent', model = 'opus' "
+                "WHERE id = ?",
+                (str(source), chat_id),
+            )
+            db.commit()
+        with patch.object(fake_sdk, "fork_session", side_effect=fake_fork, create=True), \
+                patch.object(fake_sdk, "project_key_for_directory",
+                             side_effect=lambda _directory: "-bureau-ui", create=True):
+            response = self.client.post(
+                f"/api/chats/{chat_id}/copy", json={"cwd": "../origine-copia-ui"},
+            )
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertEqual((response.json()["chat_id"], response.json()["cwd"]),
+                         (copied_id, str(target)))
+        self.assertTrue(original_path.is_file())
+        self.assertFalse((original_dir / f"{copied_id}.jsonl").exists())
+        copied_path = self.projects / "-bureau-ui" / f"{copied_id}.jsonl"
+        self.assertNotIn(b"\r\n", copied_path.read_bytes())
+        copied_entries = [json.loads(line) for line in copied_path.read_text().splitlines()]
+        self.assertEqual(copied_entries[0]["cwd"], str(target))
+        with self.backend.DATABASE_SCOPE.open():
+            copied = self.backend.get_db().execute(
+                "SELECT title, provider, working_directory, permissions, model, mode "
+                "FROM chats WHERE id = ?", (copied_id,),
+            ).fetchone()
+        self.assertEqual(tuple(copied), (
+            "Titolo", "claude", str(target), '["all"]', "opus", "agent",
+        ))
+
+    def test_copy_claude_in_current_directory_sets_distinct_native_title(self):
+        chat_id = self.create_chat()
+        directory = Path(self.home.name).resolve()
+        project = self.projects / "-same-directory"
+        project.mkdir()
+        original = project / f"{chat_id}.jsonl"
+        original.write_text('{"type":"user","message":{"content":"ciao"}}\n')
+        fake_sdk.sessions[chat_id] = SessionInfo(
+            chat_id, "Titolo originale", 1_700_000_000_000, cwd=str(directory),
+        )
+        copied_id = str(uuid.uuid4())
+
+        def fake_fork(session_id, directory, title):
+            self.assertEqual(session_id, chat_id)
+            self.assertEqual(title, "Copy: Titolo originale")
+            (project / f"{copied_id}.jsonl").write_text(original.read_text())
+            return types.SimpleNamespace(session_id=copied_id)
+
+        with patch.object(fake_sdk, "fork_session", side_effect=fake_fork, create=True), \
+                patch.object(fake_sdk, "project_key_for_directory",
+                             return_value="-same-directory", create=True):
+            response = self.client.post(
+                f"/api/chats/{chat_id}/copy", json={"cwd": "."},
+            )
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertEqual(response.json()["title"], "Copy: Titolo originale")
+        self.assertEqual(response.json()["cwd"], str(directory))
+        self.assertTrue(original.is_file())
+        self.assertTrue((project / f"{copied_id}.jsonl").is_file())
+
+    def test_fork_to_directory_accepts_aliased_session_path(self):
+        # Regressione: session_file può restituire un alias (nome breve 8.3,
+        # symlink, "..") del file creato sotto la radice progetti risolta.
+        from providers.claude import history
+
+        directory = Path(self.home.name).resolve()
+        project = self.projects / "-alias"
+        project.mkdir()
+        copied_id = str(uuid.uuid4())
+        copied = project / f"{copied_id}.jsonl"
+        copied.write_bytes(b'{"type":"user"}\n')
+        aliased = self.projects / "-alias" / ".." / "-alias" / f"{copied_id}.jsonl"
+
+        with patch.object(fake_sdk, "fork_session", create=True,
+                          return_value=types.SimpleNamespace(session_id=copied_id)), \
+                patch.object(fake_sdk, "project_key_for_directory",
+                             return_value="-alias", create=True):
+            result = history.fork_to_directory(
+                "origine", directory, directory, "Copia",
+                valid_session=lambda _value: True,
+                session_file=lambda _value: aliased,
+                projects_dir=self.projects,
+                logger=self.backend.LOGGER,
+            )
+        self.assertEqual(result, copied_id)
+        self.assertEqual(copied.read_bytes(), b'{"type":"user"}\n')
+
+    def test_receive_transferred_claude_chat_rewrites_working_directory(self):
+        token = "claude-transfer-secret-" + "x" * 40
+        chat_id = str(uuid.uuid4())
+        original_directory = str(Path(self.home.name) / "origine")
+        transcript = "\n".join(json.dumps(entry) for entry in (
+            {
+                "type": "user", "uuid": "user-1", "sessionId": chat_id,
+                "cwd": original_directory,
+                "message": {"role": "user", "content": "Ciao"},
+            },
+            {
+                "type": "assistant", "uuid": "assistant-1", "sessionId": chat_id,
+                "cwd": original_directory,
+                "message": {"role": "assistant", "content": "Salve"},
+            },
+        )) + "\n"
+        payload = {
+            "version": 3, "provider": "claude", "chat_id": chat_id,
+            "title": "Chat Claude",
+            "source_host": "sender",
+        }
+        metadata = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
+        target_directory = str(self.backend.CONFIG_DIR.resolve() / "bureau@sender")
+        token_patch = patch.object(
+            self.backend.CHAT_TRANSFER_SERVICE, "token_env", token,
+        )
+        project_key_patch = patch.object(
+            fake_sdk, "project_key_for_directory", return_value="-destinazione",
+            create=True,
+        )
+        with token_patch, project_key_patch:
+            response = self.client.post(
+                "https://bureau.example/api/chat-transfers", content=gzip.compress(transcript.encode()),
+                headers={**{"Authorization": f"Bearer {token}",
+                         "X-Bureau-Transfer-Metadata": metadata}, "Content-Type": "application/gzip"},
+            )
+        self.assertEqual(response.status_code, 201, response.json())
+        imported_path = self.projects / "-destinazione" / f"{chat_id}.jsonl"
+        imported = [json.loads(line) for line in imported_path.read_text().splitlines()]
+        self.assertEqual([entry["cwd"] for entry in imported], [target_directory] * 2)
+        self.assertEqual(
+            [entry["message"]["content"] for entry in imported],
+            ["Ciao", "Salve"],
+        )
+        self.assertFalse((imported_path.parent / chat_id).exists())
+        with self.backend.DATABASE_SCOPE.open():
+            row = self.backend.get_db().execute(
+                "SELECT provider, working_directory, mode FROM chats WHERE id = ?",
+                (chat_id,),
+            ).fetchone()
+        self.assertEqual(tuple(row), ("claude", target_directory, "ask"))
+
+    def test_send_claude_chat_transfers_fork_and_removes_temporary_source_copy(self):
+        chat_id = self.create_chat()
+        source_directory = Path(self.home.name).resolve()
+        project = self.projects / "-progetto"
+        project.mkdir(exist_ok=True)
+        original_path = project / f"{chat_id}.jsonl"
+        original_path.write_text(json.dumps({
+            "type": "user", "uuid": "original", "cwd": str(source_directory),
+            "message": {"role": "user", "content": "Ciao"},
+        }) + "\n", newline="\n")
+        fake_sdk.sessions[chat_id] = SessionInfo(
+            chat_id, "Chat originale", 1_700_000_000_000, cwd=str(source_directory),
+        )
+        staging_id = str(uuid.uuid4())
+        staging_transcript = json.dumps({
+            "type": "user", "uuid": "fork", "sessionId": staging_id,
+            "cwd": str(source_directory),
+            "message": {"role": "user", "content": "Ciao"},
+        }) + "\n"
+
+        def fake_fork(session_id, directory, title):
+            self.assertEqual((session_id, directory, title), (
+                chat_id, str(source_directory), "Chat originale",
+            ))
+            (project / f"{staging_id}.jsonl").write_text(staging_transcript, newline="\n")
+            return types.SimpleNamespace(session_id=staging_id)
+
+        def fake_delete(session_id, directory=None):
+            fake_sdk.deleted.append(session_id)
+            (project / f"{session_id}.jsonl").unlink()
+
+        with patch.object(
+            self.backend.CHAT_TRANSFER_SERVICE, "token_env", "c" * 64,
+        ), \
+                patch.object(self.backend, "send_chat_transfer_request",
+                             return_value={"chat_id": staging_id}) as send, \
+                patch.object(fake_sdk, "fork_session", side_effect=fake_fork, create=True), \
+                patch.object(fake_sdk, "delete_session", side_effect=fake_delete):
+            response = self.client.post(
+                f"/api/chats/{chat_id}/send", json={"host": "destinazione.example"},
+            )
+        self.assertEqual(response.status_code, 200, response.json())
+        host, payload, transcript = send.call_args.args
+        self.assertEqual(host, "destinazione.example")
+        self.assertEqual(payload["provider"], "claude")
+        self.assertEqual(payload["chat_id"], staging_id)
+        self.assertEqual(transcript, staging_transcript.encode())
+        self.assertEqual(fake_sdk.deleted, [staging_id])
+        self.assertTrue(original_path.is_file())
+        self.assertFalse((project / f"{staging_id}.jsonl").exists())
+
+    def test_copy_rejects_studio_chats_and_missing_directories(self):
+        cli_chat = str(uuid.uuid4())
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute(
+                "INSERT INTO chats (id, title, created_at, provider) "
+                "VALUES (?, 'Studio', '2026-01-01T00:00:00Z', 'studio')", (cli_chat,),
+            )
+            db.commit()
+        response = self.client.post(
+            f"/api/chats/{cli_chat}/copy", json={"cwd": str(self.home.name)},
+        )
+        self.assertEqual(response.status_code, 409)
+
+        chat_id = self.create_chat()
+        self.write_session(chat_id, [("u1", "2026-01-01T10:00:00.000Z")])
+        fake_sdk.sessions[chat_id] = SessionInfo(
+            chat_id, "Chat", 1_700_000_000_000, cwd=str(Path.cwd()),
+        )
+        response = self.client.post(
+            f"/api/chats/{chat_id}/copy", json={"cwd": "/directory/inesistente"},
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_model_catalog_and_images(self):
+        response = self.client.post("/api/command", json={"command": "/model", "provider": "claude"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["models"], ["auto", "opus", "sonnet", "haiku"])
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
+        job_id, response = self.send(chat_id, files={"files": ("foto.png", b"\x89PNG")})
+        self.assertEqual(response.status_code, 202)
+        self.wait_for_job(job_id)
+        content = FakeClient.prompts[-1]["message"]["content"]
+        self.assertEqual(content[0]["source"]["media_type"], "image/png")
+        self.assertEqual(content[-1], {"type": "text", "text": "ciao"})
+        _, response = self.send(chat_id, files={"files": ("doc.pdf", b"%PDF")})
+        self.assertEqual(response.status_code, 400)
+
+    def test_reasoning_effort_is_validated_persisted_and_sent_to_sdk(self):
+        catalog = self.client.post(
+            "/api/command", json={"command": "/model", "provider": "claude"},
+        ).json()
+        self.assertIn("xhigh", catalog["model_options"]["auto"]["supported_reasoning_efforts"])
+        chat_id = self.create_chat()
+        response = self.client.put(
+            f"/api/chats/{chat_id}/reasoning-effort", json={"reasoning_effort": "xhigh"},
+        )
+        self.assertEqual(response.status_code, 200)
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
+        job_id, response = self.send(chat_id)
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(self.wait_for_job(job_id)["status"], "done")
+        self.assertEqual(FakeClient.created[-1].effort, "xhigh")
+        _, response = self.send(chat_id, reasoning_effort="invalid")
+        self.assertEqual(response.status_code, 400)
+        response = self.client.put(
+            f"/api/chats/{chat_id}/reasoning-effort", json={"reasoning_effort": None},
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_plan_requires_approval_and_runs_in_agent_mode_after_approval(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="Plan")]
+        job_id, response = self.send(chat_id, mode="plan")
+        self.assertEqual(response.status_code, 202)
+        job = self.wait_for_job(job_id)
+        self.assertTrue(job["result"]["pending_plan"])
+        self.assertEqual(FakeClient.created[-1].permission_mode, "plan")
+        self.assertTrue(FakeClient.created[-1].strict_mcp_config)
+        self.assertNotIn("Write", FakeClient.created[-1].tools)
+        self.assertNotIn("ExitPlanMode", FakeClient.created[-1].tools)
+        _, blocked = self.send(chat_id)
+        self.assertEqual(blocked.status_code, 409)
+        job_id = str(uuid.uuid4())
+        response = self.client.post("/api/chat/plan/approve", json={
+            "chat_id": chat_id, "async": True, "request_id": job_id,
+        })
+        self.assertEqual(response.status_code, 202)
+        job = self.wait_for_job(job_id)
+        self.assertFalse(job["result"]["pending_plan"])
+        self.assertEqual(FakeClient.created[-1].permission_mode, "bypassPermissions")
+
+    def test_empty_plan_does_not_block_chat(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="")]
+        job_id, response = self.send(chat_id, mode="plan")
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(self.wait_for_job(job_id)["status"], "error")
+        with self.backend.DATABASE_SCOPE.open():
+            row = self.backend.get_db().execute(
+                "SELECT pending_plan FROM chats WHERE id = ?", (chat_id,),
+            ).fetchone()
+        self.assertFalse(row["pending_plan"])
+
+    def test_plan_can_be_cancelled_without_starting_agent(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="Plan")]
+        job_id, response = self.send(chat_id, mode="plan")
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(self.wait_for_job(job_id)["status"], "done")
+        self.assertEqual(self.client.get(f"/api/chats/{chat_id}").status_code, 200)
+        response = self.client.post("/api/chat/plan/cancel")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(FakeClient.created), 1)
+        with self.backend.DATABASE_SCOPE.open():
+            row = self.backend.get_db().execute(
+                "SELECT pending_plan FROM chats WHERE id = ?", (chat_id,),
+            ).fetchone()
+        self.assertFalse(row["pending_plan"])
+
+    def test_claude_question_is_delivered_through_job_interactions(self):
+        chat_id = self.create_chat()
+        replies = []
+        async def question(options):
+            replies.append(await options.can_use_tool("AskUserQuestion", {
+                "questions": [{"question": "Choose", "options": [
+                    {"label": "A", "description": "First"}, {"label": "B"},
+                ], "multiSelect": True}, {"question": "Why?", "options": [
+                    {"label": "Other"},
+                ], "multiSelect": False}],
+            }, None))
+        FakeClient.script = [question, ResultMessage("success", False, chat_id, result="ok")]
+        job_id, response = self.send(chat_id)
+        self.assertEqual(response.status_code, 202)
+        deadline = time.monotonic() + 5
+        interaction = None
+        while time.monotonic() < deadline:
+            job = self.client.get(f"/api/chat/jobs/{job_id}").json()
+            interaction = next((item for item in job["interactions"] if item["status"] == "pending"), None)
+            if interaction:
+                break
+            time.sleep(0.01)
+        self.assertIsNotNone(interaction)
+        self.assertEqual(interaction["payload"]["choice_descriptions"]["A"], "First")
+        response = self.client.post(
+            f"/api/chat/jobs/{job_id}/interactions/{interaction['id']}/resolve",
+            json={"action": "answer", "answer": ["A", "B"], "freeform": False},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        second = None
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            job = self.client.get(f"/api/chat/jobs/{job_id}").json()
+            second = next((item for item in job["interactions"]
+                           if item["status"] == "pending"), None)
+            if second:
+                break
+            time.sleep(0.01)
+        self.assertIsNotNone(second)
+        first = next(item for item in job["interactions"] if item["id"] == interaction["id"])
+        self.assertEqual(first["status"], "resolving")
+        self.assertIsNone(first["delivered_at"])
+        response = self.client.post(
+            f"/api/chat/jobs/{job_id}/interactions/{second['id']}/resolve",
+            json={"action": "answer", "answer": "Custom text", "freeform": True},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        job = self.wait_for_job(job_id)
+        self.assertEqual(job["status"], "done")
+        self.assertTrue(all(item["status"] == "resolved" for item in job["interactions"]))
+        self.assertEqual(replies[0].updated_input["answers"], {
+            "Choose": ["A", "B"], "Why?": "Custom text",
+        })
+
+    def test_question_failure_cannot_be_reported_as_success(self):
+        chat_id = self.create_chat()
+        async def invalid_question(options):
+            try:
+                await options.can_use_tool("AskUserQuestion", {"questions": []}, None)
+            except RuntimeError:
+                pass
+        FakeClient.script = [
+            invalid_question, ResultMessage("success", False, chat_id, result="ok"),
+        ]
+        job_id, response = self.send(chat_id)
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(self.wait_for_job(job_id)["status"], "error")
+
+    def test_rewind_forks_at_previous_message_and_preserves_original(self):
+        chat_id = self.create_chat()
+        first, answer, second = [str(uuid.uuid4()) for _ in range(3)]
+        timestamp = "2026-01-01T10:00:00Z"
+        self.write_session(chat_id, [(first, timestamp), (answer, timestamp), (second, timestamp)])
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Original", 1767261600000, cwd=str(Path.cwd()))
+        fake_sdk.messages[chat_id] = [
+            SessionMessage("user", first, chat_id, {"content": "first"}),
+            SessionMessage("assistant", answer, chat_id, {"content": [{"type": "text", "text": "answer"}]}),
+            SessionMessage("user", second, chat_id, {"content": "second"}),
+        ]
+        fork_id = str(uuid.uuid4())
+        calls = []
+        def fork(session_id, up_to_message_id):
+            calls.append((session_id, up_to_message_id))
+            self.write_session(fork_id, [(str(uuid.uuid4()), timestamp)])
+            fake_sdk.sessions[fork_id] = SessionInfo(fork_id, "Fork", 1767261600000, cwd=str(Path.cwd()))
+            fake_sdk.messages[fork_id] = []
+            return types.SimpleNamespace(session_id=fork_id)
+
+        with patch.object(fake_sdk, "fork_session", fork, create=True):
+            points = self.client.get(f"/api/chats/{chat_id}/rewind-points")
+            self.assertEqual(points.status_code, 200, points.text)
+            self.assertEqual([p["event_id"] for p in points.json()["points"]], [first, second])
+            files_preview = self.client.post(f"/api/chats/{chat_id}/rewind/preview", json={
+                "event_id": second, "mode": "conversation-and-files",
+            })
+            self.assertEqual(files_preview.status_code, 409)
+            stale = self.client.post(f"/api/chats/{chat_id}/rewind/preview", json={
+                "event_id": second, "mode": "conversation",
+            }).json()
+            with (self.projects / "-progetto" / f"{chat_id}.jsonl").open("a") as transcript:
+                transcript.write("\n")
+            stale_result = self.client.post(f"/api/chats/{chat_id}/rewind", json={
+                "request_id": str(uuid.uuid4()), "event_id": second,
+                "revision": stale["revision"], "mode": "conversation",
+            })
+            self.assertEqual(stale_result.status_code, 409)
+            self.assertEqual(calls, [])
+            preview = self.client.post(f"/api/chats/{chat_id}/rewind/preview", json={
+                "event_id": second, "mode": "conversation",
+            })
+            self.assertEqual(preview.status_code, 200, preview.text)
+            self.assertTrue(preview.json()["fork"])
+            request_id = str(uuid.uuid4())
+            request = {
+                "request_id": request_id, "event_id": second,
+                "revision": preview.json()["revision"], "mode": "conversation",
+            }
+            result = self.client.post(f"/api/chats/{chat_id}/rewind", json=request)
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.json()["result"]["new_chat_id"], fork_id)
+            self.assertEqual(calls, [(chat_id, answer)])
+            self.assertEqual(self.client.post(f"/api/chats/{chat_id}/rewind", json=request).status_code, 200)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(len(self.client.get(f"/api/chats/{chat_id}").json()), 3)
+
+    def test_rewind_first_message_creates_empty_draft(self):
+        chat_id = self.create_chat()
+        first = str(uuid.uuid4())
+        timestamp = "2026-01-01T10:00:00Z"
+        self.write_session(chat_id, [(first, timestamp)])
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Original", 1767261600000, cwd=str(Path.cwd()))
+        fake_sdk.messages[chat_id] = [SessionMessage("user", first, chat_id, {"content": "first"})]
+        preview = self.client.post(f"/api/chats/{chat_id}/rewind/preview", json={
+            "event_id": first, "mode": "conversation",
+        })
+        self.assertEqual(preview.status_code, 200, preview.text)
+        result = self.client.post(f"/api/chats/{chat_id}/rewind", json={
+            "request_id": str(uuid.uuid4()), "event_id": first,
+            "revision": preview.json()["revision"], "mode": "conversation",
+        })
+        self.assertEqual(result.status_code, 200, result.text)
+        fork_id = result.json()["result"]["new_chat_id"]
+        self.assertEqual(self.client.get(f"/api/chats/{fork_id}").json(), [])
+        with patch.object(self.backend, "native_sessions", return_value=[]):
+            self.assertIn(fork_id, [item["id"] for item in self.client.get("/api/chats").json()])
+        FakeClient.script = [ResultMessage("success", False, fork_id, result="ok")]
+        job_id, response = self.send(fork_id)
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(self.wait_for_job(job_id)["status"], "done")
+        self.assertEqual(FakeClient.created[-1].session_id, fork_id)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,3 @@
+-r requirements/base.txt
+-r requirements/copilot.txt
+-r requirements/claude.txt

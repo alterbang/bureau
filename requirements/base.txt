@@ -1,0 +1,12 @@
+anyio
+fastapi
+itsdangerous
+pydantic
+python-multipart
+starlette
+uvicorn
+Werkzeug
+cryptography
+pywebpush
+py-vapid
+requests

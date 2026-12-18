@@ -1,0 +1,22 @@
+{
+  "provider.codex.label": "OpenAI Codex",
+  "provider.codex.short_label": "Codex",
+  "provider.codex.ask_mode": "Ask (sola lettura)",
+  "provider.codex.auto_model": "Predefinito Codex",
+  "provider.codex.validation.modes": "Plan e Autopilot non sono disponibili con Codex",
+  "provider.codex.validation.async": "Codex richiede l'invio asincrono",
+  "provider.codex.validation.tools": "Codex usa MCP e strumenti configurati nel proprio CLI, non quelli di Copilot",
+  "provider.codex.validation.attachments": "Codex supporta immagini e file di testo, non allegati binari generici",
+  "provider.codex.status.cliMissing": "Codex CLI non trovato: installalo o configura CODEX_BIN",
+  "provider.codex.status.notAuthenticated": "Codex non autenticato: esegui codex login sull'host",
+  "provider.codex.error.closing": "Runtime Codex in chiusura; riavvia il servizio",
+  "provider.codex.error.terminated": "Runtime Codex terminato; riavvia il servizio",
+  "provider.codex.error.abortNotReady": "Turno Codex non ancora pronto per l'interruzione",
+  "provider.codex.error.uncertain": "Esito Codex incerto: controlla la cronologia e riavvia il servizio",
+  "provider.codex.error.sessionBusy": "Sessione Codex già in uso",
+  "provider.codex.error.noResponse": "Nessuna risposta ricevuta da Codex",
+  "provider.codex.error.turnFailed": "Turno Codex fallito",
+  "provider.codex.error.connectionLost": "Connessione Codex interrotta; riavvia il servizio",
+  "provider.codex.error.unsupportedRequest": "Richiesta interattiva Codex non supportata: {method}",
+  "provider.codex.error.turnTimeout": "Tempo massimo del turno Codex superato"
+}

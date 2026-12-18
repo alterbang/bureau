@@ -1,0 +1,5 @@
+-r base.txt
+-r copilot.txt
+-r claude.txt
+tzdata
+httpx2
