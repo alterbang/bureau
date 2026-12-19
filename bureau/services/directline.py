@@ -247,6 +247,9 @@ class DirectLineService:
         generated = runner.prompt(prompt)
         return self.parse_autoname_title(generated, max_length=72)
 
+    def generate_release_notes(self, prompt, db):
+        return self._service_task_module(db, "commit_message").prompt(prompt)
+
     def _service_task_module(self, db, task):
         setting_key, capability = {
             "autoname": ("autoname_runner", "service_autoname"),

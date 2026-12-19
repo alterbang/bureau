@@ -71,15 +71,52 @@ def release_command(service, repo_root, db, message, confirmed):
             )]:
                 match = _TAG.fullmatch(tag)
                 if match:
-                    versions.append(tuple(map(int, match.groups())))
+                    versions.append((tuple(map(int, match.groups())), tag))
             if versions:
-                major, minor, patch = max(versions)
+                previous_version, previous_tag = max(versions)
+                major, minor, patch = previous_version
                 tag = f"v{major}.{minor}.{patch + 1}"
             else:
+                previous_tag = None
                 tag = "v0.1.0"
+            if confirmed is None:
+                generated = message is None
+                if generated:
+                    log_args = [
+                        "git", "log", "--no-merges", "--format=%h %s%n%b",
+                        "--max-count=100",
+                    ]
+                    log_args.append(
+                        f"{previous_tag}..{head}" if previous_tag else head
+                    )
+                    commits = run(*log_args) or "(no commit messages found)"
+                    prompt = service.build_release_prompt(
+                        tag, previous_tag or "", commits[:20_000], db,
+                    )
+                    message = service.generate_release_notes(prompt, db)
+                    if not isinstance(message, str):
+                        raise LocalizedRuntimeError(
+                            "api.git.releaseNotesInvalid",
+                        )
+                    message = message.strip()
+            else:
+                if not isinstance(confirmed, dict):
+                    raise LocalizedRuntimeError("api.git.releaseChanged")
+                generated = confirmed.get("generated")
+                if not isinstance(generated, bool):
+                    raise LocalizedRuntimeError("api.git.releaseChanged")
+                if message is None:
+                    message = confirmed.get("message")
+            if (
+                not isinstance(message, str) or not message
+                or len(message) > 12_000 or "\x00" in message
+            ):
+                if confirmed is not None:
+                    raise LocalizedRuntimeError("api.git.releaseChanged")
+                raise LocalizedRuntimeError("api.git.releaseNotesInvalid")
             proposal = {
                 "repository": repository, "branch": branch, "head": head,
-                "tag": tag, "message": message,
+                "tag": tag, "message": message, "generated": generated,
             }
             if confirmed is None:
                 return {"release_confirmation": proposal}, 200

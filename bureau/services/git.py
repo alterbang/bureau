@@ -21,7 +21,8 @@ class GitService:
     def __init__(
         self, *, run_process, environment, logger, read_session_metadata,
         session_is_running, refresh_job, generate_commit_message,
-        build_commit_prompt, load_default_user, valid_session_id,
+        build_commit_prompt, generate_release_notes, build_release_prompt,
+        load_default_user, valid_session_id,
         supports_git, async_host,
     ):
         self.run_process = run_process
@@ -32,6 +33,8 @@ class GitService:
         self.refresh_job = refresh_job
         self.generate_commit_message = generate_commit_message
         self.build_commit_prompt = build_commit_prompt
+        self.generate_release_notes = generate_release_notes
+        self.build_release_prompt = build_release_prompt
         self.load_default_user = load_default_user
         self.valid_session_id = valid_session_id
         self.supports_git = supports_git
@@ -307,6 +310,8 @@ class GitService:
             git_action = "commit"
             message_match = re.fullmatch(r"/git\s+commit\s+(.+)", text.strip())
             message = message_match.group(1).strip() if message_match else ""
+        elif len(git_parts) == 2 and git_parts[1] == "release":
+            git_action, message = "release", None
         elif len(git_parts) == 3 and git_parts[1] == "release":
             git_action, message = "release", git_parts[2].strip()
         else:
@@ -319,8 +324,8 @@ class GitService:
             return self._response(
                 {"error": localized_message("api.git.invalidCommitMessage")}, 400
             )
-        if git_action == "release" and (
-            not message or len(message) > 500 or "\x00" in message
+        if git_action == "release" and message is not None and (
+            not message or len(message) > 12_000 or "\x00" in message
         ):
             return self._response(
                 {"error": localized_message("api.git.invalidReleaseMessage")}, 400

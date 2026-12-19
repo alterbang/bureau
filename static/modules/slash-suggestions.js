@@ -40,7 +40,7 @@ export function createSlashSuggestions({ input, slashSuggestions, document, auto
       "/autoname",
     ];
     const gitCommands = [
-      "/git commit ", "/git pull", "/git push", "/git release ", "/git status", "/git branch",
+      "/git commit ", "/git pull", "/git push", "/git release", "/git status", "/git branch",
     ];
     const gitBranchCommands = [
       "/git branch create ", "/git branch switch ", "/git branch delete ",

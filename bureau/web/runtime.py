@@ -2711,8 +2711,21 @@ def build_git_commit_prompt(diff, db):
     )
 
 
+def generate_git_release_notes(prompt, db):
+    return DIRECTLINE_SERVICE.generate_release_notes(prompt, db)
+
+
+def build_git_release_prompt(tag, previous_tag, commits, db):
+    language = LOCALE_SERVICE.instance_language(db)
+    return LOCALE_SERVICE.translate(
+        "service.release.prompt", language,
+        {"tag": tag, "previous_tag": previous_tag, "commits": commits},
+    )
+
+
 def create_git_service(
     *, run_process=None, environment=None, generate_commit_message=None,
+    generate_release_notes=None,
 ):
     return GitService(
         async_host=ASYNC_HOST,
@@ -2727,6 +2740,11 @@ def create_git_service(
             if generate_commit_message is None else generate_commit_message
         ),
         build_commit_prompt=build_git_commit_prompt,
+        generate_release_notes=(
+            generate_git_release_notes
+            if generate_release_notes is None else generate_release_notes
+        ),
+        build_release_prompt=build_git_release_prompt,
         load_default_user=load_github_default_user,
         valid_session_id=valid_session_id,
         supports_git=lambda provider_id: provider_supports(

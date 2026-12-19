@@ -224,7 +224,7 @@ class BureauTests(unittest.TestCase):
             400,
         )
 
-    def test_git_release_routes_confirmation_and_rejects_missing_message(self):
+    def test_git_release_routes_confirmation_with_or_without_manual_notes(self):
         chat_id = self.insert_chat()
         self.select_chat(chat_id)
         proposal = {"repository": "owner/repo", "tag": "v0.1.0"}
@@ -232,20 +232,17 @@ class BureauTests(unittest.TestCase):
             {"release_confirmation": proposal}, 200,
         )) as release:
             response = self.client.post("/api/command", json={
-                "command": "/git release note", "chat_id": chat_id,
+                "command": "/git release", "chat_id": chat_id,
             })
             self.assertEqual(response.status_code, 200, response.json())
             self.assertEqual(response.json()["release_confirmation"], proposal)
-            self.assertEqual(release.call_args.args[3:], ("note", None))
+            self.assertEqual(release.call_args.args[3:], (None, None))
             response = self.client.post("/api/command", json={
                 "command": "/git release note", "chat_id": chat_id,
                 "release_confirmation": proposal,
             })
             self.assertEqual(response.status_code, 200, response.json())
             self.assertEqual(release.call_args.args[3:], ("note", proposal))
-        self.assertEqual(self.client.post("/api/command", json={
-            "command": "/git release", "chat_id": chat_id,
-        }).status_code, 400)
 
     def test_git_commit_command_stages_chat_directory_and_commits_locally(self):
         chat_id = self.insert_chat()

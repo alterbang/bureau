@@ -34,6 +34,8 @@ const context = {
     "inspector.git.branchDirty": `Branch Git: ${parameters.branch} (modifiche non committate)`,
     "chat.notice.title": "Notifica Bureau",
     "command.executed": "Comando eseguito",
+    "command.git.releaseConfirm": `Release ${parameters.tag}\nNote: ${parameters.message}`,
+    "command.git.releaseGeneratedNotice": "Note AI: usa crediti",
   })[key] || key } },
   input,
   slashSuggestions,
@@ -161,19 +163,25 @@ Object.assign(context, createChatCommand({
   context.jsonRequest = async () => ({});
   await context.sendCommand("/git status");
   assert.equal(messages[2][0], "Comando eseguito");
-  const proposal = { repository: "owner/repo", branch: "main", head: "abc", tag: "v0.1.0", message: "notes" };
+  const proposal = {
+    repository: "owner/repo", branch: "main", head: "abc", tag: "v0.1.0",
+    message: "### Added\n\n- Notes", generated: true,
+  };
   const releaseRequests = [];
-  context.window.confirm = () => true;
+  let releasePreview = "";
+  context.window.confirm = (text) => { releasePreview = text; return true; };
   context.jsonRequest = async (_url, _method, data) => {
     releaseRequests.push(data);
     return releaseRequests.length === 1 ? { release_confirmation: proposal } : { reply: "Published" };
   };
-  await context.sendCommand("/git release notes");
+  await context.sendCommand("/git release");
   assert.equal(releaseRequests.length, 2);
   assert.deepEqual(releaseRequests[1].release_confirmation, proposal);
+  assert.match(releasePreview, /### Added\n\n- Notes/);
+  assert.match(releasePreview, /Note AI: usa crediti/);
   context.window.confirm = () => false;
   context.jsonRequest = async () => ({ release_confirmation: proposal });
-  await context.sendCommand("/git release notes");
+  await context.sendCommand("/git release");
   assert.equal(messages.at(-1)[0], "command.git.releaseCancelled");
   console.log("Suggerimenti slash e inoltro dei comandi non gestiti verificati");
 })().catch((error) => {

@@ -25,10 +25,13 @@ async function sendCommand(text) {
   });
   if (data.release_confirmation) {
     const release = data.release_confirmation;
-    if (!window.confirm(window.bureauI18n.t("command.git.releaseConfirm", {
+    const preview = window.bureauI18n.t("command.git.releaseConfirm", {
       repository: release.repository, branch: release.branch, head: release.head,
       tag: release.tag, message: release.message,
-    }))) {
+    });
+    const creditNotice = release.generated
+      ? `\n\n${window.bureauI18n.t("command.git.releaseGeneratedNotice")}` : "";
+    if (!window.confirm(`${preview}${creditNotice}`)) {
       addMessage(window.bureauI18n.t("command.git.releaseCancelled"), "bot");
       return true;
     }

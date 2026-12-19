@@ -281,13 +281,15 @@ external processes. It changes neither the Git author nor HTTPS helper or
 SSH credentials; Git must already use `gh` credentials for this to affect
 HTTPS pushes.
 
-`/git release <message>` proposes the next patch above the highest stable
-local or remote tag, or `v0.1.0`. Repository, branch, commit, worktree, and
-tags are checked before and after confirmation. The branch must already
-exist on `origin`, and the service needs Git and `gh` write credentials.
-It creates an annotated tag and stable release without overwriting tags.
-Failure after tag creation requires inspection, not automatic cleanup or
-retry.
+`/git release [notes]` proposes the next patch above the highest stable local
+or remote tag, or `v0.1.0`. With no explicit notes, it generates Markdown from
+commit messages since the latest stable tag using the provider configured for
+commit messages; generation uses that provider's credits. The complete text is
+shown before confirmation. Repository, branch, commit, worktree, and tags are
+checked before and after confirmation. The branch must already exist on
+`origin`, and the service needs Git and `gh` write credentials. It creates an
+annotated tag and stable release without overwriting tags. Failure after tag
+creation requires inspection, not automatic cleanup or retry.
 
 ## Usage and statistics
 
