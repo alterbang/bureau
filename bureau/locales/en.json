@@ -472,6 +472,8 @@
   "chat.actions.forTitle": "Chat actions {title}",
   "chat.actions.group": "Chat actions",
   "chat.action.copy": "Copy",
+  "chat.code.copied": "Block copied",
+  "chat.code.copyFailed": "Clipboard unavailable. Copy the selected text manually.",
   "chat.action.forward": "Forward",
   "chat.action.unpin": "Unpin",
   "chat.action.pin": "Pin to top",

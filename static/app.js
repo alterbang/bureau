@@ -675,8 +675,22 @@ async function readApiResponse(response) {
 }
 
 function renderMarkdown(text) {
-  return renderMarkdownModule(text, window.location.href);
+  return renderMarkdownModule(text, window.location.href, window.bureauI18n.t("chat.action.copy"));
 }
+
+messagesEl.addEventListener("click", async (event) => {
+  const button = event.target.closest(".code-copy");
+  if (!button) return;
+  const code = button.closest("pre").querySelector("code");
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+  } catch {
+    window.getSelection().selectAllChildren(code);
+    showNotice(window.bureauI18n.t("chat.code.copyFailed"));
+    return;
+  }
+  showNotice(window.bureauI18n.t("chat.code.copied"), true);
+});
 
 const { addMessage, displayUserMessage, setThinkingMessage, restoreThinkingState, formatChatUsage } = createMessageRenderer({
   window, document, messagesEl, renderMarkdown,

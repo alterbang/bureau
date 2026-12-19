@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 
 async function main() {
 const { renderMarkdown } = await import("../static/modules/markdown.js");
-const render = (text) => renderMarkdown(text, "http://bureau.test/");
+const render = (text) => renderMarkdown(text, "http://bureau.test/", "Copia");
 
 const remote = render('![Una "foto" <bella>](https://example.com/a.png?x=1&y=2)');
 assert.ok(remote.includes('<img src="https://example.com/a.png?x=1&amp;y=2"'));
@@ -29,8 +29,14 @@ assert.equal(render("> Esterna\n> > Interna\n> Esterna ancora"),
   "<blockquote>Esterna<blockquote>Interna</blockquote>Esterna ancora</blockquote>");
 assert.equal(render("> # Titolo\n> [link](https://example.com)\n> `> codice`"),
   '<blockquote><h1>Titolo</h1><br><a class="markdown-link" href="https://example.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">link</a><br><code>&gt; codice</code></blockquote>');
-assert.equal(render("```\n> non è una citazione\n```"), "<pre><code>\n&gt; non è una citazione\n</code></pre>");
-assert.equal(render("> ```\n> > codice\n> ```"), "<blockquote><pre><code>\n&gt; codice\n</code></pre></blockquote>");
+assert.ok(render("```\n> non è una citazione\n```").endsWith("<code>&gt; non è una citazione</code></pre>"));
+assert.equal(render("> ```\n> > codice\n> ```"), `<blockquote>${render("```\n> codice\n```")}</blockquote>`);
+const blocks = render("```text\r\n  A & B\r\n\r\n**literal**  \r\n```\n```js\nx < y\n```");
+assert.equal(blocks.match(/class="code-copy" aria-label="Copia" title="Copia"/g).length, 2);
+assert.equal(blocks.match(/<button[^>]*class="code-copy"[^>]*>[^<]*<svg/g).length, 2);
+assert.ok(!blocks.includes(">Copia</button>"));
+assert.ok(blocks.includes("<code>  A &amp; B\r\n\r\n**literal**  </code>"));
+assert.ok(blocks.includes("<code>x &lt; y</code>"));
 assert.equal(render("  > <script>alert(1)</script>\n\n> altra"),
   "<blockquote>&lt;script&gt;alert(1)&lt;/script&gt;</blockquote><blockquote>altra</blockquote>");
 assert.equal(render("Testo > non citazione\n    > non citazione"),

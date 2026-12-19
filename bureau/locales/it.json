@@ -472,6 +472,8 @@
   "chat.actions.forTitle": "Azioni chat {title}",
   "chat.actions.group": "Azioni chat",
   "chat.action.copy": "Copia",
+  "chat.code.copied": "Blocco copiato",
+  "chat.code.copyFailed": "Appunti non disponibili. Copia manualmente il testo selezionato.",
   "chat.action.forward": "Inoltra",
   "chat.action.unpin": "Sblocca",
   "chat.action.pin": "Fissa in alto",

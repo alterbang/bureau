@@ -59,7 +59,7 @@ function parseTableRow(line) {
   return content.split("|");
 }
 
-export function renderMarkdown(text, baseUrl = globalThis.location?.href) {
+export function renderMarkdown(text, baseUrl = globalThis.location?.href, copyLabel = "") {
   let html = escapeHtml(text);
   const fragments = [];
   let prefix = "@@MARKDOWN_FRAGMENT_";
@@ -99,7 +99,16 @@ export function renderMarkdown(text, baseUrl = globalThis.location?.href) {
   }
   html = quoteLines.join("\n");
   html = html.replace(/```([\s\S]*?)```/g, (_, code) => {
-    return protect(`<pre><code>${code}</code></pre>`);
+    const opening = code.match(/^([^\n]*)\n/);
+    const language = opening ? opening[1].trim() : "";
+    const body = opening ? code.slice(opening[0].length).replace(/\r?\n$/, "") : code;
+    const header = `<span class="code-header"><span>${language}</span>`
+      + `<button type="button" class="code-copy" aria-label="${escapeHtml(copyLabel)}" title="${escapeHtml(copyLabel)}">`
+      + '<svg viewBox="0 0 24 24" aria-hidden="true">'
+      + '<path d="M8 8V5.75A1.75 1.75 0 0 1 9.75 4h8.5A1.75 1.75 0 0 1 20 5.75v11.5A1.75 1.75 0 0 1 18.25 19H16"></path>'
+      + '<path d="M5.75 8h8.5A1.75 1.75 0 0 1 16 9.75v10.5A1.75 1.75 0 0 1 14.25 22h-8.5A1.75 1.75 0 0 1 4 20.25V9.75A1.75 1.75 0 0 1 5.75 8Z"></path>'
+      + "</svg></button></span>";
+    return protect(`<pre>${header}<code>${body}</code></pre>`);
   });
   const inlineCode = new Map();
   html = html.replace(/`([^`]+)`/g, (_, code) => {
