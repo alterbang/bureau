@@ -10,14 +10,15 @@ param(
     [string]$RepoPath = "",
     [string]$TaskName = "Bureau",
     [string[]]$Providers = @(),
-    [ValidatePattern('\A[0-9]{1,5}\z')]
     [string]$Port
 )
 
 $ErrorActionPreference = "Stop"
 $portSpecified = $PSBoundParameters.ContainsKey("Port")
-if ($portSpecified -and ([int]$Port -lt 1 -or [int]$Port -gt 65535)) {
-    throw "HTTPS port must be an integer from 1 to 65535."
+if ($portSpecified) {
+    if ($Port -notmatch '\A[0-9]{1,5}\z' -or [int]$Port -lt 1 -or [int]$Port -gt 65535) {
+        throw "Invalid HTTPS port '$Port'. Port must be an integer from 1 to 65535."
+    }
 }
 
 if ([string]::IsNullOrWhiteSpace($RepoPath)) {

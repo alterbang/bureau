@@ -255,6 +255,16 @@ function Get-Command { throw "Unexpected host prerequisite lookup" }
 $install = Join-Path $repo "deploy\windows\install.ps1"
 Assert-Rejected { & $install -Port 65536 } "*from 1 to 65535*"
 Assert-Rejected { & $install -Port "8443.5" } "*Port*8443.5*"
+Assert-Rejected { & $install -Port "" } "*from 1 to 65535*"
+foreach ($initialPort in @($null, "", "not-a-port", "8443")) {
+    Assert-Rejected {
+        & {
+            param($initialPort)
+            $Port = $initialPort
+            Invoke-Expression $installer
+        } $initialPort
+    } "*Unexpected host prerequisite lookup*"
+}
 
 $config = Join-Path ([IO.Path]::GetTempPath()) ("bureau-port-test-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $config | Out-Null
