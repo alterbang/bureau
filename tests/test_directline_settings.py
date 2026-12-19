@@ -220,6 +220,30 @@ class DirectLineSettingsTests(unittest.TestCase):
                     service.generate_commit_message("diff", db)
                 prompt.assert_not_called()
 
+    def test_commit_generation_handles_fenced_subject_and_reports_invalid_output(self):
+        service = self.backend.DIRECTLINE_SERVICE
+        runner = Mock()
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            with patch.object(service, "_service_task_module", return_value=runner):
+                runner.prompt.return_value = "```text\nA short commit subject\n```"
+                self.assertEqual(
+                    service.generate_commit_message("diff", db),
+                    "A short commit subject",
+                )
+                for response, key in (
+                    ("", "api.git.generatedCommitInvalid"),
+                    ("```\nfirst\nsecond\n```", "api.git.generatedCommitInvalid"),
+                    ("A" * 73, "api.git.generatedCommitTooLong"),
+                ):
+                    with self.subTest(response=response):
+                        runner.prompt.reset_mock()
+                        runner.prompt.return_value = response
+                        with self.assertRaises(self.backend.DirectLineError) as raised:
+                            service.generate_commit_message("diff", db)
+                        self.assertEqual(raised.exception.message["$bureau_message"], key)
+                        runner.prompt.assert_called_once_with("diff")
+
     def test_service_prompts_follow_instance_language_and_are_sent_once(self):
         service = self.backend.DIRECTLINE_SERVICE
         messages = [

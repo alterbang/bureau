@@ -60,8 +60,8 @@ class GitReleaseTests(unittest.TestCase):
             ["git", *args], cwd=self.repo, check=True, capture_output=True, text=True,
         ).stdout.strip()
 
-    def command(self, confirmation=None, message="release notes"):
-        return release_command(self.service, self.repo, None, message, confirmation)
+    def command(self, confirmation=None, version=None):
+        return release_command(self.service, self.repo, None, version, confirmation)
 
     def test_confirmed_release_and_tag_version_selection(self):
         self.git("tag", "v1.9.0")
@@ -71,7 +71,7 @@ class GitReleaseTests(unittest.TestCase):
         self.assertEqual(status, 200)
         proposal = body["release_confirmation"]
         self.assertEqual(proposal["tag"], "v1.10.1")
-        self.assertFalse(proposal["generated"])
+        self.assertTrue(proposal["generated"])
         self.assertEqual(self.git("tag", "--list", "v1.10.1"), "")
         self.assertEqual([call[1] for call in self.gh_calls], ["api"])
         body, status = self.command(proposal)
@@ -81,7 +81,7 @@ class GitReleaseTests(unittest.TestCase):
                          f"{proposal['head']}\trefs/tags/v1.10.1^{{}}")
         self.assertEqual(self.gh_calls[-1], [
             "gh", "release", "create", "v1.10.1", "--repo", "owner/repo",
-            "--verify-tag", "--title", "v1.10.1", "--notes", "release notes",
+            "--verify-tag", "--title", "v1.10.1", "--notes", proposal["message"],
         ])
 
     def test_first_release_and_stale_confirmation(self):
@@ -124,7 +124,7 @@ class GitReleaseTests(unittest.TestCase):
         self.assertEqual(sum(call[1] == "release" for call in self.gh_calls), 1)
 
     def test_release_notes_are_generated_once_and_reused_for_confirmation(self):
-        body, status = self.command(message=None)
+        body, status = self.command()
         self.assertEqual(status, 200, body)
         proposal = body["release_confirmation"]
         self.assertTrue(proposal["generated"])
@@ -133,7 +133,7 @@ class GitReleaseTests(unittest.TestCase):
         self.assertIn("initial", self.release_prompts[0][2])
         self.assertEqual(len(self.generated_notes), 1)
 
-        body, status = self.command(proposal, message=None)
+        body, status = self.command(proposal)
         self.assertEqual(status, 200, body)
         self.assertEqual(len(self.generated_notes), 1)
         self.assertEqual(self.gh_calls[-1][-1], proposal["message"])
@@ -145,7 +145,7 @@ class GitReleaseTests(unittest.TestCase):
         self.git("commit", "-qm", "add release feature")
         self.git("push", "-q", "origin", "main")
 
-        body, status = self.command(message=None)
+        body, status = self.command()
 
         self.assertEqual(status, 200, body)
         proposal = body["release_confirmation"]
@@ -153,6 +153,43 @@ class GitReleaseTests(unittest.TestCase):
         self.assertEqual(self.release_prompts[0][0:2], ("v0.4.1", "v0.4.0"))
         self.assertIn("add release feature", self.release_prompts[0][2])
         self.assertNotIn("initial", self.release_prompts[0][2])
+
+    def test_explicit_version_generates_and_publishes_notes(self):
+        body, status = self.command(version="0.9.0")
+        self.assertEqual(status, 200, body)
+        proposal = body["release_confirmation"]
+        self.assertEqual(proposal["tag"], "v0.9.0")
+        self.assertEqual(self.release_prompts[0][0], "v0.9.0")
+        body, status = self.command(proposal, version="0.9.0")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(len(self.generated_notes), 1)
+        self.assertEqual(self.gh_calls[-1][-1], proposal["message"])
+
+    def test_explicit_version_rejects_existing_local_or_remote_tag(self):
+        self.git("tag", "v0.8.0")
+        subprocess.run(
+            ["git", "--git-dir", str(self.remote), "tag", "v0.9.0",
+             self.git("rev-parse", "HEAD")],
+            check=True,
+        )
+        for version in ("v0.8.0", "0.9.0"):
+            with self.subTest(version=version):
+                body, status = self.command(version=version)
+                self.assertEqual(status, 409)
+                self.assertEqual(body["error"]["$bureau_message"], "api.git.releaseTagExists")
+        self.assertEqual(self.generated_notes, [])
+
+    def test_explicit_version_rechecks_tag_and_base_before_publication(self):
+        for added_tag in ("v0.8.0", "v0.9.0"):
+            with self.subTest(added_tag=added_tag):
+                proposal = self.command(version="v0.9.0")[0]["release_confirmation"]
+                self.assertEqual(proposal["tag"], "v0.9.0")
+                self.git("tag", added_tag)
+                body, status = self.command(proposal, version="v0.9.0")
+                self.assertEqual(status, 409)
+                self.assertEqual(body["error"]["$bureau_message"], "api.git.releaseChanged")
+                self.git("tag", "-d", added_tag)
+        self.assertFalse(any(call[1] == "release" for call in self.gh_calls))
 
 
 if __name__ == "__main__":

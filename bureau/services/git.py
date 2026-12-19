@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from bureau.core.operation_lock import OperationLock
 from bureau.core.service_result import LocalizedError, localized_message
-from bureau.services.git_release import release_command
+from bureau.services.git_release import normalize_release_version, release_command
 
 
 class GitHubAuthError(RuntimeError):
@@ -325,10 +325,10 @@ class GitService:
                 {"error": localized_message("api.git.invalidCommitMessage")}, 400
             )
         if git_action == "release" and message is not None and (
-            not message or len(message) > 12_000 or "\x00" in message
+            normalize_release_version(message) is None
         ):
             return self._response(
-                {"error": localized_message("api.git.invalidReleaseMessage")}, 400
+                {"error": localized_message("api.git.invalidReleaseVersion")}, 400
             )
         commit_scope = data.get("commit_scope")
         if git_action == "commit" and commit_scope is not None and (
@@ -805,7 +805,10 @@ class GitService:
                         "error": localized_message(
                             "api.git.commitMessageGenerationFailed",
                             {
-                                "detail": str(exc),
+                                "detail": (
+                                    exc.message if isinstance(exc, LocalizedError)
+                                    else str(exc)
+                                ),
                                 "stagedHint": (
                                     localized_message("api.git.stagedChangesKept")
                                     if had_staged_changes else ""

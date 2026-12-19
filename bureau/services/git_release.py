@@ -11,7 +11,14 @@ _TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 _SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 
 
-def release_command(service, repo_root, db, message, confirmed):
+def normalize_release_version(version):
+    if not isinstance(version, str) or len(version) > 100:
+        return None
+    tag = version if version.startswith("v") else f"v{version}"
+    return tag if _TAG.fullmatch(tag) else None
+
+
+def release_command(service, repo_root, db, version, confirmed):
     env = {
         **service.environment, "GIT_TERMINAL_PROMPT": "0",
         "GCM_INTERACTIVE": "never", "GH_PROMPT_DISABLED": "1",
@@ -79,34 +86,35 @@ def release_command(service, repo_root, db, message, confirmed):
             else:
                 previous_tag = None
                 tag = "v0.1.0"
+            if version is not None:
+                tag = normalize_release_version(version)
+                if tag is None:
+                    return {"error": localized_message("api.git.invalidReleaseVersion")}, 400
+                if any(existing_tag == tag for _, existing_tag in versions):
+                    raise LocalizedRuntimeError(
+                        "api.git.releaseChanged" if confirmed is not None
+                        else "api.git.releaseTagExists"
+                    )
             if confirmed is None:
-                generated = message is None
-                if generated:
-                    log_args = [
-                        "git", "log", "--no-merges", "--format=%h %s%n%b",
-                        "--max-count=100",
-                    ]
-                    log_args.append(
-                        f"{previous_tag}..{head}" if previous_tag else head
-                    )
-                    commits = run(*log_args) or "(no commit messages found)"
-                    prompt = service.build_release_prompt(
-                        tag, previous_tag or "", commits[:20_000], db,
-                    )
-                    message = service.generate_release_notes(prompt, db)
-                    if not isinstance(message, str):
-                        raise LocalizedRuntimeError(
-                            "api.git.releaseNotesInvalid",
-                        )
-                    message = message.strip()
+                log_args = [
+                    "git", "log", "--no-merges", "--format=%h %s%n%b",
+                    "--max-count=100",
+                ]
+                log_args.append(
+                    f"{previous_tag}..{head}" if previous_tag else head
+                )
+                commits = run(*log_args) or "(no commit messages found)"
+                prompt = service.build_release_prompt(
+                    tag, previous_tag or "", commits[:20_000], db,
+                )
+                message = service.generate_release_notes(prompt, db)
+                if not isinstance(message, str):
+                    raise LocalizedRuntimeError("api.git.releaseNotesInvalid")
+                message = message.strip()
             else:
                 if not isinstance(confirmed, dict):
                     raise LocalizedRuntimeError("api.git.releaseChanged")
-                generated = confirmed.get("generated")
-                if not isinstance(generated, bool):
-                    raise LocalizedRuntimeError("api.git.releaseChanged")
-                if message is None:
-                    message = confirmed.get("message")
+                message = confirmed.get("message")
             if (
                 not isinstance(message, str) or not message
                 or len(message) > 12_000 or "\x00" in message
@@ -116,7 +124,8 @@ def release_command(service, repo_root, db, message, confirmed):
                 raise LocalizedRuntimeError("api.git.releaseNotesInvalid")
             proposal = {
                 "repository": repository, "branch": branch, "head": head,
-                "tag": tag, "message": message, "generated": generated,
+                "tag": tag, "message": message, "generated": True,
+                "previous_tag": previous_tag,
             }
             if confirmed is None:
                 return {"release_confirmation": proposal}, 200

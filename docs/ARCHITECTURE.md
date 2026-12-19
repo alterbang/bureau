@@ -324,9 +324,10 @@ Cambio ed eliminazione di branch sono rifiutati con worktree sporco o con job
 Bureau o sessioni CLI Copilot attivi nello stesso repository; l'eliminazione
 è quella sicura di Git.
 
-`/git release [note]` propone la patch successiva al tag stabile locale o
-remoto più alto, oppure `v0.1.0`. Senza note esplicite, genera note Markdown
-dai messaggi dei commit successivi all'ultimo tag stabile usando il provider
+`/git release [versione]` usa la versione stabile indicata, con o senza prefisso
+`v`, oppure propone la patch successiva al tag stabile locale o remoto più alto,
+o `v0.1.0`. Genera sempre note Markdown in inglese dai messaggi dei commit
+successivi all'ultimo tag stabile usando il provider
 configurato per i messaggi di commit: la richiesta usa i crediti di quel
 provider. Mostra il testo completo prima della conferma. Prima e dopo la
 conferma verifica repository, branch, commit, pulizia e tag; richiede il branch

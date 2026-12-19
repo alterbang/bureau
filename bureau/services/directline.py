@@ -183,15 +183,21 @@ class DirectLineService:
         )
 
     @staticmethod
-    def parse_autoname_title(reply, max_length=80):
+    def _normalize_generated_title(reply):
         if not isinstance(reply, str):
-            raise LocalizedValueError("command.autoname.invalidTitle")
+            return None
         title = next((line.strip() for line in reply.splitlines() if line.strip()), "")
         title = re.sub(r"^#{1,6}\s*", "", title)
         title = re.sub(r"^(?:[-*]\s+)", "", title)
         if len(title) >= 2 and title[0] == title[-1] and title[0] in {"'", '"', "`"}:
             title = title[1:-1].strip()
-        title = re.sub(r"\s+", " ", title).strip()
+        return re.sub(r"\s+", " ", title).strip()
+
+    @staticmethod
+    def parse_autoname_title(reply, max_length=80):
+        title = DirectLineService._normalize_generated_title(reply)
+        if title is None:
+            raise LocalizedValueError("command.autoname.invalidTitle")
         if (
             not title or len(title) > max_length
             or re.search(r"[\x00-\x1f\x7f]", title)
@@ -245,7 +251,23 @@ class DirectLineService:
     def generate_commit_message(self, prompt, db):
         runner = self._service_task_module(db, "commit_message")
         generated = runner.prompt(prompt)
-        return self.parse_autoname_title(generated, max_length=72)
+        if isinstance(generated, str):
+            fenced = re.fullmatch(
+                r"\s*```(?:text)?[ \t]*\r?\n([^\r\n]+)\r?\n```[ \t]*\s*",
+                generated,
+            )
+            if fenced:
+                generated = fenced.group(1)
+            elif generated.lstrip().startswith("```"):
+                raise LocalizedDirectLineError("api.git.generatedCommitInvalid")
+        title = self._normalize_generated_title(generated)
+        if not title or re.search(r"[\x00-\x1f\x7f]", title):
+            raise LocalizedDirectLineError("api.git.generatedCommitInvalid")
+        if len(title) > 72:
+            raise LocalizedDirectLineError(
+                "api.git.generatedCommitTooLong", {"length": len(title)},
+            )
+        return title
 
     def generate_release_notes(self, prompt, db):
         return self._service_task_module(db, "commit_message").prompt(prompt)

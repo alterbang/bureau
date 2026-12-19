@@ -224,7 +224,7 @@ class BureauTests(unittest.TestCase):
             400,
         )
 
-    def test_git_release_routes_confirmation_with_or_without_manual_notes(self):
+    def test_git_release_routes_confirmation_with_optional_version(self):
         chat_id = self.insert_chat()
         self.select_chat(chat_id)
         proposal = {"repository": "owner/repo", "tag": "v0.1.0"}
@@ -238,11 +238,25 @@ class BureauTests(unittest.TestCase):
             self.assertEqual(response.json()["release_confirmation"], proposal)
             self.assertEqual(release.call_args.args[3:], (None, None))
             response = self.client.post("/api/command", json={
-                "command": "/git release note", "chat_id": chat_id,
+                "command": "/git release 0.9.0", "chat_id": chat_id,
                 "release_confirmation": proposal,
             })
             self.assertEqual(response.status_code, 200, response.json())
-            self.assertEqual(release.call_args.args[3:], ("note", proposal))
+            self.assertEqual(release.call_args.args[3:], ("0.9.0", proposal))
+        for version in ("note", "1.2", "1.02.3", "1.2.3-rc1", "1.2.3 extra"):
+            with self.subTest(version=version):
+                response = self.client.post("/api/command", json={
+                    "command": f"/git release {version}", "chat_id": chat_id,
+                })
+                self.assertEqual(response.status_code, 400, response.json())
+
+    def test_git_release_prompt_requests_english_in_italian_interface(self):
+        with self.backend.DATABASE_SCOPE.open():
+            prompt = self.backend.build_git_release_prompt(
+                "v0.9.0", "v0.8.0", "aggiunge una funzione", self.backend.get_db(),
+            )
+        self.assertIn("in inglese", prompt)
+        self.assertIn("aggiunge una funzione", prompt)
 
     def test_git_commit_command_stages_chat_directory_and_commits_locally(self):
         chat_id = self.insert_chat()
@@ -384,6 +398,39 @@ class BureauTests(unittest.TestCase):
             ).stdout,
             "?? file.txt\n",
         )
+
+    def test_git_commit_invalid_generated_subject_reports_localized_cause(self):
+        chat_id = self.insert_chat()
+        self.select_chat(chat_id)
+        repository = self.config_dir / "git-invalid-subject"
+        repository.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=repository, check=True)
+        (repository / "file.txt").write_text("change\n")
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute(
+                "UPDATE chats SET working_directory = ? WHERE id = ?",
+                (str(repository), chat_id),
+            )
+            db.commit()
+        with patch.object(
+            self.backend.DIRECTLINE_SERVICE, "_service_task_module",
+        ) as module:
+            module.return_value.prompt.return_value = "A" * 73
+            response = self.client.post("/api/command", json={
+                "command": "/git commit", "chat_id": chat_id,
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("73 caratteri", response.json()["error"])
+        self.assertNotIn("command.autoname.invalidTitle", response.json()["error"])
+        self.assertEqual(
+            subprocess.run(
+                ["git", "status", "--porcelain"], cwd=repository, check=True,
+                capture_output=True, text=True,
+            ).stdout,
+            "?? file.txt\n",
+        )
+        module.return_value.prompt.assert_called_once()
 
     def test_git_commit_with_message_commits_existing_staged_changes(self):
         chat_id = self.insert_chat()
