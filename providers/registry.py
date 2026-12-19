@@ -161,7 +161,7 @@ PROVIDER_SETTINGS_SCHEMA = (
 BUILTIN_PROVIDERS = (
     ProviderDefinition(
         "copilot", "GitHub Copilot",
-        "https://github.githubassets.com/favicons/favicon.svg",
+        "/api/providers/copilot/icon",
         ("ask", "agent", "autopilot"),
         frozenset({
             "bureau_mcp", "images", "image_generation", "text_files", "binary_files", "model_catalog",
@@ -204,7 +204,7 @@ BUILTIN_PROVIDERS = (
         ),
     ),
     ProviderDefinition(
-        "studio", "Copilot Studio", "https://copilotstudio.microsoft.com/favicon.ico?v=2",
+        "studio", "Copilot Studio", "/api/providers/studio/icon",
         ("agent",), frozenset({
             "rename", "service_autoname", "service_commit_message", "submission",
         }),
@@ -227,7 +227,7 @@ BUILTIN_PROVIDERS = (
         ),
     ),
     ProviderDefinition(
-        "claude", "Anthropic Claude", "https://claude.ai/favicon.ico",
+        "claude", "Anthropic Claude", "/api/providers/claude/icon",
         ("ask", "agent", "plan"),
         frozenset({
             "bureau_mcp", "images", "text_files", "model_catalog", "permissions",
@@ -263,7 +263,7 @@ BUILTIN_PROVIDERS = (
         ),
     ),
     ProviderDefinition(
-        "codex", "OpenAI Codex", "https://openai.com/favicon.ico",
+        "codex", "OpenAI Codex", "/api/providers/codex/icon",
         ("ask", "agent"),
         frozenset({
             "images", "image_generation", "text_files", "model_catalog", "permissions", "rename",
@@ -298,7 +298,7 @@ BUILTIN_PROVIDERS = (
     ),
     ProviderDefinition(
         "antigravity", "Google Antigravity",
-        "https://antigravity.google/assets/image/brand/antigravity-icon__full-color.svg",
+        "/api/providers/antigravity/icon",
         ("agent",),
         frozenset({
             "images", "image_generation", "text_files", "model_catalog", "permissions", "abort",

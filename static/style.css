@@ -339,9 +339,6 @@ button, input, select, textarea { font-family: inherit; }
   width: 36px;
   height: 36px;
   object-fit: contain;
-  background: #fff;
-  border-radius: 6px;
-  padding: 3px;
 }
 .provider-tile span { flex: 1; }
 .provider-tile input { accent-color: var(--button-accent, var(--accent)); }

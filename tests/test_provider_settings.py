@@ -91,22 +91,13 @@ class ProviderSettingsTests(unittest.TestCase):
             providers["codex"]["settings_schema"]["enabled"]["type"], "boolean",
         )
 
-    def test_provider_catalog_uses_original_icons(self):
-        providers = self.client.get("/api/providers").json()["providers"]
-        self.assertEqual({provider["id"]: provider["icon"] for provider in providers}, {
-            "copilot": "https://github.githubassets.com/favicons/favicon.svg",
-            "studio": "https://copilotstudio.microsoft.com/favicon.ico?v=2",
-            "claude": "https://claude.ai/favicon.ico",
-            "codex": "https://openai.com/favicon.ico",
-            "antigravity": "https://antigravity.google/assets/image/brand/antigravity-icon__full-color.svg",
-        })
-
-    def test_local_provider_icon_endpoints_require_authentication(self):
+    def test_provider_catalog_uses_authenticated_local_icons(self):
         providers = self.client.get("/api/providers").json()["providers"]
         anonymous = isolated_env.test_client(self.backend)
         for provider in providers:
             with self.subTest(provider=provider["id"]):
-                icon_url = f"/api/providers/{provider['id']}/icon"
+                icon_url = provider["icon"]
+                self.assertEqual(icon_url, f"/api/providers/{provider['id']}/icon")
                 response = self.client.get(icon_url)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(
