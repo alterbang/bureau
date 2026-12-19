@@ -1,4 +1,9 @@
-<h1 align="center"><img src="static/Bureau%20Logo%20Small.png" width="96" height="96" alt="Logo di Bureau: una B stilizzata con circuiti luminosi multicolore"><br>Bureau<br><sub>Un solo posto per i tuoi agenti.</sub></h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/bureau-header-it-light.png">
+    <img src="docs/screenshots/bureau-header-it-dark.png" width="680" alt="Bureau — Un solo posto per i tuoi agenti.">
+  </picture>
+</h1>
 
 [Read in English](README.md)
 
@@ -14,24 +19,32 @@ il servizio Bureau sì.
 
 ## Sommario
 
-- **Panoramica:** [Cosa gira in locale?](#cosa-gira-in-locale) e [app mobile e notifiche](#app-mobile-e-notifiche)
+- **Panoramica:** [Screenshot e demo](#screenshot-e-demo), [cosa gira in locale](#cosa-gira-in-locale) e [app mobile e notifiche](#app-mobile-e-notifiche)
 - **Per iniziare:** [Installazione](#installazione), [configurazione dei provider](#configura-i-tuoi-provider) e [accesso dal browser](#accedi-dal-browser)
 - **Sessioni:** [La prima chat](#la-prima-chat) e [inoltro tra istanze](#inoltro-tra-istanze)
 - **Manutenzione:** [Gestione del servizio](#gestione-del-servizio) e [dati e backup](#dati-e-backup)
 - **Documentazione del progetto:** [Architettura](docs/ARCHITECTURE.md), [come contribuire](CONTRIBUTING.md), [sicurezza e privacy](SECURITY.md) e [novità](CHANGELOG.md)
 
+## Screenshot e demo
+
+La stessa sessione su desktop e telefono, con dati di esempio. Seleziona
+uno screenshot per vederlo a dimensione intera.
+
 <p align="center">
-  <a href="docs/screenshots/desktop-it.png"><img src="docs/screenshots/desktop-it.png" width="76%" alt="Bureau su desktop con elenco delle sessioni, chat e ispettore Git"></a>
-  <a href="docs/screenshots/mobile-it.png"><img src="docs/screenshots/mobile-it.png" width="21%" alt="La stessa conversazione sulla ricerca dei sentieri vista dal telefono"></a>
-  <br><em>La stessa sessione su desktop e telefono, con dati di esempio. Seleziona un’immagine per ingrandirla.</em>
+  <a href="docs/screenshots/desktop-it.png"><img src="docs/screenshots/desktop-it.png" width="840" alt="Bureau su desktop con elenco delle sessioni, chat e ispettore Git"></a>
+  <br><em>Desktop — Elenco delle sessioni, chat e ispettore Git</em>
 </p>
 
-<details>
-  <summary><strong>Bureau in azione · Desktop</strong> — Passa a Claude mentre GitHub Copilot continua a lavorare</summary>
-  <p align="center">
-    <img src="docs/screenshots/switch-it.gif" width="840" alt="Chiedi a Copilot di aggiungere un pulsante di esportazione, scegli entrambi i formati GPX e GeoJSON e apri la sessione Claude subito sotto. L’indicatore verde di Copilot resta acceso.">
-  </p>
-</details>
+<p align="center">
+  <a href="docs/screenshots/mobile-it.png"><img src="docs/screenshots/mobile-it.png" width="320" alt="La stessa conversazione sulla ricerca dei sentieri vista dal telefono"></a>
+  <br><em>Mobile — La stessa conversazione su telefono</em>
+</p>
+
+### Bureau in azione · Desktop — Passa a Claude mentre GitHub Copilot continua a lavorare
+
+<p align="center">
+  <img src="docs/screenshots/switch-it.gif" width="840" alt="Chiedi a Copilot di aggiungere un pulsante di esportazione, scegli entrambi i formati GPX e GeoJSON e apri la sessione Claude subito sotto. L’indicatore verde di Copilot resta acceso.">
+</p>
 
 <details>
   <summary><strong>Bureau in azione · Desktop</strong> — Controlla le modifiche Git e gli strumenti usati</summary>
@@ -117,7 +130,7 @@ della directory corrente oppure un percorso personalizzato. Se riconfiguri un
 checkout esistente, viene usato quel checkout.
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1)))
+irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1 | iex
 ```
 
 ### Opzioni dell’installer

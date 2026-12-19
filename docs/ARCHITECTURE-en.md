@@ -323,7 +323,7 @@ A SQLite index limits each chat to one active job; different chats can run
 in parallel. A page shares one authenticated SSE connection
 (`/api/chat/events`) across its chats. The UI reloads native history when
 the job ends. `sessionStorage` stores only the tab's known jobs and minimal
-UI state, never partial prompt output.
+UI state, never partial response text.
 
 Each app owns an in-memory hub with a generation/sequence cursor and a
 bounded replay of 512 events and 4 MB. A snapshot captures its cursor

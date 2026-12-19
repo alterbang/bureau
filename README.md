@@ -1,4 +1,9 @@
-<h1 align="center"><img src="static/Bureau%20Logo%20Small.png" width="96" height="96" alt="Bureau logo: a stylized B made of glowing multicolored circuits"><br>Bureau<br><sub>One place for all your agents.</sub></h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/bureau-header-en-light.png">
+    <img src="docs/screenshots/bureau-header-en-dark.png" width="680" alt="Bureau — One place for all your agents.">
+  </picture>
+</h1>
 
 [Leggi in italiano](README-it.md)
 
@@ -14,24 +19,32 @@ the Bureau service does.
 
 ## Contents
 
-- **Explore:** [What runs locally?](#what-runs-locally) and [mobile app and notifications](#mobile-app-and-notifications)
+- **Explore:** [Screenshots and demos](#screenshots-and-demos), [what runs locally](#what-runs-locally), and [mobile app and notifications](#mobile-app-and-notifications)
 - **Get started:** [Installation](#installation), [provider setup](#set-up-your-providers), and [browser access](#connect-from-your-browser)
 - **Work with sessions:** [Your first chat](#your-first-chat) and [forward sessions between instances](#forward-sessions-between-instances)
 - **Maintain Bureau:** [Service commands](#manage-the-service) and [data and backups](#data-and-backups)
 - **Project documentation:** [Architecture](docs/ARCHITECTURE-en.md), [contributing](CONTRIBUTING.md), [security and privacy](SECURITY.md), and [changelog](CHANGELOG.md)
 
+## Screenshots and demos
+
+The same session on desktop and mobile, shown with sample data. Select either
+screenshot to see it at full size.
+
 <p align="center">
-  <a href="docs/screenshots/desktop-en.png"><img src="docs/screenshots/desktop-en.png" width="76%" alt="Bureau on desktop with the session list, chat and Git inspector"></a>
-  <a href="docs/screenshots/mobile-en.png"><img src="docs/screenshots/mobile-en.png" width="21%" alt="The same trail search conversation on a phone"></a>
-  <br><em>One session on desktop and mobile, shown with sample data. Select an image to enlarge it.</em>
+  <a href="docs/screenshots/desktop-en.png"><img src="docs/screenshots/desktop-en.png" width="840" alt="Bureau on desktop with the session list, chat and Git inspector"></a>
+  <br><em>Desktop — Session list, chat, and Git inspector</em>
 </p>
 
-<details>
-  <summary><strong>Bureau in action · Desktop</strong> — Switch to Claude while GitHub Copilot keeps working</summary>
-  <p align="center">
-    <img src="docs/screenshots/switch-en.gif" width="840" alt="Ask Copilot to add an export button, choose both GPX and GeoJSON when prompted, then open the Claude session below it. Copilot’s green indicator stays on.">
-  </p>
-</details>
+<p align="center">
+  <a href="docs/screenshots/mobile-en.png"><img src="docs/screenshots/mobile-en.png" width="320" alt="The same trail search conversation on a phone"></a>
+  <br><em>Mobile — The same conversation on a phone</em>
+</p>
+
+### Bureau in action · Desktop — Switch to Claude while GitHub Copilot keeps working
+
+<p align="center">
+  <img src="docs/screenshots/switch-en.gif" width="840" alt="Ask Copilot to add an export button, choose both GPX and GeoJSON when prompted, then open the Claude session below it. Copilot’s green indicator stays on.">
+</p>
 
 <details>
   <summary><strong>Bureau in action · Desktop</strong> — Inspect Git changes and tools used</summary>
@@ -112,7 +125,7 @@ current directory, or a custom path. Reconfiguring an existing checkout uses
 that checkout.
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1)))
+irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1 | iex
 ```
 
 ### Installer options

@@ -455,9 +455,9 @@ senza cache, richieste web o modifiche al transcript, con `nosniff`,
 ### Runner Antigravity
 
 `AntigravityManager` avvia `agy acp` su stdio e usa ACP per sessioni, modelli,
-streaming e interruzione. L'integrazione è stata verificata con CLI 1.5.19;
-non usa un SDK Python. L'elenco importa anche sessioni native; la cronologia
-usa `session/load` in un processo separato, senza alterare il turno in corso.
+streaming e interruzione, senza SDK Python. L'elenco importa anche sessioni
+native; la cronologia usa `session/load` in un processo separato, senza
+alterare il turno in corso.
 La cancellazione usa `agy conversations clean` sull'ID selezionato. Non aprire
 la stessa sessione contemporaneamente nella CLI e in Bureau.
 
@@ -486,9 +486,10 @@ steering e statistiche di consumo.
 stdio, senza porte aggiuntive, SDK Python o shell intermediaria. Inizializza
 una volta il protocollo e separa risposte RPC ed eventi per sessione. Il
 trasporto usa sottoprocessi asyncio, letture concorrenti e scritture
-serializzate; EOF e crash sbloccano gli attendenti. Compatibilità
-verificata con Codex CLI 0.169.0; l'interfaccia resta sperimentale, gli errori di
-protocollo sono espliciti e i prompt non vengono ritentati.
+serializzate; EOF e crash sbloccano gli attendenti. La versione verificata è
+in [`compatibility.json`](../compatibility.json); l'interfaccia resta
+sperimentale, gli errori di protocollo sono espliciti e i prompt non
+vengono ritentati.
 
 La nuova chat riceve subito l'ID nativo da `thread/start`; `thread/resume`
 riprende quelle non caricate dal processo corrente. La cronologia viene da
@@ -752,8 +753,8 @@ turno. Il catalogo modelli viene da `get_server_info()` (connessione senza
 prompt), in cache 10 minuti; `default` è mostrato come Auto.
 Le domande `AskUserQuestion`, anche con selezione multipla, usano le interazioni
 persistenti dei job. Il rewind Claude crea un fork prima del messaggio scelto,
-senza modificare la sessione originale né ripristinare file. Al primo messaggio
-crea una chat vuota, inizializzata nativamente al primo invio.
+senza modificare la sessione originale né ripristinare file. Una nuova chat
+viene inizializzata nativamente al primo invio.
 Il selettore di ragionamento Claude invia `effort` anche con Auto; Claude Code
 può applicare un livello inferiore in base al modello e alle impostazioni.
 
