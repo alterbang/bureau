@@ -54,12 +54,13 @@ class CodexProvider:
             row = rows.get(thread["id"])
             if row is None:
                 db.execute(
-                    "INSERT OR IGNORE INTO chats (id, title, created_at, provider, working_directory) "
-                    "VALUES (?, ?, ?, 'codex', ?)",
+                    "INSERT OR IGNORE INTO chats "
+                    "(id, title, created_at, provider, working_directory, permissions, mode) "
+                    "VALUES (?, ?, ?, 'codex', ?, '[\"all\"]', 'agent')",
                     (thread["id"], metadata["title"], metadata["created_at"], metadata["cwd"]),
                 )
                 row = {
-                    "provider": "codex", "permissions": "[]", "mode": "ask",
+                    "provider": "codex", "permissions": '["all"]', "mode": "agent",
                     "model": None, "working_directory": None,
                 }
             if row["provider"] != self.provider_id:

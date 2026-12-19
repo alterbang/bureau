@@ -1,6 +1,6 @@
 export function initializePermissionMode({
-  state, permissionModeSelects, providerSelect, chatProviders, chatModes, chatPermissions,
-  providerSupports, syncPermissions, updateChatBusyState, jsonRequest, showNotice,
+  state, permissionModeSelects, providerSelect, chatProviders, chatModes,
+  providerSupports, syncPermissions, selectedPermissions, updateChatBusyState, jsonRequest, showNotice,
 }) {
 permissionModeSelects.forEach((select) => {
   select.addEventListener("change", async () => {
@@ -13,13 +13,9 @@ permissionModeSelects.forEach((select) => {
     const previousMode = chatId
       ? chatModes.get(chatId) || state.lastPermissionMode
       : state.lastPermissionMode;
-    const previous = chatId ? (chatPermissions.get(chatId)
-      || (previousMode === "agent" || previousMode === "autopilot" ? ["all"] : [])) : null;
-    const permissions = mode === "agent" || mode === "autopilot" ? ["all"] : [];
     state.chatListRequest += 1;
-    syncPermissions(permissions, mode);
+    syncPermissions(mode);
     if (chatId) {
-      chatPermissions.set(chatId, permissions);
       chatModes.set(chatId, mode);
       state.permissionModeSaving = true;
       state.permissionModeSavingChatId = chatId;
@@ -27,14 +23,13 @@ permissionModeSelects.forEach((select) => {
       updateChatBusyState();
       try {
         await jsonRequest(`/api/chats/${chatId}/permissions`, "PUT", {
-          permissions, mode,
+          permissions: selectedPermissions(), mode,
         });
         showNotice("");
       } catch (err) {
-        chatPermissions.set(chatId, previous);
         chatModes.set(chatId, previousMode);
         if ((state.currentChatId || state.pendingChatId) === chatId) {
-          syncPermissions(previous, previousMode);
+          syncPermissions(previousMode);
         }
         showNotice(err.message);
       } finally {

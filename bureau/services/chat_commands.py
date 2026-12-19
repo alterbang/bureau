@@ -235,8 +235,8 @@ class ChatCommandService:
         now = self.now().isoformat()
         db.execute(
             "INSERT OR IGNORE INTO chats "
-            "(id, title, created_at, working_directory, provider) "
-            "VALUES (?, ?, ?, ?, 'copilot')",
+            "(id, title, created_at, working_directory, provider, permissions, mode) "
+            "VALUES (?, ?, ?, ?, 'copilot', '[\"all\"]', 'agent')",
             (target_chat_id, "Sessione Copilot", now, str(resolved_directory)),
         )
         db.execute(

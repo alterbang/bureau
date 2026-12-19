@@ -692,7 +692,7 @@ class ClaudeProviderTests(unittest.TestCase):
                 "SELECT provider, working_directory, mode FROM chats WHERE id = ?",
                 (chat_id,),
             ).fetchone()
-        self.assertEqual(tuple(row), ("claude", target_directory, "ask"))
+        self.assertEqual(tuple(row), ("claude", target_directory, "agent"))
 
     def test_send_claude_chat_transfers_fork_and_removes_temporary_source_copy(self):
         chat_id = self.create_chat()

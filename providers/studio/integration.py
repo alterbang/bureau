@@ -16,7 +16,7 @@ class StudioChatRequest:
 
 class StudioProvider:
     provider_id = "studio"
-    default_mode = "ask"
+    default_mode = "agent"
 
     def __init__(self, *, get_db, configured, stream, stream_async, prompt, sse):
         self.get_db = get_db
@@ -88,9 +88,9 @@ class StudioProvider:
 
     def persist_chat(self, db, chat_id, working_directory, created_at):
         db.execute(
-            "INSERT INTO chats (id, title, created_at, provider) "
-            "VALUES (?, 'Chat Copilot Studio', ?, 'studio')",
-            (chat_id, created_at),
+            "INSERT INTO chats (id, title, created_at, provider, mode) "
+            "VALUES (?, 'Chat Copilot Studio', ?, 'studio', ?)",
+            (chat_id, created_at, self.default_mode),
         )
         db.commit()
 

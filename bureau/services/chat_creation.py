@@ -71,8 +71,8 @@ class ChatCreationService:
         elif provider in self.copilot_providers:
             db.execute(
                 "INSERT INTO chats "
-                "(id, title, created_at, working_directory, provider) "
-                "VALUES (?, 'Sessione Copilot', ?, ?, ?)",
+                "(id, title, created_at, working_directory, provider, permissions, mode) "
+                "VALUES (?, 'Sessione Copilot', ?, ?, ?, '[\"all\"]', 'agent')",
                 (chat_id, now, working_directory, provider),
             )
             db.commit()

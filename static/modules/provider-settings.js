@@ -12,7 +12,7 @@ export function createProviderSettings({
 }) {
 function defaultProviderMode(provider) {
   const modes = providerDefinition(provider)?.modes || [];
-  return modes.includes("agent") ? "agent" : modes[0] || "ask";
+  return modes.includes("agent") ? "agent" : modes[0] || "agent";
 }
 
 function setProviderControls(provider) {

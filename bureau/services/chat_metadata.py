@@ -30,7 +30,7 @@ class ChatMetadataService:
 
     def update_permissions(self, chat_id, data):
         data = data or {}
-        permissions = self.valid_permissions(data.get("permissions", []))
+        permissions = self.valid_permissions(data.get("permissions"))
         mode = data.get("mode") or (
             "agent" if permissions and "all" in permissions else "ask"
         )

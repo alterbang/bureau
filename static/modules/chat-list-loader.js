@@ -1,4 +1,4 @@
-export function createChatListLoader({ fetch, window, document, console, readApiResponse, showNotice, chatNotice, nextChatListRequest, getChatListRequest, getChatListLoad, setChatListLoad, getCurrentChatId, getPermissionModeSavingChatId, setListedChats, chatModels, chatProviders, chatAutoTiers, chatReasoningEfforts, chatUsages, chatPermissions, chatModes, chatPlans, transientClaudeUsage, providerSupports, setModelControls, modelSelect, renderChatUsage, adoptRunningJob, renderChatList }) {
+export function createChatListLoader({ fetch, window, document, console, readApiResponse, showNotice, chatNotice, nextChatListRequest, getChatListRequest, getChatListLoad, setChatListLoad, getCurrentChatId, getPermissionModeSavingChatId, setListedChats, chatModels, chatProviders, chatAutoTiers, chatReasoningEfforts, chatUsages, chatModes, chatPlans, transientClaudeUsage, providerSupports, setModelControls, modelSelect, renderChatUsage, adoptRunningJob, renderChatList }) {
   function loadChatList(preserveFolders = false) {
     const request = nextChatListRequest();
     const promise = applyChatList(request, preserveFolders);
@@ -7,7 +7,14 @@ export function createChatListLoader({ fetch, window, document, console, readApi
   }
 
   async function applyChatList(request, preserveFolders) {
-    const res = await fetch("/api/chats");
+    let res;
+    try {
+      res = await fetch("/api/chats");
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      showNotice(`${window.bureauI18n.t("chat.transfer.listUnavailable")}: ${error.message}`);
+      return false;
+    }
     if (res.status === 401) { window.location.href = "/login.html"; return false; }
     if (!res.ok) {
       const data = await readApiResponse(res);
@@ -18,7 +25,7 @@ export function createChatListLoader({ fetch, window, document, console, readApi
     }
     const chats = await res.json();
     // Callers waiting on a stale list (e.g. restoreChat on startup) receive
-    // the latest one: opening a chat without known modes would force Ask.
+    // the latest one before restoring the active chat.
     if (request !== getChatListRequest()) {
       const latest = getChatListLoad();
       return latest?.request > request ? latest.promise : null;
@@ -46,9 +53,8 @@ export function createChatListLoader({ fetch, window, document, console, readApi
     adoptRunningJob(chats.find((chat) => chat.id === getCurrentChatId()));
     setListedChats(chats);
     for (const c of chats) {
-      if (c.id !== getPermissionModeSavingChatId()) {
-        chatPermissions.set(c.id, c.permissions || []);
-        chatModes.set(c.id, c.mode || "agent");
+      if (c.mode && c.id !== getPermissionModeSavingChatId()) {
+        chatModes.set(c.id, c.mode);
       }
       const transient = providerSupports(c.provider, "transient_usage")
         ? transientClaudeUsage.get(c.id) : null;

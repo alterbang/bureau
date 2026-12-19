@@ -10,10 +10,11 @@ const select = {
 };
 const chat = { id: "chat-1", provider: "cli", mode: "ask", permissions: [], model: "auto" };
 const context = {
+  window: { bureauI18n: { t: (key) => key } },
   permissionModeSelects: [select], currentChatId: null, pendingChatId: "chat-1",
   pendingChatProvider: "cli", providerSelect: { value: "cli" },
   lastPermissionMode: "ask", permissionModeSaving: false, permissionModeSavingChatId: null,
-  chatListRequest: 0, chatListLoad: null, chatPermissions: new Map([["chat-1", []]]),
+  chatListRequest: 0, chatListLoad: null,
   chatModes: new Map([["chat-1", "ask"]]), chatProviders: new Map([["chat-1", "cli"]]),
   chatModels: new Map(), chatAutoTiers: new Map(), chatReasoningEfforts: new Map(),
   chatUsages: new Map(), chatPlans: new Map(), transientClaudeUsage: new Map(),
@@ -21,10 +22,6 @@ const context = {
   providerSupports: (provider, capability) => capability === "permissions" && provider !== "studio",
   listedChats: [], showNotice() {}, updateChatBusyState() {}, renderChatUsage() {},
   adoptRunningJob() {}, renderChatList() {}, setModelControls() {},
-  syncPermissions: (permissions, mode) => {
-    context.lastPermissionMode = mode;
-    select.value = mode;
-  },
   jsonRequest: (url, method, data) => {
     saved = { url, method, data };
     return new Promise((resolve, reject) => { finishSave = { resolve, reject }; });
@@ -36,6 +33,11 @@ const listResponse = () => ({ status: 200, ok: true, json: async () => [chat] })
 (async () => {
   const { createChatListLoader } = await import("../static/modules/chat-list-loader.js");
   const { initializePermissionMode } = await import("../static/modules/permission-mode.js");
+  const { createChatPermissions } = await import("../static/modules/chat-permissions.js");
+  Object.assign(context, createChatPermissions({
+    permissionModeSelects: [select],
+    setLastPermissionMode: (mode) => { context.lastPermissionMode = mode; },
+  }));
   initializePermissionMode({ ...context, state: context });
   Object.assign(context, createChatListLoader({
     ...context,
@@ -53,6 +55,7 @@ const listResponse = () => ({ status: 200, ok: true, json: async () => [chat] })
   const change = handler();
   assert.equal(saved.url, "/api/chats/chat-1/permissions");
   assert.equal(saved.data.mode, "agent");
+  assert.deepEqual(saved.data.permissions, ["all"]);
   assert.equal(select.disabled, true);
   finishList(listResponse());
   assert.equal(await oldList, null);
@@ -91,6 +94,9 @@ const listResponse = () => ({ status: 200, ok: true, json: async () => [chat] })
   firstFetch[1]({ status: 200, ok: true, json: async () => [{ ...chat, mode: "agent", permissions: ["all"] }] });
   assert.equal(await restoring, true);
   assert.equal(await transfer, true);
+  assert.equal(context.chatModes.get("chat-1"), "agent");
+  context.fetch = async () => { throw new TypeError("offline"); };
+  assert.equal(await context.loadChatList(), false);
   assert.equal(context.chatModes.get("chat-1"), "agent");
   console.log("Modalità: chat pendente salvata e risposte obsolete ignorate");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -179,6 +179,26 @@ class BureauTests(unittest.TestCase):
         self.assertEqual(self.client.put(url, json={"pinned": False}).status_code, 200)
         self.assertFalse(listed()["pinned"])
 
+    def test_new_copilot_chat_defaults_to_agent_and_model_changes_preserve_mode(self):
+        created = self.client.post("/api/new-chat", json={"provider": "copilot"})
+        self.assertEqual(created.status_code, 200)
+        chat_id = created.json()["chat_id"]
+        for mode, permissions in (("agent", ["all"]), ("ask", [])):
+            if mode == "ask":
+                saved = self.client.put(
+                    f"/api/chats/{chat_id}/permissions",
+                    json={"mode": mode, "permissions": permissions},
+                )
+                self.assertEqual(saved.status_code, 200)
+            for model in ("auto", "gpt-6.3-astra"):
+                result = self.client.post("/api/command", json={"command": f"/model {model}"})
+                self.assertEqual(result.status_code, 200)
+                with self.backend.DATABASE_SCOPE.open():
+                    row = self.backend.get_db().execute(
+                        "SELECT mode, permissions FROM chats WHERE id = ?", (chat_id,),
+                    ).fetchone()
+                self.assertEqual((row["mode"], json.loads(row["permissions"])), (mode, permissions))
+
     def test_model_selection_updates_current_chat_and_help_lists_only_slash_commands(self):
         chat_id = self.insert_chat()
         self.select_chat(chat_id)
@@ -1332,7 +1352,7 @@ class BureauTests(unittest.TestCase):
                 "SELECT provider, working_directory, mode FROM chats WHERE id = ?",
                 (chat_id,),
             ).fetchone()
-        self.assertEqual(tuple(imported), ("copilot", str(directory), "ask"))
+        self.assertEqual(tuple(imported), ("copilot", str(directory), "agent"))
 
     def test_directline_settings_use_the_configured_service_for_secret_storage(self):
         secret = "directline-secret-for-test"
@@ -2097,10 +2117,17 @@ class BureauTests(unittest.TestCase):
         listed = self.client.get("/api/chats")
         self.assertEqual(listed.status_code, 200)
         self.assertEqual({chat["id"] for chat in listed.json()}, {chat_id, other_id})
-        self.assertEqual(
-            self.client.get(f"/api/chats/{other_id}").json()[0]["content"],
-            "Messaggio importato",
+        imported = next(chat for chat in listed.json() if chat["id"] == other_id)
+        self.assertEqual((imported["mode"], imported["permissions"]), ("agent", ["all"]))
+        history = self.client.get(f"/api/chats/{other_id}")
+        self.assertEqual(history.json()[0]["content"], "Messaggio importato")
+        self.assertEqual(history.headers["X-Bureau-Mode"], "agent")
+        self.assertEqual(history.headers["X-Bureau-Provider"], "copilot")
+        saved = self.client.put(
+            f"/api/chats/{other_id}/permissions", json={"mode": "ask", "permissions": []},
         )
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(self.client.get(f"/api/chats/{other_id}").headers["X-Bureau-Mode"], "ask")
         with self.backend.DATABASE_SCOPE.open():
             db = self.backend.get_db()
             existing = db.execute("SELECT * FROM chats WHERE id = ?", (chat_id,)).fetchone()

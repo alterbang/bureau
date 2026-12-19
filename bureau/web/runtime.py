@@ -1094,8 +1094,8 @@ def native_sessions():
 def ensure_chat_import(db, chat):
     first_model = chat["first_model"] or None
     inserted = db.execute(
-        "INSERT OR IGNORE INTO chats (id, title, created_at, model, provider) "
-        "VALUES (?, 'Sessione Copilot', ?, ?, 'copilot')",
+        "INSERT OR IGNORE INTO chats (id, title, created_at, model, provider, permissions, mode) "
+        "VALUES (?, 'Sessione Copilot', ?, ?, 'copilot', '[\"all\"]', 'agent')",
         (chat["id"], chat["created_at"], first_model),
     )
     if inserted.rowcount:
@@ -3145,7 +3145,14 @@ def get_chat(chat_id):
     if status != 200:
         return jsonify(payload), status
     session["copilot_session_id"] = chat_id
-    return jsonify(payload)
+    response = jsonify(payload)
+    row = get_db().execute(
+        "SELECT provider, mode FROM chats WHERE id = ?", (chat_id,),
+    ).fetchone()
+    if row:
+        response.headers["X-Bureau-Provider"] = row["provider"]
+        response.headers["X-Bureau-Mode"] = row["mode"]
+    return response
 
 
 @route("/api/chats/<chat_id>/permissions", methods=["PUT"])

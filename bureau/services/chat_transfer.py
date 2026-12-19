@@ -255,8 +255,8 @@ class ChatTransferService:
                 chat_id, title, transcript, directory, created_at,
             )
             db.execute(
-                """INSERT INTO chats (id, title, created_at, provider, working_directory)
-                   VALUES (?, ?, ?, ?, ?)""",
+                """INSERT INTO chats (id, title, created_at, provider, working_directory, permissions, mode)
+                   VALUES (?, ?, ?, ?, ?, '["all"]', 'agent')""",
                 (chat_id, title, created_at.isoformat(), module.provider_id, str(directory)),
             )
             db.execute(

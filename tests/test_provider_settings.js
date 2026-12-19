@@ -10,8 +10,7 @@ const providers = ids.map((id, index) => ({
   short_label: ["claude", "codex", "antigravity"].includes(id)
     ? { claude: "Claude", codex: "Codex", antigravity: "Antigravity" }[id] : null,
   modes: id === "copilot" ? ["ask", "agent", "autopilot"]
-    : id === "studio" ? ["ask"]
-      : id === "antigravity" ? ["agent"] : ["ask", "agent"],
+    : ["studio", "antigravity"].includes(id) ? ["agent"] : ["ask", "agent"],
   mode_labels: id === "codex" ? { ask: "Ask (sola lettura)" } : {},
   statistics: id === "copilot" ? ["local", "model_prices"]
     : id === "codex" ? ["codex_account"] : [],
@@ -181,8 +180,8 @@ context = {
   context.setProviderControls("codex");
   assert.equal(modeSelect.value, "agent");
   context.setProviderControls("studio");
-  assert.deepEqual(Array.from(modeSelect.options, (option) => option.value), ["ask"]);
-  assert.equal(modeSelect.value, "ask");
+  assert.deepEqual(Array.from(modeSelect.options, (option) => option.value), ["agent"]);
+  assert.equal(modeSelect.value, "agent");
   assert.equal(modeSelect.disabled, true);
   assert.equal(context.modelSelect.disabled, true);
   assert.equal(context.attachmentBtn.hidden, true);

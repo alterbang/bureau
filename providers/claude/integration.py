@@ -105,20 +105,20 @@ class ClaudeProvider:
             if row is None:
                 db.execute(
                     "INSERT OR IGNORE INTO chats "
-                    "(id, title, created_at, provider, working_directory) "
-                    "VALUES (?, 'Chat Claude', ?, 'claude', ?)",
+                    "(id, title, created_at, provider, working_directory, permissions, mode) "
+                    "VALUES (?, 'Chat Claude', ?, 'claude', ?, '[\"all\"]', 'agent')",
                     (item["id"], item["created_at"], item["cwd"]),
                 )
                 row = {
-                    "provider": self.provider_id, "permissions": "[]", "model": None,
-                    "mcp_servers": "[]", "mode": "ask", "reasoning_effort": None,
+                    "provider": self.provider_id, "permissions": '["all"]', "model": None,
+                    "mcp_servers": "[]", "mode": "agent", "reasoning_effort": None,
                     "pending_plan": None,
                 }
             if row["provider"] != self.provider_id:
                 continue
             chats.append({
                 **item,                 "permissions": json.loads(row["permissions"]),
-                "mode": row["mode"] if row["mode"] in self.modes else "ask",
+                "mode": row["mode"] if row["mode"] in self.modes else "agent",
                 "reasoning_effort": row["reasoning_effort"],
                 "model": row["model"], "provider": self.provider_id, "usage": None,
                 "pending_plan": bool(row.get("pending_plan")),

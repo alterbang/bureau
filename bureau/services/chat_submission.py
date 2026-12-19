@@ -198,7 +198,14 @@ class ChatSubmissionService:
         if error:
             self.cleanup_attachments(attachments)
             return self._json({"error": error[0]}, error[1])
-        mode = requested_mode or ("agent" if "all" in permissions else "ask")
+        if "permissions" in data:
+            mode = requested_mode or ("agent" if "all" in permissions else "ask")
+        else:
+            mode = requested_mode or (row["mode"] if row else "agent")
+            if mode not in self.mode_permissions:
+                self.cleanup_attachments(attachments)
+                return self._json({"error": localized_message("api.chat.invalidMode")}, 400)
+            permissions = list(self.mode_permissions[mode])
         model = row["model"] or model if row else model
         working_directory = (
             row["working_directory"] if row else

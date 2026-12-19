@@ -205,7 +205,7 @@ BUILTIN_PROVIDERS = (
     ),
     ProviderDefinition(
         "studio", "Copilot Studio", "https://copilotstudio.microsoft.com/favicon.ico?v=2",
-        ("ask",), frozenset({
+        ("agent",), frozenset({
             "rename", "service_autoname", "service_commit_message", "submission",
         }),
         label_key="provider.studio.label",

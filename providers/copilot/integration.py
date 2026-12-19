@@ -116,11 +116,11 @@ class CopilotBureauAdapter:
             if row is None:
                 self.ensure_chat_import(db, native_chat)
                 row = {
-                    "permissions": "[]",
+                    "permissions": '["all"]',
                     "model": native_chat["first_model"] or None,
                     "pending_plan": None,
                     "mcp_servers": "[]",
-                    "mode": "ask",
+                    "mode": "agent",
                     "tool_permissions": "[]",
                     "working_directory": None,
                     "auto_tier": None,
@@ -477,8 +477,8 @@ class CopilotBureauAdapter:
 
     def persist_chat(self, db, chat_id, working_directory, created_at):
         db.execute(
-            "INSERT INTO chats (id, title, created_at, working_directory, provider) "
-            "VALUES (?, 'Sessione Copilot', ?, ?, 'copilot')",
+            "INSERT INTO chats (id, title, created_at, working_directory, provider, permissions, mode) "
+            "VALUES (?, 'Sessione Copilot', ?, ?, 'copilot', '[\"all\"]', 'agent')",
             (chat_id, created_at, working_directory),
         )
         db.commit()

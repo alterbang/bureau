@@ -171,6 +171,13 @@ Antigravity likewise own their native session history. Only Studio uses
 Bureau-owned conversational history (`studio_messages`). History is not
 converted between providers; changing providers starts a new chat.
 
+New, imported and received chats start in Agent. Studio does not grant
+access to local tools. Ask, where available, is a per-chat choice.
+`GET /api/chats/<chat_id>` returns `X-Bureau-Provider` and `X-Bureau-Mode`
+with the history so restoring a chat does not infer its mode from permissions
+in a potentially unavailable chat list. Copy and rewind retain the source
+chat’s mode.
+
 `bureau.db` holds chat settings, `mcp_servers`, textual job results and
 progress in `chat_jobs`, the sidebar index (`native_session_cache`), and
 Auto model attribution (`auto_model_responses`). Auto attribution belongs

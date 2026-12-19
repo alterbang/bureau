@@ -5,16 +5,10 @@ export function createChatPermissions({ permissionModeSelects, setLastPermission
     return [];
   }
 
-  function syncPermissions(permissions, mode = null) {
-    const selectedMode = ["autopilot", "plan"].includes(mode) ? mode
-      : permissions.includes("all") ? "agent" : "ask";
-    setLastPermissionMode(selectedMode);
-    permissionModeSelects.forEach((select) => { select.value = selectedMode; });
+  function syncPermissions(mode = "agent") {
+    setLastPermissionMode(mode);
+    permissionModeSelects.forEach((select) => { select.value = mode; });
   }
 
-  function prepareNewChatPermissions() {
-    syncPermissions(selectedPermissions(), permissionModeSelects[0]?.value);
-  }
-
-  return { selectedPermissions, syncPermissions, prepareNewChatPermissions };
+  return { selectedPermissions, syncPermissions };
 }

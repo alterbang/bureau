@@ -215,6 +215,13 @@ Solo le chat Studio hanno cronologia propria (`studio_messages`) e token di
 conversazione cifrati. Le cronologie non si convertono tra provider: cambiare
 provider avvia una nuova chat; le modalità disponibili dipendono dal provider.
 
+Le chat nuove, importate o ricevute partono in Agent. Studio non concede
+accesso agli strumenti locali. Ask, dove disponibile, è una scelta per chat.
+`GET /api/chats/<chat_id>` restituisce `X-Bureau-Provider` e `X-Bureau-Mode`
+insieme alla cronologia: il ripristino non deduce la modalità dai permessi
+della lista, che può non essere disponibile. Copia e rewind conservano la
+modalità della chat di origine.
+
 ### Comandi locali
 
 `/help`, `/cwd`, `/git` e `/autoname` sono gestiti da `/api/command`.

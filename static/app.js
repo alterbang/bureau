@@ -166,7 +166,6 @@ let lastPermissionMode = "agent";
 let permissionModeSaving = false;
 let permissionModeSavingChatId = null;
 let chatOpenRequest = 0;
-const chatPermissions = new Map();
 const chatModes = new Map();
 const chatUsages = new Map();
 const transientClaudeUsage = new Map();
@@ -478,7 +477,7 @@ initializeServiceRestart({
   isBusy: () => busy || activeJobs.size > 0,
 });
 
-const { selectedPermissions, syncPermissions, prepareNewChatPermissions } = createChatPermissions({
+const { selectedPermissions, syncPermissions } = createChatPermissions({
   permissionModeSelects, setLastPermissionMode: (mode) => { lastPermissionMode = mode; },
 });
 
@@ -548,10 +547,10 @@ async function createNewChat(provider, mode) {
     renderChatHeaderTitle();
     sessionStorage.removeItem("copilot-current-chat");
     setProviderControls(provider);
-    setModeSelection(provider, mode || lastPermissionMode);
+    setModeSelection(provider, mode);
     if (providerSupports(provider, "permissions")) {
-      chatPermissions.set(data.chat_id, selectedPermissions());
-      chatModes.set(data.chat_id, permissionModeSelects[0]?.value || lastPermissionMode);
+      syncPermissions(permissionModeSelects[0].value);
+      chatModes.set(data.chat_id, lastPermissionMode);
     }
     setModelControls(savedProviderModel(provider), false, isCopilotProvider(provider) ? undefined : "");
     showSettings(false);
@@ -559,7 +558,6 @@ async function createNewChat(provider, mode) {
     renderMcpServers();
     renderChatUsage();
     if (typeof loadInspectorGitStatus === "function" && !inspectorPanel.hidden) void loadInspectorGitStatus();
-    if (isCopilotProvider(provider)) prepareNewChatPermissions();
     updateChatBusyState();
     messagesEl.replaceChildren();
     sidebar.classList.add("hidden");
@@ -589,7 +587,7 @@ initializePermissionMode({
     set permissionModeSaving(value) { permissionModeSaving = value; },
     set permissionModeSavingChatId(value) { permissionModeSavingChatId = value; },
   },
-  permissionModeSelects, providerSelect, chatProviders, chatModes, chatPermissions,
+  permissionModeSelects, providerSelect, chatProviders, chatModes, selectedPermissions,
   providerSupports, syncPermissions, updateChatBusyState: () => updateChatBusyState(),
   jsonRequest, showNotice,
 });
@@ -787,7 +785,7 @@ const { loadChatList, checkChatTransferUpdates } = createChatListLoader({
   getPermissionModeSavingChatId: () => permissionModeSavingChatId,
   setListedChats: (chats) => { listedChats = chats; },
   chatModels, chatProviders, chatAutoTiers, chatReasoningEfforts, chatUsages,
-  chatPermissions, chatModes, chatPlans, transientClaudeUsage, providerSupports,
+  chatModes, chatPlans, transientClaudeUsage, providerSupports,
   setModelControls, modelSelect, renderChatUsage, adoptRunningJob,
   renderChatList: (preserveFolders) => renderChatList(preserveFolders),
 });
@@ -917,7 +915,9 @@ async function deleteChat(chatId) {
     )?.dataset.providerEnabled || "copilot";
     setModelControls(savedProviderModel(pendingChatProvider), false);
     setProviderControls(pendingChatProvider);
-    setModeSelection(pendingChatProvider, "ask");
+    setModeSelection(pendingChatProvider);
+    lastPermissionMode = defaultProviderMode(pendingChatProvider);
+    sessionStorage.removeItem("copilot-current-chat");
     pendingPlan = false;
     renderMcpServers();
     messagesEl.innerHTML = "";
@@ -940,6 +940,16 @@ async function openChat(chatId, refresh = false) {
   if (!res.ok) return false;
   const msgs = await res.json();
   if (request !== chatOpenRequest) return false;
+  const provider = res.headers.get("X-Bureau-Provider") || chatProviders.get(chatId);
+  const mode = permissionModeSavingChatId === chatId ? chatModes.get(chatId)
+    : res.headers.get("X-Bureau-Mode") || chatModes.get(chatId);
+  const definition = providerDefinition(provider);
+  if (!provider || !definition || (providerSupports(provider, "permissions")
+      && !definition.modes.includes(mode))) {
+    showNotice(window.bureauI18n.t("chat.history.unavailable"));
+    return false;
+  }
+  chatProviders.set(chatId, provider);
   if (currentChatId && currentChatId !== chatId) {
     clearTransientClaudeUsage(currentChatId);
   }
@@ -949,16 +959,20 @@ async function openChat(chatId, refresh = false) {
   if (sessionStorage.getItem("copilot-notification-chat") === chatId) {
     sessionStorage.removeItem("copilot-notification-chat");
   }
-  currentChatProvider = chatProviders.get(chatId) || "copilot";
+  currentChatProvider = provider;
   sessionStorage.setItem("copilot-current-chat", chatId);
   setProviderControls(currentChatProvider);
+  if (providerSupports(provider, "permissions")) {
+    syncPermissions(mode);
+    chatModes.set(chatId, mode);
+  } else {
+    setModeSelection(provider);
+  }
   if (!providerSupports(currentChatProvider, "model_catalog")) {
-    setModeSelection(currentChatProvider);
     chatBranches.delete(chatId);
     if (typeof loadInspectorGitStatus === "function" && !inspectorPanel.hidden) void loadInspectorGitStatus();
   } else {
     setModelControls(chatModels.get(chatId) || savedProviderModel(currentChatProvider), true);
-    syncPermissions(chatPermissions.get(chatId) || [], chatModes.get(chatId));
     loadChatBranch(chatId);
   }
   showSettings(false);
