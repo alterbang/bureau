@@ -1857,6 +1857,7 @@ html[data-anim="cinema"] .activity-log {
 }
 
 .tour-dialog::backdrop { background: #0004; }
+.tour-dialog #tourTitle:focus { outline: none; }
 .tour-welcome { text-align: center; }
 .tour-welcome img { display: block; width: 72px; height: auto; margin: 0 auto 12px; }
 #tourWelcomeIntro p { margin: 8px 0; }

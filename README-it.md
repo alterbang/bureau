@@ -1,6 +1,6 @@
 <h1 align="center"><img src="static/Bureau%20Logo%20Small.png" width="96" height="96" alt="Logo di Bureau: una B stilizzata con circuiti luminosi multicolore"><br>Bureau<br><sub>Un solo posto per i tuoi agenti.</sub></h1>
 
-[English version](README.md) · [Installazione](#installazione) · [Provider](#configura-i-tuoi-provider) · [Prima chat](#la-prima-chat) · [Gestione del servizio](#gestione-del-servizio) · [AGPL-3.0-only](LICENSE)
+[Read in English](README.md)
 
 Bureau è un’**interfaccia web self-hosted per agenti di programmazione**.
 Installalo sul computer Linux o Windows dove tieni i tuoi progetti e collegati
@@ -11,6 +11,14 @@ Avvia una sessione di GitHub Copilot nel terminale, riaprila dal telefono e
 chiedi a Copilot di eseguire i test. Nel frattempo passa a una chat separata
 con Claude o Codex. Chiudere il browser non interrompe il lavoro, arrestare
 il servizio Bureau sì.
+
+## Sommario
+
+- **Panoramica:** [Cosa gira in locale?](#cosa-gira-in-locale) e [app mobile e notifiche](#app-mobile-e-notifiche)
+- **Per iniziare:** [Installazione](#installazione), [configurazione dei provider](#configura-i-tuoi-provider) e [accesso dal browser](#accedi-dal-browser)
+- **Sessioni:** [La prima chat](#la-prima-chat) e [inoltro tra istanze](#inoltro-tra-istanze)
+- **Manutenzione:** [Gestione del servizio](#gestione-del-servizio) e [dati e backup](#dati-e-backup)
+- **Documentazione del progetto:** [Architettura](docs/ARCHITECTURE.md), [come contribuire](CONTRIBUTING.md), [sicurezza e privacy](SECURITY.md) e [novità](CHANGELOG.md)
 
 <p align="center">
   <a href="docs/screenshots/desktop-it.png"><img src="docs/screenshots/desktop-it.png" width="76%" alt="Bureau su desktop con elenco delle sessioni, chat e ispettore Git"></a>
@@ -102,10 +110,14 @@ curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/linux/in
 
 Esegui questa riga in PowerShell. L’installer usa `winget` se manca Git
 o Python. L’attività pianificata **Bureau** parte all’accesso a Windows e
-resta in esecuzione finché la sessione è aperta.
+resta in esecuzione finché la sessione è aperta. Scegli la porta HTTPS (Invio
+mantiene quella salvata o usa `7891` per una nuova installazione) e la cartella:
+la predefinita `%LOCALAPPDATA%\Programs\Bureau`, la sottocartella `bureau`
+della directory corrente oppure un percorso personalizzato. Se riconfiguri un
+checkout esistente, viene usato quel checkout.
 
 ```powershell
-irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1 | iex
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1)))
 ```
 
 ### Opzioni dell’installer
@@ -118,16 +130,16 @@ L’installer include automaticamente nell’ambiente Python di Bureau (`.venv`)
 | Claude Agent SDK | `--providers claude` | `-Providers claude` |
 | Entrambi gli SDK | `--providers all` | `-Providers all` |
 | Disattivare la selezione automatica degli SDK | `--providers none` | `-Providers none` |
-| Porta HTTPS (predefinita `7891`) | `--port 8443` | `-Port 8443` |
+| Porta HTTPS (predefinita `7891`) | `--port 8443` | Richiesta interattiva |
 
 Su Linux, aggiungi le opzioni dopo `./bureau-install.sh` nel comando rapido.
 Su Windows, scarica lo script ed eseguilo con `-File`. Per esempio, per
-installare entrambi gli SDK e usare la porta `8443`:
+installare entrambi gli SDK (la porta viene richiesta interattivamente):
 
 ```powershell
 $installer = Join-Path $env:TEMP 'bureau-install.ps1'
 iwr -UseBasicParsing https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1 -OutFile $installer
-if ($?) { powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Providers all -Port 8443 }
+if ($?) { powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Providers all }
 ```
 
 ## Configura i tuoi provider
@@ -303,10 +315,16 @@ conservano la cronologia delle sessioni nei rispettivi profili. Salva
 separatamente quei profili e i tuoi progetti. Proteggi i backup con la stessa
 cura con cui proteggi il computer.
 
-**La disinstallazione** rimuove il servizio e il suo ambiente Python dopo
-conferma. Conserva il clone e i dati di Bureau. Se non usi più la CA locale,
-rimuovila dalle autorità attendibili di ogni dispositivo.
-
-[Sicurezza e privacy](SECURITY.md) · [Novità](CHANGELOG.md) · [Come contribuire](CONTRIBUTING.md)
+**La disinstallazione su Linux** rimuove servizio e ambiente Python dopo conferma,
+conservando clone e dati. Su Windows richiede conferma ed elimina definitivamente
+l’intera cartella di installazione, inclusi file personali e modifiche Git.
+Una seconda conferma elimina `%LOCALAPPDATA%\Bureau`; altrimenti i dati sono
+conservati. Profili e sessioni native dei provider non vengono rimossi. La
+disinstallazione rifiuta percorsi contenenti collegamenti: risolvili
+manualmente prima di riprovare. Per reinstallare, usa il comando online sopra
+o una copia dell’installer salvata fuori dalla cartella eliminata: entrambi
+chiedono porta e cartella. Se i dati
+sono stati conservati, Invio mantiene la porta salvata. Se non usi più la CA
+locale, rimuovila dalle autorità attendibili di ogni dispositivo.
 
 Copyright © 2026 Paolo Franchini · [AGPL-3.0-only](LICENSE)

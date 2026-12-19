@@ -72,6 +72,8 @@ try {
 
     foreach ($test in @(
         "test_windows_install.ps1",
+        "test_windows_installer_prompts.ps1",
+        "test_windows_uninstall.ps1",
         "test_windows_migrate_data.ps1",
         "test_windows_cleanup_data.ps1"
     )) {

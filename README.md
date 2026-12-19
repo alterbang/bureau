@@ -1,6 +1,6 @@
 <h1 align="center"><img src="static/Bureau%20Logo%20Small.png" width="96" height="96" alt="Bureau logo: a stylized B made of glowing multicolored circuits"><br>Bureau<br><sub>One place for all your agents.</sub></h1>
 
-[Versione italiana](README-it.md) · [Installation](#installation) · [Providers](#set-up-your-providers) · [First chat](#your-first-chat) · [Service commands](#manage-the-service) · [AGPL-3.0-only](LICENSE)
+[Leggi in italiano](README-it.md)
 
 Bureau is a **self-hosted web interface for coding agents**. Run it on the
 Linux or Windows computer where you keep your projects. Connect from your
@@ -11,6 +11,14 @@ Start a GitHub Copilot session in the terminal, reopen it from your phone
 and ask it to run the tests. Switch to a separate Claude or Codex chat
 while you wait. Closing the browser doesn’t stop the job, but stopping
 the Bureau service does.
+
+## Contents
+
+- **Explore:** [What runs locally?](#what-runs-locally) and [mobile app and notifications](#mobile-app-and-notifications)
+- **Get started:** [Installation](#installation), [provider setup](#set-up-your-providers), and [browser access](#connect-from-your-browser)
+- **Work with sessions:** [Your first chat](#your-first-chat) and [forward sessions between instances](#forward-sessions-between-instances)
+- **Maintain Bureau:** [Service commands](#manage-the-service) and [data and backups](#data-and-backups)
+- **Project documentation:** [Architecture](docs/ARCHITECTURE-en.md), [contributing](CONTRIBUTING.md), [security and privacy](SECURITY.md), and [changelog](CHANGELOG.md)
 
 <p align="center">
   <a href="docs/screenshots/desktop-en.png"><img src="docs/screenshots/desktop-en.png" width="76%" alt="Bureau on desktop with the session list, chat and Git inspector"></a>
@@ -97,10 +105,14 @@ curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/linux/in
 
 Run this line in PowerShell. The installer uses `winget` if Git or
 Python is missing. The **Bureau** scheduled task starts at sign-in and
-runs while you’re signed in to Windows.
+runs while you’re signed in to Windows. Choose the HTTPS port (Enter keeps
+the saved port, or uses `7891` on a fresh install) and the installation folder:
+the default `%LOCALAPPDATA%\Programs\Bureau`, a `bureau` subfolder of the
+current directory, or a custom path. Reconfiguring an existing checkout uses
+that checkout.
 
 ```powershell
-irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1 | iex
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1)))
 ```
 
 ### Installer options
@@ -113,16 +125,16 @@ The installer automatically includes the SDK for each detected GitHub Copilot or
 | Claude Agent SDK | `--providers claude` | `-Providers claude` |
 | Both SDKs | `--providers all` | `-Providers all` |
 | Disable automatic SDK selection | `--providers none` | `-Providers none` |
-| HTTPS port (default `7891`) | `--port 8443` | `-Port 8443` |
+| HTTPS port (default `7891`) | `--port 8443` | Interactive prompt |
 
 On Linux, append options after `./bureau-install.sh` in the one-liner. On
 Windows, download the script and run it with `-File`. For example, to install
-both SDKs and use port `8443`:
+both SDKs (the port is requested interactively):
 
 ```powershell
 $installer = Join-Path $env:TEMP 'bureau-install.ps1'
 iwr -UseBasicParsing https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1 -OutFile $installer
-if ($?) { powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Providers all -Port 8443 }
+if ($?) { powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Providers all }
 ```
 
 ## Set up your providers
@@ -280,10 +292,16 @@ alone is not a complete backup.** Copilot, Claude and Codex keep native
 session history in their own profiles. Back up those profiles and your
 projects separately. Protect backups as carefully as the machine itself.
 
-**Uninstalling** removes the service and its Python environment after
-confirmation. It leaves the clone and Bureau data in place. If you no longer
-use the local CA, remove it from the trust store on each device.
-
-[Security and privacy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+**Uninstalling on Linux** removes the service and Python environment after
+confirmation, preserving the clone and Bureau data. On Windows, uninstalling
+requires confirmation and permanently removes the entire installation directory,
+including personal files and Git changes. A separate confirmation deletes
+`%LOCALAPPDATA%\Bureau`; otherwise it is preserved. Provider profiles and native
+sessions are not removed. Uninstall refuses paths containing filesystem links;
+resolve those manually before retrying. To reinstall, use the online command
+above or a copy of the installer saved outside the removed directory: both ask
+for the port
+and installation directory. If data was preserved, Enter keeps the saved port.
+If you no longer use the local CA, remove it from each device’s trust store.
 
 Copyright © 2026 Paolo Franchini · [AGPL-3.0-only](LICENSE)

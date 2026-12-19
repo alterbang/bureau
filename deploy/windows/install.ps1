@@ -9,18 +9,10 @@ the login password, registers automatic startup, and verifies HTTPS readiness.
 param(
     [string]$RepoPath = "",
     [string]$TaskName = "Bureau",
-    [string[]]$Providers = @(),
-    [string]$Port
+    [string[]]$Providers = @()
 )
 
 $ErrorActionPreference = "Stop"
-$portSpecified = $PSBoundParameters.ContainsKey("Port")
-if ($portSpecified) {
-    if ($Port -notmatch '\A[0-9]{1,5}\z' -or [int]$Port -lt 1 -or [int]$Port -gt 65535) {
-        throw "Invalid HTTPS port '$Port'. Port must be an integer from 1 to 65535."
-    }
-}
-
 if ([string]::IsNullOrWhiteSpace($RepoPath)) {
     if ($PSScriptRoot) { $RepoPath = Join-Path $PSScriptRoot "..\.." }
     else { $RepoPath = $env:TEMP }
@@ -28,6 +20,100 @@ if ([string]::IsNullOrWhiteSpace($RepoPath)) {
 $RepoPath = (Resolve-Path -LiteralPath $RepoPath).Path
 if (-not $env:LOCALAPPDATA) {
     throw "LOCALAPPDATA is not set for the current user."
+}
+
+function Read-BureauInstallPort {
+    param([int]$DefaultPort)
+    while ($true) {
+        $value = Read-Host "HTTPS port (Enter for $DefaultPort)"
+        if ($null -eq $value) { throw "HTTPS port input was closed." }
+        if ($value -eq "") { return $DefaultPort }
+        if ($value -cmatch '\A[0-9]{1,5}\z' -and [int]$value -ge 1 -and [int]$value -le 65535) {
+            return [int]$value
+        }
+        Write-Host "Enter an integer from 1 to 65535."
+    }
+}
+
+function Read-BureauInstallDirectory {
+    param([string]$DefaultDirectory, [string]$CurrentDirectory)
+    while ($true) {
+        Write-Host "Installation directory:"
+        Write-Host "  1. $DefaultDirectory (default)"
+        Write-Host "  2. $(Join-Path $CurrentDirectory 'bureau')"
+        Write-Host "  3. Choose a directory"
+        $choice = Read-Host "Choose 1, 2, or 3 (Enter for 1)"
+        if ($null -eq $choice) { throw "Installation directory input was closed." }
+        switch ($choice) {
+            { $_ -eq "" -or $_ -eq "1" } { return $DefaultDirectory }
+            "2" { return (Join-Path $CurrentDirectory "bureau") }
+            "3" {
+                $path = Read-Host "Installation directory path"
+                if ($null -eq $path) { throw "Installation directory input was closed." }
+                if ([string]::IsNullOrWhiteSpace($path)) {
+                    Write-Host "Enter a directory path."
+                    break
+                }
+                if (-not [IO.Path]::IsPathRooted($path)) {
+                    $path = Join-Path $CurrentDirectory $path
+                }
+                return [IO.Path]::GetFullPath($path)
+            }
+            default { Write-Host "Choose 1, 2, or 3." }
+        }
+    }
+}
+
+function Invoke-BureauClonedInstaller {
+    param([string]$Installer, [hashtable]$Arguments, [int]$SelectedPort)
+    if ((Get-Command -Name $Installer).Parameters.ContainsKey("Port")) {
+        $Arguments.Port = [string]$SelectedPort
+        & $Installer @Arguments
+    } else {
+        $previousHandoffPort = $env:BUREAU_INSTALL_SELECTED_PORT
+        try {
+            $env:BUREAU_INSTALL_SELECTED_PORT = [string]$SelectedPort
+            & $Installer @Arguments
+        } finally {
+            $env:BUREAU_INSTALL_SELECTED_PORT = $previousHandoffPort
+        }
+    }
+}
+
+$configDirectory = Join-Path $env:LOCALAPPDATA "Bureau"
+$savedPortPath = Join-Path $configDirectory "bureau_tls_port"
+$savedPort = 7891
+if (Test-Path -LiteralPath $savedPortPath) {
+    $savedPortValue = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($savedPortPath)).TrimEnd([char[]]"`r`n")
+    if ($savedPortValue -cnotmatch '\A[0-9]{1,5}\z' -or [int]$savedPortValue -lt 1 -or [int]$savedPortValue -gt 65535) {
+        throw "Invalid HTTPS port in $savedPortPath (expected 1 to 65535)."
+    }
+    $savedPort = [int]$savedPortValue
+}
+$handoffPort = $env:BUREAU_INSTALL_SELECTED_PORT
+if ($handoffPort) {
+    if ($handoffPort -cnotmatch '\A[0-9]{1,5}\z' -or [int]$handoffPort -lt 1 -or [int]$handoffPort -gt 65535) {
+        throw "Invalid installer port handoff."
+    }
+    $httpsPort = [int]$handoffPort
+} else {
+    $httpsPort = Read-BureauInstallPort -DefaultPort $savedPort
+}
+
+$hasCheckout = Test-Path -LiteralPath (Join-Path $RepoPath "app.py") -PathType Leaf
+if (-not $hasCheckout) {
+    $location = Get-Location
+    if ($location.Provider.Name -ne "FileSystem") {
+        throw "Choose a filesystem location before running the installer."
+    }
+    $defaultDirectory = if ($env:BUREAU_INSTALL_DIR) {
+        $env:BUREAU_INSTALL_DIR
+    } else {
+        Join-Path $env:LOCALAPPDATA "Programs\Bureau"
+    }
+    $target = Read-BureauInstallDirectory -DefaultDirectory $defaultDirectory -CurrentDirectory $location.Path
+    if (-not [IO.Path]::IsPathRooted($target)) { $target = Join-Path $location.Path $target }
+    $target = [IO.Path]::GetFullPath($target)
 }
 
 function Refresh-UserPath {
@@ -91,15 +177,10 @@ if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) {
     throw "Git was not found after installation."
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $RepoPath "app.py") -PathType Leaf)) {
+if (-not $hasCheckout) {
     $repository = if ($env:BUREAU_REPOSITORY) { $env:BUREAU_REPOSITORY } else { "alterbang/bureau" }
     if ($repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') {
         throw "BUREAU_REPOSITORY must be an owner/name GitHub repository."
-    }
-    $target = if ($env:BUREAU_INSTALL_DIR) {
-        $env:BUREAU_INSTALL_DIR
-    } else {
-        Join-Path $env:LOCALAPPDATA "Programs\Bureau"
     }
     if (Test-Path -LiteralPath (Join-Path $target "app.py") -PathType Leaf) {
         $RepoPath = (Resolve-Path -LiteralPath $target).Path
@@ -147,13 +228,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $RepoPath "app.py") -PathType Leaf))
         throw "The selected revision predates the supervised installer. Use a release that includes it."
     }
     $installArguments = @{ RepoPath = $RepoPath; TaskName = $TaskName; Providers = $Providers }
-    if ($portSpecified) {
-        if (-not (Get-Command -Name $clonedInstaller).Parameters.ContainsKey("Port")) {
-            throw "The selected revision does not support -Port. Use a release that includes it."
-        }
-        $installArguments.Port = $Port
-    }
-    & $clonedInstaller @installArguments
+    Invoke-BureauClonedInstaller -Installer $clonedInstaller -Arguments $installArguments -SelectedPort $httpsPort
     return
 }
 
@@ -198,7 +273,6 @@ Import-Module ScheduledTasks
 $existingTask = Get-BureauTask -Repo $RepoPath -Name $TaskName
 $pythonExe = Join-Path $RepoPath ".venv\Scripts\python.exe"
 $savedPort = Get-BureauPort
-$httpsPort = if ($portSpecified) { [int]$Port } else { $savedPort }
 if ($existingTask -and $existingTask.State -eq "Running") {
     if ($httpsPort -ne $savedPort) { throw "Stop Bureau before changing its HTTPS port." }
     if ($selectedSdks.Count) { throw "Stop Bureau before modifying its installed SDKs." }
@@ -259,7 +333,6 @@ if ($LASTEXITCODE -ne 0) {
     throw "Dependency installation failed."
 }
 
-$configDirectory = Join-Path $env:LOCALAPPDATA "Bureau"
 $authFile = Join-Path $configDirectory "bureau_auth"
 New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
 if (Test-Path -LiteralPath $authFile -PathType Leaf) {
@@ -336,8 +409,7 @@ if (-not $existingTask) {
 if ($existingTask -and $existingTask.State -eq "Disabled") {
     Enable-ScheduledTask -TaskName $existingTask.TaskName -TaskPath $existingTask.TaskPath | Out-Null
 }
-if ($portSpecified -and ($httpsPort -ne $savedPort -or
-    -not (Test-Path -LiteralPath (Join-Path $configDirectory "bureau_tls_port")))) {
+if ($httpsPort -ne $savedPort) {
     Set-BureauPort -ConfigDirectory $configDirectory -Port $httpsPort
 }
 & (Join-Path $RepoPath "deploy\windows\start.ps1")

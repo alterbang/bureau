@@ -55,7 +55,10 @@ BUREAU_TEST_INSTALL_SYSTEMD=1 .venv/bin/python -m unittest discover -s tests -p 
 Il test Windows `tests/test_windows_install.ps1` controlla sintassi PowerShell,
 configurazione della porta, appartenenza del task e rifiuto dell'aggiornamento
 su istanza attiva, con
-comandi di sistema simulati. Il ciclo Windows completo è
+comandi di sistema simulati. `tests/test_windows_installer_prompts.ps1` verifica
+le scelte interattive della porta e della cartella;
+`tests/test_windows_uninstall.ps1` verifica disinstallazione e reinstallazione
+con operazioni di servizio simulate. Il ciclo Windows completo è
 in `tests/run_windows_tests.ps1`. I test simulati non dimostrano l'installazione
 da zero: prima del rilascio, collaudare due host puliti, uno Linux e uno
 Windows, inclusi avvio HTTPS, stop con porta libera, avvio al boot su Linux o
