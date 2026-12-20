@@ -313,6 +313,17 @@ def migrate_schema_2(connection):
         )
 
 
+def migrate_schema_3(connection):
+    chat_cols = {
+        row[1] for row in connection.execute("PRAGMA table_info(chats)").fetchall()
+    }
+    if "claude_turn_settings" not in chat_cols:
+        connection.execute(
+            "ALTER TABLE chats ADD COLUMN claude_turn_settings "
+            "TEXT NOT NULL DEFAULT '{}'"
+        )
+
+
 def apply_migrations(path: Path, migrations: Sequence[Migration]) -> int:
     initialize_journal(path)
     with closing(connect_db(path)) as db:

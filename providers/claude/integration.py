@@ -1,6 +1,7 @@
 """Bureau adapter for Claude Agent SDK and native sessions."""
 
 import base64
+import math
 import hashlib
 import json
 import os
@@ -31,6 +32,7 @@ class ClaudeProvider:
         mode_permissions, image_types, mcp_servers, selected_mcp_servers,
         start_chat_job, cleanup_files, working_directory, transient_job_results,
         transient_job_results_lock, valid_session, projects_dir, abort_timeout, run_db,
+        get_request_json,
     ):
         self._manager = manager
         self.package_version = package_version
@@ -57,6 +59,7 @@ class ClaudeProvider:
         self.projects_dir = projects_dir
         self.abort_timeout = abort_timeout
         self.run_db = run_db
+        self.get_request_json = get_request_json
 
     @property
     def manager(self):
@@ -120,6 +123,10 @@ class ClaudeProvider:
                 **item,                 "permissions": json.loads(row["permissions"]),
                 "mode": row["mode"] if row["mode"] in self.modes else "agent",
                 "reasoning_effort": row["reasoning_effort"],
+                "native_metadata": self.session_metadata(item["id"]),
+                "turn_settings": json.loads(
+                    row.get("claude_turn_settings") or "{}",
+                ),
                 "model": row["model"], "provider": self.provider_id, "usage": None,
                 "pending_plan": bool(row.get("pending_plan")),
                 "running": item["id"] in running_chat_ids or item["id"] in self.manager.active,
@@ -128,6 +135,193 @@ class ClaudeProvider:
                 "tool_permissions": [],
             })
         return chats
+
+    def session_metadata(self, chat_id):
+        return self.manager.session_metadata.get(chat_id, {})
+
+    def get_turn_settings(self, chat_id):
+        row = self.get_db().execute(
+            "SELECT provider, claude_turn_settings FROM chats WHERE id = ?",
+            (chat_id,),
+        ).fetchone()
+        if not row:
+            return {"error": localized_message("api.chat.notFound")}, 404
+        if row["provider"] != self.provider_id:
+            return {"error": localized_message("api.chat.turnSettingsUnsupported")}, 409
+        try:
+            settings = json.loads(row["claude_turn_settings"] or "{}")
+        except (TypeError, json.JSONDecodeError):
+            self.logger.exception("Impostazioni turno Claude non valide per %s", chat_id)
+            return {"error": localized_message("api.chat.turnSettingsUnavailable")}, 503
+        if not isinstance(settings, dict):
+            self.logger.error("Impostazioni turno Claude non valide per %s", chat_id)
+            return {"error": localized_message("api.chat.turnSettingsUnavailable")}, 503
+        return {"settings": settings}, 200
+
+    def update_turn_settings(self, chat_id, data):
+        row = self.get_db().execute(
+            "SELECT provider FROM chats WHERE id = ?", (chat_id,),
+        ).fetchone()
+        if not row:
+            return {"error": localized_message("api.chat.notFound")}, 404
+        if row["provider"] != self.provider_id:
+            return {"error": localized_message("api.chat.turnSettingsUnsupported")}, 409
+        if not isinstance(data, dict) or set(data) != {
+            "max_budget_usd", "max_turns", "fallback_model", "add_dirs",
+        }:
+            return {"error": localized_message("api.chat.invalidClaudeTurnSettings")}, 400
+        max_budget = data["max_budget_usd"]
+        if max_budget is not None:
+            try:
+                valid_budget = (
+                    type(max_budget) in (int, float)
+                    and math.isfinite(float(max_budget)) and max_budget > 0
+                )
+            except (OverflowError, ValueError):
+                valid_budget = False
+            if not valid_budget:
+                return {"error": localized_message("api.chat.invalidClaudeTurnSettings")}, 400
+        max_turns = data["max_turns"]
+        if max_turns is not None and (
+            type(max_turns) is not int or not 1 <= max_turns <= 1000
+        ):
+            return {"error": localized_message("api.chat.invalidClaudeTurnSettings")}, 400
+        fallback_model = data["fallback_model"]
+        if fallback_model == "":
+            fallback_model = None
+        if fallback_model is not None and (
+            not isinstance(fallback_model, str)
+            or not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", fallback_model)
+        ):
+            return {"error": localized_message("api.chat.invalidClaudeTurnSettings")}, 400
+        add_dirs = data["add_dirs"]
+        if not isinstance(add_dirs, list) or len(add_dirs) > 20:
+            return {"error": localized_message("api.chat.invalidClaudeTurnSettings")}, 400
+        resolved_dirs = []
+        try:
+            for directory in add_dirs:
+                if not isinstance(directory, str) or not directory.strip():
+                    raise ValueError("directory")
+                path = Path(directory).expanduser().resolve(strict=True)
+                if not path.is_dir() or str(path) in resolved_dirs:
+                    raise ValueError("directory")
+                resolved_dirs.append(str(path))
+        except (OSError, RuntimeError, ValueError):
+            return {"error": localized_message("api.chat.invalidClaudeTurnSettings")}, 400
+        settings = {
+            "max_budget_usd": max_budget, "max_turns": max_turns,
+            "fallback_model": fallback_model, "add_dirs": resolved_dirs,
+        }
+        db = self.get_db()
+        db.execute(
+            "UPDATE chats SET claude_turn_settings = ? WHERE id = ?",
+            (json.dumps(settings), chat_id),
+        )
+        db.commit()
+        return {"settings": settings}, 200
+
+    def mcp_status(self, chat_id):
+        return self._mcp_operation(chat_id, "status")
+
+    def toggle_mcp_server(self, chat_id, server_name):
+        data = self.get_request_json()
+        if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
+            return {"error": localized_message("api.chat.invalidMcpOperation")}, 400
+        return self._mcp_operation(
+            chat_id, "toggle", server_name=server_name, enabled=data["enabled"],
+        )
+
+    def reconnect_mcp_server(self, chat_id, server_name):
+        return self._mcp_operation(
+            chat_id, "reconnect", server_name=server_name,
+        )
+
+    def _mcp_operation(
+        self, chat_id, operation, *, server_name=None, enabled=None,
+    ):
+        db = self.get_db()
+        row = db.execute(
+            "SELECT provider, working_directory FROM chats WHERE id = ?",
+            (chat_id,),
+        ).fetchone()
+        if not row:
+            return {"error": localized_message("api.chat.notFound")}, 404
+        if row["provider"] != self.provider_id:
+            return {"error": localized_message("api.chat.mcpUnsupported")}, 409
+        from .runtime import ClaudeMcpBusy, ClaudeMcpServerNotFound
+
+        if chat_id in self.manager.active or chat_id in self.manager.mcp_active:
+            return {"error": localized_message("api.chat.mcpBusy")}, 409
+        if self.session_file(chat_id) is None:
+            return {"error": localized_message("api.chat.mcpSessionUnavailable")}, 409
+        servers = self.mcp_servers(self.selected_mcp_servers(db, chat_id))
+        working_directory = row["working_directory"]
+        if not working_directory:
+            session = next(
+                (item for item in self.native_sessions() if item["id"] == chat_id),
+                None,
+            )
+            working_directory = session.get("cwd") if session else None
+        if not working_directory:
+            return {"error": localized_message("api.chat.mcpSessionUnavailable")}, 409
+
+        try:
+            status = self.manager.run(
+                lambda: self.manager.mcp_operation(
+                    chat_id, working_directory,
+                    servers, operation, server_name=server_name, enabled=enabled,
+                ),
+                timeout=60,
+            )
+        except ClaudeMcpBusy:
+            return {"error": localized_message("api.chat.mcpBusy")}, 409
+        except ClaudeMcpServerNotFound:
+            return {"error": localized_message("api.chat.mcpServerNotFound")}, 404
+        except (OSError, RuntimeError, TimeoutError):
+            self.logger.exception("Operazione MCP live Claude non riuscita per %s", chat_id)
+            return {"error": localized_message("api.chat.mcpUnavailable")}, 503
+        return {"mcp_servers": self._public_mcp_status(status)}, 200
+
+    @staticmethod
+    def _public_mcp_status(status):
+        public = []
+        for item in status["mcpServers"]:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+                continue
+            entry = {
+                key: item[key] for key in ("name", "status", "error")
+                if isinstance(item.get(key), str)
+            }
+            server_info = item.get("serverInfo")
+            if isinstance(server_info, dict):
+                entry["serverInfo"] = {
+                    key: server_info[key] for key in ("name", "version")
+                    if isinstance(server_info.get(key), str)
+                }
+            public.append(entry)
+        return public
+
+    def stop_task(self, job_id, task_id):
+        if (
+            not self.valid_session(job_id)
+            or not isinstance(task_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", task_id)
+        ):
+            return ServicePayload({
+                "error": localized_message("api.job.invalidId"),
+            }), 400
+        try:
+            self.manager.run(
+                lambda: self.manager.stop_background_task(job_id, task_id),
+                timeout=15,
+            )
+        except (OSError, RuntimeError, TimeoutError) as exc:
+            self.logger.warning("Impossibile arrestare il task Claude %s: %s", task_id, exc)
+            error = exc.message if hasattr(exc, "message") else str(exc)
+            return ServicePayload({"error": error}), 409
+        response = ServicePayload({"status": "stopping"})
+        response.no_store = True
+        return response, 202
 
     def history(self, chat_id, working_directory=None):
         if self.session_file(chat_id) is None:
@@ -469,6 +663,7 @@ class ClaudeProvider:
                      if mode != "ask" else ()),
             images=tuple(images),
             reasoning_effort=effort,
+            turn_settings=json.loads(row["claude_turn_settings"] or "{}"),
         )
         prompt = (message or "Analizza i file allegati.") + "".join(text_attachments)
 
@@ -492,6 +687,7 @@ class ClaudeProvider:
             working_directory=row["working_directory"] or self.working_directory(),
             servers=self.mcp_servers(self.selected_mcp_servers(db, chat_id)),
             reasoning_effort=row["reasoning_effort"],
+            turn_settings=json.loads(row["claude_turn_settings"] or "{}"),
         )
         prompt = "The plan is approved. Proceed with implementation."
         response, status = self.start_chat_job(

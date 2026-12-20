@@ -1,7 +1,7 @@
 export function createChatPermissions({ permissionModeSelects, setLastPermissionMode }) {
   function selectedPermissions() {
     const selectedMode = permissionModeSelects[0]?.value || "agent";
-    if (["agent", "autopilot", "plan"].includes(selectedMode)) return ["all"];
+    if (["agent", "autopilot", "plan", "approve"].includes(selectedMode)) return ["all"];
     return [];
   }
 

@@ -228,19 +228,24 @@ BUILTIN_PROVIDERS = (
     ),
     ProviderDefinition(
         "claude", "Anthropic Claude", "/api/providers/claude/icon",
-        ("ask", "agent", "plan"),
+        ("ask", "agent", "plan", "approve"),
         frozenset({
             "bureau_mcp", "images", "text_files", "model_catalog", "permissions",
             "abort", "rename", "copy", "transfer", "git_commands",
             "auto_model_preserves_selection", "working_directory", "transient_usage",
             "submission", "reasoning_effort", "plan", "rewind", "rewind_fork",
+            "native_session_metadata", "background_tasks",
+            "turn_settings",
+            "live_mcp",
         }),
+        mode_labels=(("approve", "provider.claude.approve_mode"),),
         model_storage_key="claude-model",
         short_label="Claude",
         label_key="provider.claude.label",
         labels=(
             ("provider.claude.label", "provider.claude.label"),
             ("provider.claude.short_label", "provider.claude.short_label"),
+            ("provider.claude.approve_mode", "provider.claude.approve_mode"),
             ("provider.settings.enabled", "provider.settings.enabled"),
         ),
         settings_schema=PROVIDER_SETTINGS_SCHEMA,
@@ -253,6 +258,9 @@ BUILTIN_PROVIDERS = (
             "receive_transfer", "rollback_transfer_import", "submit_chat", "stream", "stream_async",
             "sdk_status", "model_catalog", "validate_reasoning_effort", "approve_plan",
             "rewind_points", "fork_rewind", "rewind_session_exists",
+            "session_metadata", "stop_task", "get_turn_settings",
+            "update_turn_settings",
+            "mcp_status", "toggle_mcp_server", "reconnect_mcp_server",
         }),
         capability_operations=(
             ("abort", ("abort",)),
@@ -260,6 +268,29 @@ BUILTIN_PROVIDERS = (
             ("copy", ("copy_details", "copy_session")),
             ("model_catalog", ("list_models",)),
             ("submission", ("submit_chat",)),
+            ("native_session_metadata", ("session_metadata",)),
+            ("background_tasks", ("stop_task",)),
+            ("turn_settings", ("get_turn_settings", "update_turn_settings")),
+            ("live_mcp", (
+                "mcp_status", "toggle_mcp_server", "reconnect_mcp_server",
+            )),
+        ),
+        routes=(
+            ProviderRoute(
+                "/api/chat/jobs/<job_id>/tasks/<task_id>/stop",
+                ("POST",), "stop_task",
+            ),
+            ProviderRoute(
+                "/api/chats/<chat_id>/mcp-status", ("GET",), "mcp_status",
+            ),
+            ProviderRoute(
+                "/api/chats/<chat_id>/mcp-servers/<server_name>/toggle",
+                ("PUT",), "toggle_mcp_server",
+            ),
+            ProviderRoute(
+                "/api/chats/<chat_id>/mcp-servers/<server_name>/reconnect",
+                ("POST",), "reconnect_mcp_server",
+            ),
         ),
     ),
     ProviderDefinition(

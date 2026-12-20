@@ -174,7 +174,8 @@ if "studio" in ACTIVE_PROVIDER_IDS:
 
 from bureau.core import db as database
 from bureau.core.migrations import (
-    apply_migrations, migrate_schema_1, migrate_schema_2, startup_recovery,
+    apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
+    startup_recovery,
 )
 from bureau.core.jobs import JobRuntimeService
 from bureau.core.job_events import JobEventHub
@@ -460,7 +461,7 @@ COPILOT_BIN = CONFIG.copilot_bin
 # Claude provider: Claude Agent SDK using the Claude Code login of the service profile.
 CLAUDE_BIN = CONFIG.claude_bin
 CLAUDE_PROJECTS_DIR = CONFIG.claude_projects_dir
-CLAUDE_MODES = {"ask", "agent", "plan"}
+CLAUDE_MODES = {"ask", "agent", "plan", "approve"}
 CLAUDE_MODEL_CACHE_SECONDS = 600
 
 
@@ -574,10 +575,11 @@ IMAGE_TYPES = {
     ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
 }
 PERMISSIONS = {"shell", "write", "all"}
-CHAT_MODES = {"ask", "agent", "autopilot", "plan"}
+CHAT_MODES = {"ask", "agent", "autopilot", "plan", "approve"}
 CHAT_MODE_PERMISSIONS = {
     "ask": (),
     "agent": ("all",), "autopilot": ("all",), "plan": ("all",),
+    "approve": ("all",),
 }
 TOOL_PATTERN = re.compile(
     r"^(?:shell\([a-zA-Z0-9_./ :*-]{1,100}\)|"
@@ -791,6 +793,7 @@ def migrate_database():
         DB_PATH, [
             lambda db: migrate_schema_1(db, LOGGER),
             migrate_schema_2,
+            migrate_schema_3,
         ],
     )
     startup_recovery(
@@ -2078,6 +2081,7 @@ def read_claude_chat(chat_id):
     return claude_read_chat(
         chat_id, claude_session_file,
         translate=LOCALE_SERVICE.translator(language),
+        logger=LOGGER,
     )
 
 
@@ -2118,6 +2122,7 @@ def create_claude_provider():
         valid_session=valid_session_id, projects_dir=lambda: CLAUDE_PROJECTS_DIR,
         abort_timeout=ABORT_CONFIRMATION_TIMEOUT,
         run_db=lambda operation: database.run_async(DB_PATH, operation),
+        get_request_json=lambda: request.get_json(silent=True),
     )
 
 
@@ -3203,6 +3208,19 @@ def update_chat_reasoning_effort(chat_id):
     payload, status = chat_metadata_service().update_reasoning_effort(
         chat_id, data,
     )
+    response = jsonify(payload)
+    return response if status == 200 else (response, status)
+
+
+@route("/api/chats/<chat_id>/turn-settings", methods=["GET", "PUT"])
+def update_chat_turn_settings(chat_id):
+    service = chat_metadata_service()
+    if request.method == "GET":
+        payload, status = service.turn_settings(chat_id)
+    else:
+        payload, status = service.update_turn_settings(
+            chat_id, request.get_json(silent=True),
+        )
     response = jsonify(payload)
     return response if status == 200 else (response, status)
 

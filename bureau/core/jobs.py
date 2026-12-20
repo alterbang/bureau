@@ -207,6 +207,51 @@ class JobRuntimeService:
                         progress["content"] += payload.get("content") or ""
                     elif kind == "tool.execution_start":
                         progress["tools"] = (progress["tools"] + [payload])[-100:]
+                    elif kind in {
+                        "claude.task.started", "claude.task.progress",
+                        "claude.task.updated", "claude.task.notification",
+                    }:
+                        task_id = payload.get("task_id")
+                        if isinstance(task_id, str) and task_id:
+                            tasks = progress.setdefault("tasks", [])
+                            task = next(
+                                (item for item in tasks if item["task_id"] == task_id),
+                                None,
+                            )
+                            if task is None:
+                                task = {"task_id": task_id}
+                                tasks.append(task)
+                            for key in ("description", "status", "last_tool_name"):
+                                value = payload.get(key)
+                                if isinstance(value, str):
+                                    task[key] = value
+                            progress["tasks"] = tasks[-100:]
+                    elif kind == "claude.subagent.message":
+                        parent_tool_use_id = payload.get("parent_tool_use_id")
+                        agent_id = payload.get("agent_id")
+                        content = payload.get("content")
+                        if (
+                            isinstance(parent_tool_use_id, str)
+                            and isinstance(agent_id, str)
+                            and isinstance(content, str)
+                        ):
+                            subagents = progress.setdefault("subagents", [])
+                            subagent = next(
+                                (item for item in subagents
+                                 if item["parent_tool_use_id"] == parent_tool_use_id
+                                 and item["agent_id"] == agent_id),
+                                None,
+                            )
+                            if subagent is None:
+                                subagent = {
+                                    "parent_tool_use_id": parent_tool_use_id,
+                                    "agent_id": agent_id, "content": "",
+                                }
+                                subagents.append(subagent)
+                            subagent["content"] = (
+                                subagent["content"] + content
+                            )[-10000:]
+                            progress["subagents"] = subagents[-100:]
                     elif kind == "tool.image":
                         progress["images"] = (progress.get("images", []) + [payload["image"]])[-100:]
                     elif kind in ("assistant.reasoning.delta", "assistant.reasoning"):

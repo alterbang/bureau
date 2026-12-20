@@ -722,6 +722,9 @@ html[data-light="true"] .provider-comparison-mark.is-supported { color: #17643e;
 .sidebar-form label { font-size: 14px; font-weight: 600; }
 .mcp-row { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 0; border-bottom: 1px solid var(--border); }
 .mcp-row label { flex-basis: 100%; overflow-wrap: anywhere; }
+.mcp-live-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 6px; }
+.mcp-live-controls span { color: var(--muted); overflow-wrap: anywhere; }
+.mcp-live-status { color: var(--muted); font-size: 12px; }
 .skill-group {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
@@ -1159,6 +1162,11 @@ html:not([data-anim="off"]) .chat-item.running::before {
   border-top: 1px solid var(--border);
 }
 .sidebar-selects > [hidden] { display: none; }
+.claude-turn-settings { grid-column: 1 / -1; padding: 4px 8px; }
+.claude-turn-settings > summary { cursor: pointer; }
+.claude-turn-settings form { display: grid; gap: 8px; padding-top: 8px; }
+.claude-turn-settings form label { display: grid; gap: 3px; color: var(--muted); font-size: 12px; }
+.claude-turn-settings input, .claude-turn-settings textarea { width: 100%; }
 .model-select {
   display: flex;
   flex-direction: column;

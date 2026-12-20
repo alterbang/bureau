@@ -14,6 +14,35 @@ from .interactions import ClaudeInteractionTurn
 INTERRUPT_RESPONSE_GRACE_SECONDS = 2
 
 
+class ClaudeMcpServerNotFound(ValueError):
+    pass
+
+
+class ClaudeMcpBusy(RuntimeError):
+    pass
+
+
+def _tool_result_text(content, limit=10000):
+    import json
+
+    if isinstance(content, str):
+        result = content
+    elif isinstance(content, list):
+        texts = [
+            item["text"] for item in content
+            if isinstance(item, dict) and item.get("type") == "text"
+            and isinstance(item.get("text"), str)
+        ]
+        result = "\n".join(texts) if texts else json.dumps(
+            content, ensure_ascii=False, default=str,
+        )
+    else:
+        result = json.dumps(content, ensure_ascii=False, default=str)
+    if len(result) > limit:
+        result = result[:limit] + "…"
+    return result
+
+
 class ClaudeSdkManager:
     """Manages Claude clients on the instance host loop."""
 
@@ -46,6 +75,9 @@ class ClaudeSdkManager:
         self.interrupt_requested = set()
         self.turns = {}
         self.tasks = set()
+        self.background_tasks = {}
+        self.mcp_active = set()
+        self.session_metadata = {}
         self.models = None
         self.models_loaded_at = 0
         self.session_costs = {}
@@ -99,14 +131,61 @@ class ClaudeSdkManager:
         self.models_loaded_at = time.monotonic()
         return self.models
 
+    async def mcp_operation(
+        self, chat_id, working_directory, servers, operation,
+        server_name=None, enabled=None,
+    ):
+        from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
+
+        if chat_id in self.active or chat_id in self.mcp_active:
+            raise ClaudeMcpBusy("Claude session is busy")
+        self.mcp_active.add(chat_id)
+        try:
+            options = ClaudeAgentOptions(
+                cli_path=self.cli_bin(), cwd=working_directory, resume=chat_id,
+                setting_sources=["user", "project", "local"],
+                mcp_servers=dict(servers),
+            )
+            client = ClaudeSDKClient(options)
+            await client.connect()
+            try:
+                status = await client.get_mcp_status()
+                if operation != "status":
+                    entries = status.get("mcpServers") if isinstance(status, dict) else None
+                    if not isinstance(entries, list) or not any(
+                        isinstance(item, dict) and item.get("name") == server_name
+                        for item in entries
+                    ):
+                        raise ClaudeMcpServerNotFound(
+                            "MCP server is not configured for this session",
+                        )
+                    if operation == "toggle":
+                        await client.toggle_mcp_server(server_name, enabled)
+                    elif operation == "reconnect":
+                        await client.reconnect_mcp_server(server_name)
+                    else:
+                        raise ValueError("Unknown MCP operation")
+                    status = await client.get_mcp_status()
+                if not isinstance(status, dict) or not isinstance(
+                    status.get("mcpServers"), list,
+                ):
+                    raise RuntimeError("Claude returned invalid MCP status")
+                return status
+            finally:
+                await client.disconnect()
+        finally:
+            self.mcp_active.discard(chat_id)
+
     async def execute(self, request, prompt, emit, job_id=None):
         from claude_agent_sdk import ClaudeSDKClient
         from claude_agent_sdk.types import (
-            AssistantMessage, ResultMessage, StreamEvent, SystemMessage, TextBlock,
-            ThinkingBlock, ToolUseBlock,
+            AssistantMessage, HookEventMessage, ResultMessage, StreamEvent,
+            SystemMessage, TaskNotificationMessage, TaskProgressMessage,
+            TaskStartedMessage, TaskUpdatedMessage, TextBlock, ThinkingBlock,
+            ToolResultBlock, ToolUseBlock, UserMessage, TERMINAL_TASK_STATUSES,
         )
 
-        if request.chat_id in self.active:
+        if request.chat_id in self.active or request.chat_id in self.mcp_active:
             raise LocalizedRuntimeError("provider.claude.error.sessionBusy")
         self.active.add(request.chat_id)
         turn = ClaudeInteractionTurn(self, request.chat_id, job_id)
@@ -137,6 +216,9 @@ class ClaudeSdkManager:
                     await client.query(prompt)
                 current_message = None
                 thoughts = {}
+                tool_names = {}
+                if job_id:
+                    self.background_tasks[job_id] = {}
                 reply_uuid = reply_model = None
                 received_result = False
                 async for message in client.receive_response():
@@ -144,13 +226,92 @@ class ClaudeSdkManager:
                         if isinstance(turn.failure, Exception):
                             raise turn.failure
                         raise_runtime_failure(turn.failure)
+                    if isinstance(message, TaskStartedMessage):
+                        if job_id:
+                            self.background_tasks[job_id][message.task_id] = {
+                                "description": message.description, "status": "running",
+                            }
+                        emit({"type": "claude.task.started", "task_id": message.task_id,
+                              "description": message.description, "status": "running"})
+                        continue
+                    if isinstance(message, TaskProgressMessage):
+                        emit({"type": "claude.task.progress", "task_id": message.task_id,
+                              "description": message.description, "status": "running",
+                              "last_tool_name": message.last_tool_name})
+                        continue
+                    if isinstance(message, TaskUpdatedMessage):
+                        status = message.status or (
+                            message.patch.get("status")
+                            if isinstance(message.patch, dict) else None
+                        )
+                        status = getattr(status, "value", status)
+                        if job_id and status in TERMINAL_TASK_STATUSES:
+                            self.background_tasks.get(job_id, {}).pop(
+                                message.task_id, None,
+                            )
+                        emit({"type": "claude.task.updated", "task_id": message.task_id,
+                              "status": status, "description": (
+                                  message.patch.get("description")
+                                  if isinstance(message.patch, dict) else None
+                              )})
+                        continue
+                    if isinstance(message, TaskNotificationMessage):
+                        status = getattr(message.status, "value", message.status)
+                        if job_id and status in TERMINAL_TASK_STATUSES:
+                            self.background_tasks.get(job_id, {}).pop(
+                                message.task_id, None,
+                            )
+                        emit({"type": "claude.task.notification", "task_id": message.task_id,
+                              "status": status, "description": message.summary})
+                        continue
+                    if isinstance(message, HookEventMessage):
+                        tool_id = (
+                            message.data.get("tool_use_id")
+                            if isinstance(message.data, dict) else None
+                        ) or message.uuid or f"{message.hook_event_name}-{message.subtype}"
+                        event_type = (
+                            "tool.execution_start" if message.subtype == "hook_started"
+                            else "tool.execution_complete"
+                        )
+                        hook_data = {
+                            "toolName": f"Hook: {message.hook_event_name}",
+                            "toolCallId": tool_id,
+                        }
+                        if event_type == "tool.execution_start":
+                            hook_data["arguments"] = {"description": message.subtype}
+                        else:
+                            hook_data.update(
+                                success=True,
+                                result=str((message.data or {}).get("output", ""))[:10000]
+                                if isinstance(message.data, dict) else "",
+                            )
+                        emit({"type": event_type, "data": hook_data})
+                        continue
                     if isinstance(message, SystemMessage):
                         session_id = message.data.get("session_id")
                         if message.subtype == "init" and session_id != request.chat_id:
                             raise LocalizedRuntimeError("provider.claude.error.foreignSession")
+                        if message.subtype == "init" and isinstance(message.data, dict):
+                            self.session_metadata[request.chat_id] = {
+                                key: message.data[key] for key in (
+                                    "tools", "mcp_servers", "slash_commands", "skills",
+                                    "plugins", "agents", "model", "permissionMode",
+                                    "capabilities",
+                                ) if key in message.data
+                            }
                         continue
-                    if getattr(message, "parent_tool_use_id", None):
-                        # Subagent messages are not top-level assistant responses.
+                    parent_tool_use_id = getattr(message, "parent_tool_use_id", None)
+                    if parent_tool_use_id:
+                        if isinstance(message, AssistantMessage):
+                            agent_id = getattr(message, "agent_id", None) or parent_tool_use_id
+                            for block in message.content:
+                                if isinstance(block, TextBlock) and block.text.strip():
+                                    emit({
+                                        "type": "claude.subagent.message",
+                                        "parent_tool_use_id": parent_tool_use_id,
+                                        "agent_id": agent_id,
+                                        "content": block.text,
+                                    })
                         continue
                     if isinstance(message, StreamEvent):
                         event = message.event
@@ -175,14 +336,46 @@ class ClaudeSdkManager:
                                       "reasoning_id": f"{message_key}-thinking",
                                       "content": thoughts[message_key]})
                             elif isinstance(block, ToolUseBlock):
+                                tool_names[block.id] = block.name
                                 emit({"type": "tool.execution_start", "data": {
                                     "toolName": block.name, "toolCallId": block.id,
                                     "arguments": block.input if isinstance(block.input, dict) else {},
                                 }})
                             elif isinstance(block, TextBlock) and block.text.strip():
                                 reply_uuid, reply_model = message.uuid, message.model
+                    elif isinstance(message, UserMessage):
+                        for block in message.content:
+                            if isinstance(block, ToolResultBlock):
+                                emit({"type": "tool.execution_complete", "data": {
+                                    "toolName": tool_names.pop(block.tool_use_id, None),
+                                    "toolCallId": block.tool_use_id,
+                                    "success": not bool(block.is_error),
+                                    "result": _tool_result_text(block.content),
+                                }})
                     elif isinstance(message, ResultMessage):
                         received_result = True
+                        try:
+                            usage = await client.get_context_usage()
+                            current_tokens = usage.get("totalTokens") if isinstance(usage, dict) else None
+                            token_limit = usage.get("maxTokens") if isinstance(usage, dict) else None
+                            if (
+                                isinstance(current_tokens, int)
+                                and not isinstance(current_tokens, bool)
+                                and current_tokens >= 0
+                                and isinstance(token_limit, int)
+                                and not isinstance(token_limit, bool)
+                                and token_limit > 0
+                                and current_tokens <= token_limit
+                            ):
+                                emit({"type": "sdk.context", "context": {
+                                    "current_tokens": current_tokens,
+                                    "token_limit": token_limit,
+                                }})
+                        except Exception:
+                            self.logger.exception(
+                                "Impossibile leggere l'uso del contesto Claude per %s",
+                                request.chat_id,
+                            )
                         if message.terminal_reason in ("aborted_streaming", "aborted_tools"):
                             emit({"type": "claude.cancelled"})
                         elif message.is_error:
@@ -211,6 +404,7 @@ class ClaudeSdkManager:
             finally:
                 if job_id:
                     self.turns.pop(job_id, None)
+                    self.background_tasks.pop(job_id, None)
                 self.active.discard(request.chat_id)
 
     async def handle_tool(self, turn, mode, name, data, context):
@@ -228,6 +422,34 @@ class ClaudeSdkManager:
                 return PermissionResultDeny(
                     message="Stay in plan mode and present the plan as your final response without implementing it."
                 )
+            if mode == "approve":
+                if name in {"Read", "Glob", "Grep", "WebSearch", "WebFetch"}:
+                    return PermissionResultAllow(updated_input=data)
+                import json
+
+                arguments = json.dumps(data, ensure_ascii=False, default=str)
+                if len(arguments) > self.interaction_text_limit:
+                    arguments = arguments[:self.interaction_text_limit] + "…"
+                question = f"{name}: {arguments}"
+                try:
+                    answer, interaction_id = await turn.ask(
+                        question, ["allow", "deny"], False, {},
+                        allow_freeform=False,
+                        choice_labels={
+                            "allow": "job.interaction.allow",
+                            "deny": "job.interaction.deny",
+                        },
+                    )
+                except LocalizedRuntimeError as exc:
+                    if exc.args and exc.args[0] == "provider.claude.interaction.expired":
+                        return PermissionResultDeny(
+                            message=f"Approval request for {name} expired; execution denied."
+                        )
+                    raise
+                await turn.deliver([interaction_id])
+                if answer == "allow":
+                    return PermissionResultAllow(updated_input=data)
+                return PermissionResultDeny(message=f"User denied {name}.")
             return PermissionResultAllow(updated_input=data)
         questions = data.get("questions") if isinstance(data, dict) else None
         if not isinstance(questions, list) or not 1 <= len(questions) <= 10:
@@ -298,6 +520,14 @@ class ClaudeSdkManager:
                 job_id,
             )
             await self.disconnect_client(job_id, client)
+
+    async def stop_background_task(self, job_id, task_id):
+        client = self.clients.get(job_id)
+        tasks = self.background_tasks.get(job_id, {})
+        if client is None or task_id not in tasks:
+            raise LocalizedRuntimeError("provider.claude.task.unavailable")
+        await client.stop_task(task_id)
+        tasks[task_id]["status"] = "stopping"
 
     async def stream_events(self, request, prompt, job_id=None):
         events = asyncio.Queue()

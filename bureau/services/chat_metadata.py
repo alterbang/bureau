@@ -154,6 +154,36 @@ class ChatMetadataService:
         db.commit()
         return {"reasoning_effort": effort}, 200
 
+    def turn_settings(self, chat_id):
+        db = self.get_db()
+        chat = db.execute(
+            "SELECT provider FROM chats WHERE id = ?", (chat_id,),
+        ).fetchone()
+        if not chat:
+            return self._error(localized_message("api.chat.notFound"), 404)
+        provider_id = chat["provider"]
+        if not self.provider_supports(provider_id, "turn_settings"):
+            return self._error(
+                localized_message("api.chat.turnSettingsUnsupported"), 409,
+            )
+        module = self.provider_registry.module(provider_id)
+        return module.get_turn_settings(chat_id)
+
+    def update_turn_settings(self, chat_id, data):
+        db = self.get_db()
+        chat = db.execute(
+            "SELECT provider FROM chats WHERE id = ?", (chat_id,),
+        ).fetchone()
+        if not chat:
+            return self._error(localized_message("api.chat.notFound"), 404)
+        provider_id = chat["provider"]
+        if not self.provider_supports(provider_id, "turn_settings"):
+            return self._error(
+                localized_message("api.chat.turnSettingsUnsupported"), 409,
+            )
+        module = self.provider_registry.module(provider_id)
+        return module.update_turn_settings(chat_id, data)
+
     def update_pin(self, chat_id, data):
         pinned = data.get("pinned") if isinstance(data, dict) else None
         if not isinstance(pinned, bool):

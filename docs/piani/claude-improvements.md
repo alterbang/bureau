@@ -1,6 +1,6 @@
 # Piano: allineare il provider Claude a Copilot e usare più funzioni dell'Agent SDK
 
-Stato: approvato dall'utente. Questo file è il piano di riferimento; nessuna modifica al repo è ancora stata fatta.
+Stato: approvato dall'utente. Implementate la Fase 1 (punti 1, 2, 5) e la Fase 2 (punti 1-6); steering, rewind con file, file binari e aggiornamento a caldo restano sospesi in attesa delle verifiche reali della Fase 0.
 
 ## 1. Contesto
 

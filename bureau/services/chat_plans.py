@@ -25,7 +25,8 @@ class ChatPlanService:
         row = (
             db.execute(
                 "SELECT model, permissions, pending_plan, tool_permissions, "
-                "working_directory, auto_tier, reasoning_effort, provider "
+                "working_directory, auto_tier, reasoning_effort, provider, "
+                "claude_turn_settings "
                 "FROM chats WHERE id = ?",
                 (chat_id,),
             ).fetchone()

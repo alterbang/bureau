@@ -9,7 +9,8 @@ from unittest.mock import Mock
 
 from bureau.core.db import connect_db
 from bureau.core.migrations import (
-    apply_migrations, migrate_schema_1, migrate_schema_2, startup_recovery,
+    apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
+    startup_recovery,
 )
 
 
@@ -86,7 +87,10 @@ class MigrationTests(unittest.TestCase):
     def test_new_database_has_no_implicit_service_task_provider(self):
             apply_migrations(
                 self.database,
-                [lambda db: migrate_schema_1(db, Mock()), migrate_schema_2],
+                [
+                    lambda db: migrate_schema_1(db, Mock()),
+                    migrate_schema_2, migrate_schema_3,
+                ],
             )
             with closing(connect_db(self.database)) as db:
                 settings = {
@@ -97,6 +101,11 @@ class MigrationTests(unittest.TestCase):
                     )
                 }
             self.assertEqual(settings, {})
+            with closing(connect_db(self.database)) as db:
+                self.assertIn(
+                    "claude_turn_settings",
+                    {row[1] for row in db.execute("PRAGMA table_info(chats)")},
+                )
 
     def test_existing_database_keeps_and_copies_service_task_provider(self):
             with closing(sqlite3.connect(self.database)) as db, db:

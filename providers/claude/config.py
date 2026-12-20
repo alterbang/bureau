@@ -7,6 +7,7 @@ def claude_options(request, *, cli_bin):
     options = {
         "cwd": request.working_directory,
         "include_partial_messages": True,
+        "include_hook_events": True,
         "setting_sources": ["user", "project", "local"],
         "thinking": {"type": "adaptive", "display": "summarized"},
         "cli_path": cli_bin,
@@ -19,13 +20,24 @@ def claude_options(request, *, cli_bin):
         options["model"] = request.model
     if request.reasoning_effort:
         options["effort"] = request.reasoning_effort
+    settings = request.turn_settings
+    if settings.get("max_budget_usd") is not None:
+        options["max_budget_usd"] = settings["max_budget_usd"]
+    if settings.get("max_turns") is not None:
+        options["max_turns"] = settings["max_turns"]
+    if settings.get("fallback_model"):
+        options["fallback_model"] = settings["fallback_model"]
+    if settings.get("add_dirs"):
+        options["add_dirs"] = list(settings["add_dirs"])
     # Ask stays toolless as in Copilot; Agent delegates all permissions
-    # to the runtime, like --allow-all.
+    # to the runtime, like --allow-all. Approve delegates each tool decision.
     if request.mode == "ask":
         options["tools"] = []
         options["permission_mode"] = "dontAsk"
     else:
-        options["permission_mode"] = "plan" if request.mode == "plan" else "bypassPermissions"
+        options["permission_mode"] = {
+            "plan": "plan", "approve": "default",
+        }.get(request.mode, "bypassPermissions")
         if request.mode == "plan":
             options["settings"] = '{"useAutoModeDuringPlan":false}'
             options["tools"] = ["Read", "Glob", "Grep", "WebSearch", "WebFetch",

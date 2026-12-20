@@ -767,10 +767,29 @@ per `uuid`; testo e pensiero diventano messaggi, tool no. Il transcript sta
 nella directory progetto della cwd, quindi `/cwd` è rifiutato dopo il primo
 turno. Il catalogo modelli viene da `get_server_info()` (connessione senza
 prompt), in cache 10 minuti; `default` è mostrato come Auto.
-Le domande `AskUserQuestion`, anche con selezione multipla, usano le interazioni
-persistenti dei job. Il rewind Claude crea un fork prima del messaggio scelto,
-senza modificare la sessione originale né ripristinare file. Una nuova chat
-viene inizializzata nativamente al primo invio.
+Approve usa `permission_mode=default`: i tool di lettura riconosciuti e
+`AskUserQuestion` non chiedono conferma; gli altri, inclusi Bash e MCP,
+richiedono una decisione una tantum. Le domande `AskUserQuestion`, anche con
+selezione multipla, usano le interazioni persistenti dei job.
+`ToolResultBlock` completa gli eventi dei tool e `get_context_usage()` aggiorna
+il contesto al termine del turno; errori nel calcolo del contesto restano nei
+log senza fallire la risposta. Hook e task in background producono eventi di
+progresso; i task terminano al primo messaggio terminale e possono essere
+interrotti. I messaggi dei subagent sono raggruppati sotto il tool padre, anche
+nella cronologia riaperta.
+
+Lo stato MCP live usa un client temporaneo che riprende la sessione; attivazione,
+disattivazione e riconnessione modificano solo quella sessione, non la
+configurazione MCP salvata in Bureau. Le operazioni sono disponibili a chat
+inattiva e con una sessione Claude già creata. I limiti per turno (`max_budget_usd`,
+`max_turns`, `fallback_model`, `add_dirs`) sono salvati per chat e inviati alle
+opzioni SDK a ogni turno.
+
+Il rewind Claude crea un fork prima del messaggio scelto, senza modificare la
+sessione originale né ripristinare file. Steering, ripristino file e lettura di
+file binari restano non disponibili finché non ne viene verificato il
+comportamento con un client reale. Una nuova chat viene inizializzata
+nativamente al primo invio.
 Il selettore di ragionamento Claude invia `effort` anche con Auto; Claude Code
 può applicare un livello inferiore in base al modello e alle impostazioni.
 

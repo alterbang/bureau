@@ -13,6 +13,7 @@ class Element {
   }
   replaceChildren(...children) { this.children = children; }
   append(...children) { this.children.push(...children); }
+  appendChild(child) { this.children.push(child); }
   addEventListener(name, callback) { this.listeners[name] = callback; }
   focus() {}
   setSelectionRange(start, end) {
@@ -43,8 +44,9 @@ const context = {
   chatProviders: new Map(),
   mcpServers: [],
   pendingChatProvider: "cli",
-  providerSupports: (provider, capability) => capability === "bureau_mcp"
-    && ["cli", "copilot", "claude"].includes(provider),
+  providerSupports: (provider, capability) => (
+    capability === "bureau_mcp" && ["cli", "copilot", "claude"].includes(provider)
+  ) || (capability === "live_mcp" && provider === "claude"),
   permissionModeSelects: [{ value: "agent" }],
   document: { createElement: () => new Element() },
 };
@@ -147,7 +149,14 @@ const settings = createMcpSettings({
   state: context, window: context.window, mcpConfigList,
   document: { createElement: () => new Element(), getElementById: () => form },
   parseMcpConfig: context.parseMcpConfig, showNotice() {},
-  jsonRequest: async (...args) => { requests.push(args); },
+  jsonRequest: async (...args) => {
+    requests.push(args);
+    return { mcp_servers: [
+      { name: "local", status: "connected" },
+      { name: "native-only", status: "failed" },
+    ] };
+  },
+  providerSupports: context.providerSupports,
   fetch: async () => ({ status: 200, ok: true }),
   readApiResponse: async () => [{ ...server, enabled: false }],
   updateSlashSuggestions: () => { refreshed += 1; },
@@ -158,4 +167,25 @@ assert.equal(requests[0][0], "/api/mcp-servers/local");
 assert.equal(requests[0][2].enabled, false);
 assert.equal(context.mcpServers[0].enabled, false);
 assert.equal(refreshed, 1);
+context.currentChatId = "chat";
+context.currentChatProvider = "claude";
+context.mcpLiveStatus = new Map([
+  ["local", { name: "local", status: "connected" }],
+  ["native-only", { name: "native-only", status: "failed" }],
+]);
+context.mcpLiveLoading = false;
+context.mcpLiveRequest = 0;
+settings.renderMcpServers();
+const liveRow = mcpConfigList.children[1];
+assert.equal(mcpConfigList.children[2].children[0].textContent, "native-only");
+await liveRow.children[2].listeners.click();
+assert.equal(requests[1][0], "/api/chats/chat/mcp-servers/local/toggle");
+assert.equal(requests[1][1], "PUT");
+assert.equal(requests[1][2].enabled, false);
+assert.equal(context.mcpServers[0].enabled, false);
+settings.renderMcpServers();
+await mcpConfigList.children[1].children[3].listeners.click();
+assert.equal(requests[2][0], "/api/chats/chat/mcp-servers/local/reconnect");
+assert.equal(requests[2][1], "POST");
+assert.equal(context.mcpServers[0].enabled, false);
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -1,4 +1,4 @@
-export function createChatListLoader({ fetch, window, document, console, readApiResponse, showNotice, chatNotice, nextChatListRequest, getChatListRequest, getChatListLoad, setChatListLoad, getCurrentChatId, getPermissionModeSavingChatId, setListedChats, chatModels, chatProviders, chatAutoTiers, chatReasoningEfforts, chatUsages, chatModes, chatPlans, transientClaudeUsage, providerSupports, setModelControls, modelSelect, renderChatUsage, adoptRunningJob, renderChatList }) {
+export function createChatListLoader({ fetch, window, document, console, readApiResponse, showNotice, chatNotice, nextChatListRequest, getChatListRequest, getChatListLoad, setChatListLoad, getCurrentChatId, getPermissionModeSavingChatId, setListedChats, chatModels, chatProviders, chatAutoTiers, chatReasoningEfforts, chatUsages, chatModes, chatPlans, transientClaudeUsage, providerSupports, updateSlashSuggestions, setModelControls, modelSelect, renderChatUsage, adoptRunningJob, renderChatList }) {
   function loadChatList(preserveFolders = false) {
     const request = nextChatListRequest();
     const promise = applyChatList(request, preserveFolders);
@@ -62,6 +62,7 @@ export function createChatListLoader({ fetch, window, document, console, readApi
       chatPlans.set(c.id, !!c.pending_plan);
     }
     renderChatList(preserveFolders);
+    updateSlashSuggestions?.();
     return true;
   }
 
