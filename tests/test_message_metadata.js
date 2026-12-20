@@ -50,7 +50,10 @@ class Element {
 (async () => {
 const { createMessageRenderer } = await import("../static/modules/message-renderer.js");
 const context = {
-  document: { createElement: () => new Element() },
+  document: {
+    createElement: () => new Element(),
+    createTextNode: (text) => ({ textContent: text }),
+  },
   messagesEl: new Element(),
   renderMarkdown: (text) => text,
   window: {
@@ -68,6 +71,7 @@ const context = {
     },
   },
   showChatRewindDialog: (...args) => { context.rewindAction = args; },
+  attachReceivedMessageActions: (element, text) => { element.actionText = text; },
   Intl,
 };
 Object.assign(context, createMessageRenderer(context));
@@ -75,6 +79,7 @@ Object.assign(context, createMessageRenderer(context));
 const reply = context.addMessage("Risposta", "bot", "gpt-test",
   "2026-10-07T10:00:00Z", { ai_credits: 1.25 });
 assert.equal(reply.children.length, 1);
+assert.equal(reply.actionText, "Risposta");
 const metadata = reply.children[0];
 assert.equal(metadata.className, "msg-metadata");
 assert.deepEqual(metadata.children.map((child) => child.className),
@@ -88,7 +93,26 @@ assert.equal(context.formatChatUsage({ ai_credits: 19.01 }), "19,01 crediti AI")
 assert.equal(context.formatChatUsage({ cost_usd: 0.0123 }, true).replace(/\s/g, " "), "0,0123 USD");
 assert.equal(context.formatChatUsage({ cost_usd: 1.5 }).replace(/\s/g, " "), "1,50 USD (stima Claude)");
 const user = context.addMessage("Ciao", "user", null, "2026-10-07T10:00:00Z");
+assert.equal(user.actionText, undefined);
 assert.deepEqual(user.children[0].children.map((child) => child.className), ["msg-time"]);
+const { renderMarkdown } = await import("../static/modules/markdown.js");
+context.renderMarkdown = renderMarkdown;
+const quoteRenderer = createMessageRenderer(context);
+const quotedUser = quoteRenderer.addMessage(
+  "Prima **letterale**\n\n> Una **citazione**\n> seconda riga\n\nDopo <test>",
+  "user",
+);
+assert.equal(quotedUser.children[0].textContent, "Prima **letterale**\n\n");
+assert.equal(quotedUser.children[1].className, "user-message-quote");
+assert.equal(quotedUser.children[1].innerHTML,
+  "<blockquote>Una <strong>citazione</strong><br>seconda riga</blockquote>");
+assert.equal(quotedUser.children[2].textContent, "\nDopo <test>");
+const unsafeQuote = quoteRenderer.addMessage("> <script>alert(1)</script>", "user");
+assert.equal(unsafeQuote.children[0].innerHTML,
+  "<blockquote>&lt;script&gt;alert(1)&lt;/script&gt;</blockquote>");
+const codeUser = quoteRenderer.addMessage("```\n> non è una citazione\n```", "user");
+assert.equal(codeUser.textContent, "```\n> non è una citazione\n```");
+assert.equal(codeUser.children[0].className, "msg-metadata");
 const status = context.addMessage(
   "Riepilogo del task", "bot status", null, "2026-10-07T10:00:01Z",
   null, [], false, null, null, "Task complete",
@@ -97,6 +121,7 @@ assert.deepEqual(status.children.slice(0, 2).map((child) => child.className),
   ["msg-status-title", "msg-status-content"]);
 assert.equal(status.children[0].textContent, "Task complete");
 assert.equal(status.children[1].innerHTML, "Riepilogo del task");
+assert.equal(status.actionText, undefined);
 const rewindable = context.addMessage(
   "Richiesta", "user", null, "2026-10-07T10:00:00Z", null, [], false,
   "native-event-id", "chat-id",
@@ -173,6 +198,7 @@ assert.deepEqual(cacheOnlyPanel.children.map((row) => row.children[1].textConten
   ["Non disponibile", "50% dei token di input del turno"]);
 assert.equal(user.children[0].children[0].handlers.click, undefined);
 const pending = context.addMessage("Copilot sta pensando...", "bot pending");
+assert.equal(pending.actionText, undefined);
 assert(pending.classList.contains("thinking"));
 assert.equal(pending.children[1].className, "pending-content");
 assert.equal(pending.children[1].hidden, true);

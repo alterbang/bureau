@@ -264,6 +264,9 @@ Open the **Session inspector** on the right to see Git status, tools used
 and queued messages. Find a conversation again under **Folders** or
 **History**.
 
+Long-press a received message, or open its context menu, to copy its
+original text or insert it as a Markdown quote in the composer.
+
 Avoid using the same session in Bureau and the CLI at once.
 **Delete** removes the native history, not just the sidebar entry.
 
