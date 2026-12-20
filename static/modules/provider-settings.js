@@ -80,8 +80,9 @@ function renderProviderComparison(providers) {
     background_tasks: "provider.capability.backgroundTasks",
     turn_settings: "provider.capability.turnSettings",
     live_mcp: "provider.capability.liveMcp",
+    steering: "provider.capability.steering",
   };
-  const modeLabels = { ask: "Ask", agent: "Agent", autopilot: "Autopilot" };
+  const modeLabels = { ask: "Ask", agent: "Agent", autopilot: "Autopilot", approve: "Approve" };
   const modes = [...new Set(providers.flatMap((provider) => provider.modes))];
   const capabilities = [...new Set(providers.flatMap((provider) => provider.capabilities))];
   const table = document.getElementById("providerComparison");

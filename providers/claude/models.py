@@ -19,6 +19,18 @@ class ClaudeChatRequest:
 
 
 CLAUDE_REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+@dataclass(frozen=True)
+class ClaudeFilePreview:
+    """The SDK restores files but does not list them before a rewind."""
+
+    available: bool
+    file_count: int | None = None
+    files: tuple = ()
+    reason: str | None = None
+
+
+# Non-image binary attachments the Claude API accepts as document blocks.
+CLAUDE_DOCUMENT_TYPES = {".pdf": "application/pdf"}
 
 
 def claude_live_message_usage(raw_usage, turn_cost):

@@ -324,6 +324,15 @@ def migrate_schema_3(connection):
         )
 
 
+def migrate_schema_4(connection):
+    chat_cols = {
+        row[1] for row in connection.execute("PRAGMA table_info(chats)").fetchall()
+    }
+    if "claude_files_from" not in chat_cols:
+        # First user message uuid of the first Claude turn with file checkpoints.
+        connection.execute("ALTER TABLE chats ADD COLUMN claude_files_from TEXT")
+
+
 def apply_migrations(path: Path, migrations: Sequence[Migration]) -> int:
     initialize_journal(path)
     with closing(connect_db(path)) as db:

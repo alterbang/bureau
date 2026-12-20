@@ -785,11 +785,22 @@ inattiva e con una sessione Claude già creata. I limiti per turno (`max_budget_
 `max_turns`, `fallback_model`, `add_dirs`) sono salvati per chat e inviati alle
 opzioni SDK a ogni turno.
 
+Lo steering Claude invia un messaggio nel turno attivo con un UUID scelto da
+Bureau; il job passa a `observed` solo quando il CLI riporta quel messaggio
+(`replay-user-messages`, attivo in tutte le modalità). Gli steering senza eco
+entro la fine del turno diventano `uncertain`, senza retry.
+
+Gli allegati Claude sono immagini PNG, JPEG, GIF, WebP e PDF, inviati come
+blocchi `image` o `document`; gli altri binari sono rifiutati esplicitamente.
+
 Il rewind Claude crea un fork prima del messaggio scelto, senza modificare la
-sessione originale né ripristinare file. Steering, ripristino file e lettura di
-file binari restano non disponibili finché non ne viene verificato il
-comportamento con un client reale. Una nuova chat viene inizializzata
-nativamente al primo invio.
+sessione originale. Con file, il primo prompt di un turno con checkpoint diventa
+il confine salvato in `chats.claude_files_from`: solo i punti da quel prompt in
+poi possono ripristinare file. Il ripristino usa `rewind_files` su un client
+temporaneo ripreso dalla sessione, prima del fork; un errore lascia la
+conversazione invariata e l'esito è `uncertain`, senza retry. L'SDK non elenca i
+file prima del rewind né riporta quali ripristina, quindi l'anteprima non mostra
+un elenco. Una nuova chat viene inizializzata nativamente al primo invio.
 Il selettore di ragionamento Claude invia `effort` anche con Auto; Claude Code
 può applicare un livello inferiore in base al modello e alle impostazioni.
 

@@ -293,6 +293,7 @@
   "provider.capability.backgroundTasks": "Attività in background",
   "provider.capability.turnSettings": "Impostazioni turno",
   "provider.capability.liveMcp": "Gestione MCP live",
+  "provider.capability.steering": "Guida durante il turno",
   "providers.comparison.mode": "Modalità {mode}",
   "providers.comparison.title": "Confronto funzionalità",
   "common.refresh": "Aggiorna",
@@ -555,6 +556,7 @@
   "stats.local.coverage.message": "Sono inclusi gli eventi datati ancora presenti nel database locale; sessioni eliminate o attività non registrate non sono ricostruibili.",
   "rewind.error.verify": "Impossibile verificare il rewind: {error}",
   "rewind.preview.noFiles": "Nessun file ripristinabile in questa anteprima.",
+  "rewind.preview.filesUnlisted": "I file modificati da questo messaggio in poi verranno ripristinati; l'elenco non è disponibile con Claude",
   "rewind.preview.fileCount": {
     "one": "{count} file candidato al ripristino",
     "other": "{count} file candidati al ripristino"

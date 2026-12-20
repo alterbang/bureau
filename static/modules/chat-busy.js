@@ -6,7 +6,7 @@ export function isChatBusy(activeJobs, chatId) {
   return [...activeJobs.values()].some((job) => job.chat_id === chatId);
 }
 
-export function createChatBusyState({ window, document, currentChatJob, isCurrentChatBusy, getCurrentChatId, getPendingChatProvider, getProviderAvailability, getPermissionModeSaving, getPendingPlan, getBusy, chatProviders, input, sendBtn, sendBtnLabel, steerBtn, attachmentBtn, renderJobControls, renderInteractionChoices, renderInspector }) {
+export function createChatBusyState({ window, document, currentChatJob, isCurrentChatBusy, getCurrentChatId, getPendingChatProvider, getProviderAvailability, providerSupports, getPermissionModeSaving, getPendingPlan, getBusy, chatProviders, input, sendBtn, sendBtnLabel, steerBtn, attachmentBtn, renderJobControls, renderInteractionChoices, renderInspector }) {
   function updateChatBusyState() {
     const chatBusy = isCurrentChatBusy();
     const job = currentChatJob();
@@ -15,7 +15,7 @@ export function createChatBusyState({ window, document, currentChatJob, isCurren
     const providerEnabled = Boolean(getProviderAvailability()?.[provider]);
     document.getElementById("providerDisabledNotice").hidden =
       !getProviderAvailability() || providerEnabled;
-    const canGuide = providerEnabled && !!job && job.runner === "sdk" && job.status !== "cancelled"
+    const canGuide = providerEnabled && !!job && providerSupports(provider, "steering") && job.status !== "cancelled"
       && job.abort_state === "none" && !(job.interactions || []).some(
         (item) => ["pending", "resolving"].includes(item.status),
       );

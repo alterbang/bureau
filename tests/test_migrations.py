@@ -10,6 +10,7 @@ from unittest.mock import Mock
 from bureau.core.db import connect_db
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
+    migrate_schema_4,
     startup_recovery,
 )
 
@@ -89,7 +90,7 @@ class MigrationTests(unittest.TestCase):
                 self.database,
                 [
                     lambda db: migrate_schema_1(db, Mock()),
-                    migrate_schema_2, migrate_schema_3,
+                    migrate_schema_2, migrate_schema_3, migrate_schema_4,
                 ],
             )
             with closing(connect_db(self.database)) as db:

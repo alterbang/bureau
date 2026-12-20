@@ -175,7 +175,7 @@ if "studio" in ACTIVE_PROVIDER_IDS:
 from bureau.core import db as database
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
-    startup_recovery,
+    migrate_schema_4, startup_recovery,
 )
 from bureau.core.jobs import JobRuntimeService
 from bureau.core.job_events import JobEventHub
@@ -794,6 +794,7 @@ def migrate_database():
             lambda db: migrate_schema_1(db, LOGGER),
             migrate_schema_2,
             migrate_schema_3,
+            migrate_schema_4,
         ],
     )
     startup_recovery(
@@ -1179,8 +1180,8 @@ def chat_copilot_operations(chat_id):
     return copilot_operations(chat_provider(get_db(), chat_id))
 
 
-def run_sdk_operation(operation, timeout=30):
-    sdk_manager = provider_runtime_container().runtime_for("sdk")
+def run_sdk_operation(operation, timeout=30, runner="sdk"):
+    sdk_manager = provider_runtime_container().runtime_for(runner)
     return sdk_manager.run(operation, timeout=timeout)
 
 

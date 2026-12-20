@@ -9,6 +9,12 @@ export function createRewindDialog({ window, document, sessionStorage, fetch, re
 
   function renderRewindFiles(files) {
     rewindFilePreview.replaceChildren();
+    if (files.file_count === null) {
+      rewindFilePreview.textContent =
+        window.bureauI18n.t("rewind.preview.filesUnlisted");
+      rewindFilePreview.hidden = false;
+      return;
+    }
     if (!files.files.length) {
       rewindFilePreview.textContent =
         window.bureauI18n.t("rewind.preview.noFiles");

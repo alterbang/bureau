@@ -41,7 +41,7 @@ class FakeSdk:
                 side_effect=AssertionError("I test non devono avviare il runtime reale"),
             )),
             patch.object(self.backend, "run_sdk_operation",
-                         side_effect=lambda operation, timeout=30: asyncio.run(operation())),
+                         side_effect=lambda operation, timeout=30, runner="sdk": asyncio.run(operation())),
             patch.object(self.backend.sdk_manager, "list_sessions",
                          new=AsyncMock(side_effect=list_sessions)),
             patch.object(self.backend.sdk_manager, "get_session_events",

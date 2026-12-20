@@ -93,7 +93,7 @@ const context = {
   pendingChatProvider: "cli",
   chatProviders: new Map([["chat-1", "cli"]]),
   providerAvailability: { cli: true },
-  providerSupports: (provider, capability) => provider === "copilot" && capability === "abort",
+  providerSupports: (provider, capability) => ["cli", "copilot"].includes(provider) && ["abort", "steering"].includes(capability),
   renderInteractionChoices() {},
   chatCwdNames: new Map(),
   chatBranches: new Map(),

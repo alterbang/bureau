@@ -293,6 +293,7 @@
   "provider.capability.backgroundTasks": "Background tasks",
   "provider.capability.turnSettings": "Turn settings",
   "provider.capability.liveMcp": "Live MCP management",
+  "provider.capability.steering": "Guidance during a turn",
   "providers.comparison.mode": "{mode} mode",
   "providers.comparison.title": "Feature comparison",
   "common.refresh": "Refresh",
@@ -555,6 +556,7 @@
   "stats.local.coverage.message": "Includes dated events still present in the local database; deleted sessions and unrecorded activity cannot be reconstructed.",
   "rewind.error.verify": "Unable to verify rewind: {error}",
   "rewind.preview.noFiles": "No files can be restored in this preview.",
+  "rewind.preview.filesUnlisted": "Files changed from this message onward will be restored; the list is not available with Claude",
   "rewind.preview.fileCount": {
     "one": "{count} file candidate for restore",
     "other": "{count} files candidate for restore"
