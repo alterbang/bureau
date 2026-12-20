@@ -43,6 +43,7 @@ import { createChatTransferActions } from "./modules/chat-transfer-actions.js";
 import { showChatNotice } from "./modules/chat-notice.js";
 import { createSkillsSettings } from "./modules/skills-settings.js";
 import { createMessageRenderer } from "./modules/message-renderer.js";
+import { createMessageActions } from "./modules/message-actions.js";
 import { createChatHistoryRenderer } from "./modules/chat-history.js";
 import { createRewindDialog } from "./modules/rewind-dialog.js";
 import { createSlashSuggestions } from "./modules/slash-suggestions.js";
@@ -744,8 +745,9 @@ messagesEl.addEventListener("click", async (event) => {
   showNotice(window.bureauI18n.t("chat.code.copied"), true);
 });
 
+const { attachReceivedMessageActions } = createMessageActions({ window, document, messagesEl, input, showNotice });
 const { addMessage, displayUserMessage, setThinkingMessage, restoreThinkingState, formatChatUsage } = createMessageRenderer({
-  window, document, messagesEl, renderMarkdown,
+  window, document, messagesEl, renderMarkdown, attachReceivedMessageActions,
   showChatRewindDialog: (...args) => showChatRewindDialog(...args),
 });
 

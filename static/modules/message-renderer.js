@@ -1,4 +1,4 @@
-export function createMessageRenderer({ window, document, messagesEl, renderMarkdown, showChatRewindDialog }) {
+export function createMessageRenderer({ window, document, messagesEl, renderMarkdown, showChatRewindDialog, attachReceivedMessageActions = () => {} }) {
   function formatMessageTime(ts) {
     const date = ts ? new Date(ts) : new Date();
     if (Number.isNaN(date.getTime())) return null;
@@ -39,6 +39,32 @@ export function createMessageRenderer({ window, document, messagesEl, renderMark
       setThinkingMessage(pending);
       job.thinkingIndex = Number(pending.dataset.thinkingIndex);
       job.thinkingUpdatedAt = Number(pending.dataset.thinkingUpdatedAt);
+    }
+  }
+
+  function renderUserMessage(el, text) {
+    const parts = [];
+    let inCodeBlock = false;
+    for (const line of text.match(/[^\n]*\n|[^\n]+$/g) || []) {
+      const quoted = !inCodeBlock && /^ {0,3}>/.test(line);
+      const previous = parts[parts.length - 1];
+      if (previous?.quoted === quoted) previous.text += line;
+      else parts.push({ quoted, text: line });
+      if (!quoted && (line.match(/```/g) || []).length % 2) inCodeBlock = !inCodeBlock;
+    }
+    if (!parts.some((part) => part.quoted)) {
+      el.textContent = text;
+      return;
+    }
+    for (const part of parts) {
+      if (!part.quoted) {
+        el.appendChild(document.createTextNode(part.text));
+      } else {
+        const quote = document.createElement("div");
+        quote.className = "user-message-quote";
+        quote.innerHTML = renderMarkdown(part.text.replace(/\n$/, ""));
+        el.appendChild(quote);
+      }
     }
   }
 
@@ -96,7 +122,7 @@ export function createMessageRenderer({ window, document, messagesEl, renderMark
         }, { once: true });
       });
     } else {
-      el.textContent = text;
+      renderUserMessage(el, text);
       const imageFiles = attachments.filter((file) => file.type.startsWith("image/"));
       if (imageFiles.length) {
         const previews = document.createElement("div");
@@ -156,6 +182,7 @@ export function createMessageRenderer({ window, document, messagesEl, renderMark
         el.appendChild(metadata);
       }
     }
+    if (cls === "bot") attachReceivedMessageActions(el, text);
     messagesEl.appendChild(el);
     messagesEl.scrollTop = messagesEl.scrollHeight;
     return el;

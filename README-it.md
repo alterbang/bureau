@@ -272,6 +272,9 @@ Apri l’**Ispettore sessione** a destra per vedere lo stato Git, gli strumenti
 usati e i messaggi in coda. Ritrovi le conversazioni in **Cartelle** o
 **Cronologia**.
 
+Tieni premuto un messaggio ricevuto, oppure apri il suo menu contestuale,
+per copiarne il testo originale o inserirlo come citazione Markdown nel composer.
+
 Evita di usare la stessa sessione contemporaneamente da
 Bureau e dalla CLI. **Elimina** cancella anche la cronologia nativa, non
 solo la voce nella barra laterale.
