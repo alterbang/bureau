@@ -1,4 +1,4 @@
-export function createJobProgressRenderer({ window, document, messagesEl, interactionChoicesEl, activeJobs, chatContexts, abortBtn, abortBtnLabel, abortSubmissions, getCurrentChatId, getPendingChatId, getModelCatalogMetadata, providerSupports, renderJobImagesModule, addMessage, renderMarkdown, rememberJob, restoreThinkingState, createJobActivityElement, showActivityName, renderChatUsage, renderJobInteractions, renderInspector, jsonRequest, showNotice, updateChatBusyState }) {
+export function createJobProgressRenderer({ window, document, messagesEl, interactionChoicesEl, activeJobs, chatContexts, abortBtn, abortBtnLabel, abortSubmissions, getCurrentChatId, getPendingChatId, getModelCatalogMetadata, providerSupports, renderJobImagesModule, addMessage, renderMarkdown, rememberJob, restoreThinkingState, createJobActivityElement, showActivityName, renderChatUsage, renderJobInteractions, renderInspector, jsonRequest, reconcileJob, showNotice, updateChatBusyState }) {
   function findJobThoughtElements(job) {
     return Array.from(messagesEl.children).filter(
       (element) => element.dataset.jobThought === job.id,
@@ -85,7 +85,11 @@ export function createJobProgressRenderer({ window, document, messagesEl, intera
         const data = await jsonRequest(`/api/chat/jobs/${job.id}/abort`, "POST", {});
         job.abort_state = data.abort_state;
         if (data.status === "cancelled") {
-          job.status = "cancelled";
+          try {
+            await reconcileJob(job);
+          } catch (error) {
+            showNotice(error.message);
+          }
         }
       } catch (error) {
         job.abort_state = "uncertain";

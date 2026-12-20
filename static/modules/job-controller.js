@@ -1,6 +1,6 @@
 import { createJobReconciler, pendingJobChatId } from "./job-reconcile.js";
 
-export function createJobController({ window, jobFetch, showNotice, clearJob, rememberJob, activeJobs, restorePendingJob, getCurrentChatId, getPendingChatId, setPendingChatId, jobEventWaiters, terminalJobResults, jobReconciliations, jobEventVersions, completedJobIds, completedJobOrder, toolActivityName, chatQueues, findJobProgressElement, setThinkingMessage, renderJobProgress, renderChatQueue, loadChatList, loadChatQueue, loadChatBranch, canClearNotice = () => true }) {
+export function createJobController({ window, jobFetch, showNotice, clearJob, rememberJob, activeJobs, restorePendingJob, getCurrentChatId, getPendingChatId, setPendingChatId, jobEventWaiters, terminalJobResults, jobReconciliations, jobEventVersions, completedJobIds, completedJobOrder, toolActivityName, chatQueues, findJobProgressElement, setThinkingMessage, renderJobProgress, renderChatQueue, loadChatList, loadChatQueue, loadChatBranch, reconcileIntervalMs = 5000, canClearNotice = () => true }) {
   async function startJobRequest(url, options, job) {
     let res;
     let data;
@@ -146,10 +146,32 @@ export function createJobController({ window, jobFetch, showNotice, clearJob, re
     const completed = terminalJobResults.get(job.id);
     if (completed) return finishJob(job, completed);
     if (!activeJobs.has(job.id)) return undefined;
-    const data = await new Promise((resolve, reject) => {
+    let reconciliationTimer;
+    const scheduleReconciliation = () => {
+      if (!activeJobs.has(job.id) || terminalJobResults.has(job.id)) return;
+      reconciliationTimer = setTimeout(async () => {
+        reconciliationTimer = undefined;
+        try {
+          await reconcileJob(job);
+        } catch (error) {
+          if (!error.recoverable) {
+            jobEventWaiters.get(job.id)?.reject(error);
+            return;
+          }
+          showNotice(window.bureauI18n.t("job.request.connectionSuspended"));
+        }
+        scheduleReconciliation();
+      }, reconcileIntervalMs);
+    };
+    const result = new Promise((resolve, reject) => {
       jobEventWaiters.set(job.id, { resolve, reject });
     });
-    return finishJob(job, data);
+    scheduleReconciliation();
+    try {
+      return await finishJob(job, await result);
+    } finally {
+      if (reconciliationTimer !== undefined) clearTimeout(reconciliationTimer);
+    }
   }
   return { startJobRequest, applyIncomingJobState, reconcileJob, recoverKnownJobs, waitForJob };
 }

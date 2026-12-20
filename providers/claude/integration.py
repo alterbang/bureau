@@ -494,11 +494,15 @@ class ClaudeProvider:
             reasoning_effort=row["reasoning_effort"],
         )
         prompt = "The plan is approved. Proceed with implementation."
-        return self.start_chat_job(
+        response, status = self.start_chat_job(
             data, chat_id,
             lambda job_id: self.stream_async(request, prompt, (), job_id),
             args=request,
         )
+        if status == 202:
+            db.execute("UPDATE chats SET pending_plan = NULL WHERE id = ?", (chat_id,))
+            db.commit()
+        return response, status
 
     def stream(self, request, prompt, attachments):
         from .stream import stream

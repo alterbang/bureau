@@ -1125,6 +1125,7 @@ const { findJobThoughtElements, findJobProgressElement, rememberJobProgressEleme
   providerSupports, renderJobImagesModule, addMessage, renderMarkdown, rememberJob,
   restoreThinkingState, createJobActivityElement, showActivityName, renderChatUsage,
   renderJobInteractions: (job) => renderJobInteractions(job), renderInspector, jsonRequest,
+  reconcileJob: (job) => reconcileJob(job),
   showNotice, updateChatBusyState: () => updateChatBusyState(),
 });
 

@@ -11,6 +11,9 @@ from bureau.core.service_result import (
 from .interactions import ClaudeInteractionTurn
 
 
+INTERRUPT_RESPONSE_GRACE_SECONDS = 2
+
+
 class ClaudeSdkManager:
     """Manages Claude clients on the instance host loop."""
 
@@ -38,6 +41,9 @@ class ClaudeSdkManager:
         self.generation = str(uuid.uuid4())
         self.active = set()
         self.clients = {}
+        self.disconnect_tasks = {}
+        self.job_tasks = {}
+        self.interrupt_requested = set()
         self.turns = {}
         self.tasks = set()
         self.models = None
@@ -60,6 +66,20 @@ class ClaudeSdkManager:
     def run(self, operation, timeout=60):
         self.start()
         return self.host.run(operation, timeout=timeout)
+
+    async def disconnect_client(self, job_id, client):
+        if not job_id:
+            await client.disconnect()
+            return
+        task = self.disconnect_tasks.get(job_id)
+        if task is None:
+            task = asyncio.create_task(client.disconnect())
+            self.disconnect_tasks[job_id] = task
+        try:
+            await asyncio.shield(task)
+        finally:
+            if task.done() and self.disconnect_tasks.get(job_id) is task:
+                self.disconnect_tasks.pop(job_id, None)
 
     async def list_models(self):
         from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
@@ -118,6 +138,7 @@ class ClaudeSdkManager:
                 current_message = None
                 thoughts = {}
                 reply_uuid = reply_model = None
+                received_result = False
                 async for message in client.receive_response():
                     if turn.failure:
                         if isinstance(turn.failure, Exception):
@@ -161,6 +182,7 @@ class ClaudeSdkManager:
                             elif isinstance(block, TextBlock) and block.text.strip():
                                 reply_uuid, reply_model = message.uuid, message.model
                     elif isinstance(message, ResultMessage):
+                        received_result = True
                         if message.terminal_reason in ("aborted_streaming", "aborted_tools"):
                             emit({"type": "claude.cancelled"})
                         elif message.is_error:
@@ -176,10 +198,12 @@ class ClaudeSdkManager:
                                   "message_uuid": reply_uuid, "model": reply_model,
                                   "session_cost_usd": message.total_cost_usd,
                                   "usage": message.usage or {}})
+                if job_id in self.interrupt_requested and not received_result:
+                    emit({"type": "claude.cancelled"})
             finally:
                 if job_id:
                     self.clients.pop(job_id, None)
-                await client.disconnect()
+                await self.disconnect_client(job_id, client)
         finally:
             try:
                 if job_id:
@@ -246,7 +270,34 @@ class ClaudeSdkManager:
         client = self.clients.get(job_id)
         if client is None:
             raise RuntimeError("lavoro Claude non più attivo")
-        await asyncio.wait_for(client.interrupt(), 10)
+        try:
+            await asyncio.wait_for(client.interrupt(), 10)
+        except TimeoutError:
+            self.interrupt_requested.add(job_id)
+            self.logger.warning(
+                "ACK interruzione Claude scaduto; chiusura del client per %s",
+                job_id,
+            )
+            await self.disconnect_client(job_id, client)
+            task = self.job_tasks.get(job_id)
+            if task is None or task.done():
+                self.interrupt_requested.discard(job_id)
+            return
+        self.interrupt_requested.add(job_id)
+        task = self.job_tasks.get(job_id)
+        if task is None or task.done():
+            self.interrupt_requested.discard(job_id)
+            return
+        try:
+            await asyncio.wait_for(
+                asyncio.shield(task), INTERRUPT_RESPONSE_GRACE_SECONDS,
+            )
+        except TimeoutError:
+            self.logger.warning(
+                "Risposta terminale Claude non ricevuta; chiusura del client per %s",
+                job_id,
+            )
+            await self.disconnect_client(job_id, client)
 
     async def stream_events(self, request, prompt, job_id=None):
         events = asyncio.Queue()
@@ -254,15 +305,23 @@ class ClaudeSdkManager:
         async def work():
             task = asyncio.current_task()
             self.tasks.add(task)
+            if job_id:
+                self.job_tasks[job_id] = task
             try:
                 await self.execute(request, prompt, events.put_nowait, job_id=job_id)
             except asyncio.CancelledError:
+                if job_id in self.interrupt_requested:
+                    events.put_nowait({"type": "claude.cancelled"})
+                    return
                 events.put_nowait({
                     "type": "claude.error",
                     "error": localized_message("provider.claude.error.interrupted"),
                 })
                 raise
             except Exception as exc:
+                if job_id in self.interrupt_requested:
+                    events.put_nowait({"type": "claude.cancelled"})
+                    return
                 # The SDK logs some errors only at debug level: make them explicit.
                 self.logger.exception("Claude execution failed")
                 events.put_nowait({
@@ -272,6 +331,10 @@ class ClaudeSdkManager:
                 })
             finally:
                 self.tasks.discard(task)
+                if job_id:
+                    if self.job_tasks.get(job_id) is task:
+                        self.job_tasks.pop(job_id, None)
+                    self.interrupt_requested.discard(job_id)
                 events.put_nowait(_STREAM_FINISHED)
 
         task = asyncio.create_task(work())

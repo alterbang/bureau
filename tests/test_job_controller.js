@@ -8,6 +8,7 @@ const assert = require("node:assert/strict");
   const queued = [];
   const branches = [];
   const rendered = [];
+  const polledStates = [];
   let currentChatId = null;
   let pendingChatId = null;
   let finishGet;
@@ -16,6 +17,12 @@ const assert = require("node:assert/strict");
     jobFetch: async (job, url, options = {}) => {
       calls.push({ id: job.id, url, method: options.method || "GET" });
       if (options.method === "POST") throw new Error("202 persa");
+      if (url.endsWith("/request-4")) {
+        return {
+          res: { status: 200, ok: true },
+          data: polledStates.shift(),
+        };
+      }
       return new Promise((resolve) => { finishGet = resolve; });
     },
     showNotice() {},
@@ -41,6 +48,7 @@ const assert = require("node:assert/strict");
     loadChatList() {},
     loadChatQueue: async (id) => { queued.push(id); },
     loadChatBranch: async (id) => { branches.push(id); },
+    reconcileIntervalMs: 100,
   });
 
   const newJob = { id: "request-1", chat_id: null, accepted: false, new_chat_pending: true };
@@ -118,5 +126,27 @@ const assert = require("node:assert/strict");
     id: "request-3", url: "/api/chat/jobs/request-3", method: "GET",
   });
   stream.close();
+
+  const missedEventJob = {
+    id: "request-4", chat_id: "chat-4", accepted: true,
+    progress: { content: "", tools: [] },
+  };
+  activeJobs.set(missedEventJob.id, missedEventJob);
+  polledStates.push(
+    {
+      job_id: missedEventJob.id, chat_id: "chat-4", status: "running",
+      runner: "claude", abort_state: "requested", progress: {}, queue: [],
+    },
+    {
+      job_id: missedEventJob.id, chat_id: "chat-4", status: "cancelled",
+      runner: "claude", abort_state: "confirmed", progress: {}, queue: [],
+      result: { chat_id: "chat-4", type: "cancelled" },
+    },
+  );
+  assert.deepEqual(
+    await controller.waitForJob(missedEventJob),
+    { chat_id: "chat-4", type: "cancelled" },
+  );
+  assert.equal(activeJobs.has(missedEventJob.id), false);
   console.log("Job: 202 persa, domanda pendente, due chat e terminali senza reinvio");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
