@@ -21,6 +21,12 @@ class ClaudeInteractionTurn:
         self.human_seconds = 0
         self.last_tick = time.monotonic()
         self.delivered = []
+        # SDK message uuid -> Bureau steer request id, until the CLI echoes it back.
+        self.steers = {}
+
+    @property
+    def abort_requested(self):
+        return self.job_id in self.manager.interrupt_requested
 
     def account_time(self):
         now = time.monotonic()

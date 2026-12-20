@@ -8,6 +8,7 @@ def claude_options(request, *, cli_bin):
         "cwd": request.working_directory,
         "include_partial_messages": True,
         "include_hook_events": True,
+        "enable_file_checkpointing": True,
         "setting_sources": ["user", "project", "local"],
         "thinking": {"type": "adaptive", "display": "summarized"},
         "cli_path": cli_bin,
@@ -29,6 +30,8 @@ def claude_options(request, *, cli_bin):
         options["fallback_model"] = settings["fallback_model"]
     if settings.get("add_dirs"):
         options["add_dirs"] = list(settings["add_dirs"])
+    # The CLI echoes user messages so steering can be confirmed by uuid.
+    options["extra_args"] = {"replay-user-messages": None}
     # Ask stays toolless as in Copilot; Agent delegates all permissions
     # to the runtime, like --allow-all. Approve delegates each tool decision.
     if request.mode == "ask":
@@ -43,10 +46,10 @@ def claude_options(request, *, cli_bin):
             options["tools"] = ["Read", "Glob", "Grep", "WebSearch", "WebFetch",
                                 "AskUserQuestion"]
             options["strict_mcp_config"] = True
-            options["extra_args"] = {"append-system-prompt": (
+            options["extra_args"]["append-system-prompt"] = (
                 "Only investigate and plan. Do not implement changes or exit plan mode. "
                 "Present the complete plan as your final response for the user to approve."
-            )}
+            )
         else:
             options["mcp_servers"] = dict(request.servers)
     return ClaudeAgentOptions(**options)

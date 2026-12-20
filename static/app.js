@@ -1240,7 +1240,7 @@ const { updateChatBusyState } = createChatBusyState({
   window, document, currentChatJob, isCurrentChatBusy, getCurrentChatId: () => currentChatId,
   getPendingChatProvider: () => pendingChatProvider, getProviderAvailability: () => providerAvailability,
   getPermissionModeSaving: () => permissionModeSaving, getPendingPlan: () => pendingPlan,
-  getBusy: () => busy, chatProviders, input, sendBtn, sendBtnLabel, steerBtn, attachmentBtn,
+  getBusy: () => busy, chatProviders, input, sendBtn, sendBtnLabel, steerBtn, attachmentBtn, providerSupports,
   renderJobControls, renderInteractionChoices, renderInspector,
 });
 

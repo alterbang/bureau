@@ -1,5 +1,6 @@
 """Bureau adapter for Claude Agent SDK and native sessions."""
 
+import asyncio
 import base64
 import math
 import hashlib
@@ -11,10 +12,15 @@ from contextlib import aclosing
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
-from bureau.core.service_result import LocalizedProviderError, ServicePayload, localized_message
+from bureau.core.service_result import (
+    LocalizedProviderError, LocalizedRuntimeError, ServicePayload, localized_message,
+)
 
 from .history import fork_to_directory
-from .models import CLAUDE_REASONING_EFFORTS, ClaudeChatRequest, claude_session_title
+from .models import (
+    CLAUDE_DOCUMENT_TYPES, CLAUDE_REASONING_EFFORTS, ClaudeChatRequest, ClaudeFilePreview,
+    claude_session_title,
+)
 
 
 class ClaudeProviderError(RuntimeError):
@@ -301,6 +307,9 @@ class ClaudeProvider:
             public.append(entry)
         return public
 
+    async def steer_turn(self, job_id, request_id, content):
+        return await self.manager.steer_turn(job_id, request_id, content)
+
     def stop_task(self, job_id, task_id):
         if (
             not self.valid_session(job_id)
@@ -342,6 +351,9 @@ class ClaudeProvider:
         return self.session_file(chat_id) is not None
 
     def rewind_points(self, chat_id):
+        return self.rewind_points_for(chat_id, self.files_boundary(chat_id))
+
+    def rewind_points_for(self, chat_id, files_boundary):
         from claude_agent_sdk import get_session_messages
 
         path = self.session_file(chat_id)
@@ -356,12 +368,17 @@ class ClaudeProvider:
         }
         points = []
         previous = None
+        # Checkpoints exist only from the first checkpointed prompt onward.
+        checkpointed = False
         for item in get_session_messages(chat_id):
+            if item.uuid == files_boundary:
+                checkpointed = True
             message = user_messages.get(item.uuid)
             if message:
                 points.append({
                     "event_id": item.uuid, "timestamp": message["ts"],
-                    "user_message": message["content"], "can_restore_files": False,
+                    "user_message": message["content"],
+                    "can_restore_files": checkpointed,
                     "turn_changed_files": False, "file_count": 0,
                     "lines_added": 0, "lines_removed": 0,
                     "fork_boundary": previous,
@@ -371,6 +388,48 @@ class ClaudeProvider:
             "points": points,
             "history_revision": hashlib.sha256(path.read_bytes()).hexdigest(),
         }
+
+    def files_boundary(self, chat_id):
+        row = self.get_db().execute(
+            "SELECT claude_files_from FROM chats WHERE id = ?", (chat_id,),
+        ).fetchone()
+        return row["claude_files_from"] if row else None
+
+    async def preview_rewind(self, chat_id, event_id):
+        files_boundary, _ = await self.run_db(
+            lambda db: self.files_state(db, chat_id),
+        )
+        payload = await asyncio.to_thread(self.rewind_points_for, chat_id, files_boundary)
+        restorable = any(
+            point["event_id"] == event_id and point["can_restore_files"]
+            for point in payload["points"]
+        )
+        return ClaudeFilePreview(available=restorable)
+
+    async def restore_files(self, chat_id, event_id):
+        files_boundary, working_directory = await self.run_db(
+            lambda db: self.files_state(db, chat_id),
+        )
+        payload = await asyncio.to_thread(self.rewind_points_for, chat_id, files_boundary)
+        if not any(
+            point["event_id"] == event_id and point["can_restore_files"]
+            for point in payload["points"]
+        ):
+            raise LocalizedRuntimeError("api.rewind.runtimeCannotRestoreFiles")
+        request = ClaudeChatRequest(
+            chat_id=chat_id, is_new=False, model="auto", mode="agent",
+            working_directory=working_directory,
+        )
+        await self.manager.restore_files(chat_id, event_id, self.manager.options(request))
+
+    @staticmethod
+    def files_state(db, chat_id):
+        row = db.execute(
+            "SELECT claude_files_from, working_directory FROM chats WHERE id = ?", (chat_id,),
+        ).fetchone()
+        if row is None:
+            raise LocalizedRuntimeError("api.chat.notFound")
+        return row["claude_files_from"], row["working_directory"]
 
     def fork_rewind(self, chat_id, boundary):
         if boundary is None:
@@ -642,7 +701,8 @@ class ClaudeProvider:
             return reject(error, 409)
         images = []
         for path in binary_attachments:
-            media_type = self.image_types.get(path.suffix.lower())
+            suffix = path.suffix.lower()
+            media_type = self.image_types.get(suffix) or CLAUDE_DOCUMENT_TYPES.get(suffix)
             if media_type is None or media_type == "image/avif":
                 return reject(
                     localized_message("provider.claude.validation.attachments"),

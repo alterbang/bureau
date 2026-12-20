@@ -43,6 +43,14 @@ def _tool_result_text(content, limit=10000):
     return result
 
 
+def has_tool_result(content):
+    from claude_agent_sdk.types import ToolResultBlock
+
+    return isinstance(content, list) and any(
+        isinstance(block, ToolResultBlock) for block in content
+    )
+
+
 class ClaudeSdkManager:
     """Manages Claude clients on the instance host loop."""
 
@@ -202,9 +210,10 @@ class ClaudeSdkManager:
                 if job_id:
                     self.clients[job_id] = client
                 if request.images:
-                    content = [{"type": "image", "source": {
-                        "type": "base64", "media_type": media_type, "data": data,
-                    }} for media_type, data in request.images]
+                    content = [{
+                        "type": "document" if media_type == "application/pdf" else "image",
+                        "source": {"type": "base64", "media_type": media_type, "data": data},
+                    } for media_type, data in request.images]
                     content.append({"type": "text", "text": prompt})
 
                     async def prompt_messages():
@@ -221,11 +230,23 @@ class ClaudeSdkManager:
                     self.background_tasks[job_id] = {}
                 reply_uuid = reply_model = None
                 received_result = False
+                files_boundary_pending = True
                 async for message in client.receive_response():
                     if turn.failure:
                         if isinstance(turn.failure, Exception):
                             raise turn.failure
                         raise_runtime_failure(turn.failure)
+                    if isinstance(message, UserMessage) and getattr(message, "uuid", None) in turn.steers:
+                        await self.observe_steer(turn, message.uuid)
+                        continue
+                    if (
+                        isinstance(message, UserMessage) and files_boundary_pending
+                        and getattr(message, "parent_tool_use_id", None) is None
+                        and message.uuid and not has_tool_result(message.content)
+                    ):
+                        # The first prompt of a checkpointed turn is the file rewind point.
+                        files_boundary_pending = False
+                        await self.record_files_boundary(request.chat_id, message.uuid)
                     if isinstance(message, TaskStartedMessage):
                         if job_id:
                             self.background_tasks[job_id][message.task_id] = {
@@ -344,7 +365,8 @@ class ClaudeSdkManager:
                             elif isinstance(block, TextBlock) and block.text.strip():
                                 reply_uuid, reply_model = message.uuid, message.model
                     elif isinstance(message, UserMessage):
-                        for block in message.content:
+                        # Replayed user prompts arrive with plain text content: only tool results matter here.
+                        for block in (message.content if isinstance(message.content, list) else []):
                             if isinstance(block, ToolResultBlock):
                                 emit({"type": "tool.execution_complete", "data": {
                                     "toolName": tool_names.pop(block.tool_use_id, None),
@@ -401,6 +423,7 @@ class ClaudeSdkManager:
             try:
                 if job_id:
                     await turn.close()
+                    await self.close_steers(turn)
             finally:
                 if job_id:
                     self.turns.pop(job_id, None)
@@ -528,6 +551,105 @@ class ClaudeSdkManager:
             raise LocalizedRuntimeError("provider.claude.task.unavailable")
         await client.stop_task(task_id)
         tasks[task_id]["status"] = "stopping"
+
+    async def steer_turn(self, job_id, request_id, content):
+        turn = self.turns.get(job_id)
+        client = self.clients.get(job_id)
+        if turn is None or turn.closed or turn.abort_requested or client is None:
+            raise LocalizedRuntimeError("api.job.sdkNoLongerActive")
+        # The uuid is chosen here so the CLI echo can confirm this exact message.
+        sdk_id = str(uuid.uuid4())
+        turn.steers[sdk_id] = request_id
+        try:
+            await client.query(self.steer_prompt(turn.chat_id, sdk_id, content))
+        except Exception as exc:
+            turn.steers.pop(sdk_id, None)
+            self.logger.warning("Steering Claude non confermato per %s: %s", request_id, exc)
+            await self.run_db(lambda db: self.set_steer_status(db, request_id, "uncertain"))
+            raise LocalizedRuntimeError("provider.claude.error.steerUnavailable") from exc
+
+        def mark_sent(db):
+            db.execute(
+                "UPDATE job_steers SET sdk_id = ?, status = 'sent', updated_at = ? "
+                "WHERE id = ? AND status = 'sending'",
+                (sdk_id, time.time(), request_id),
+            )
+
+        await self.run_db(mark_sent)
+        return sdk_id
+
+    async def record_files_boundary(self, chat_id, message_uuid):
+        def write(db):
+            db.execute(
+                "UPDATE chats SET claude_files_from = COALESCE(claude_files_from, ?) "
+                "WHERE id = ?",
+                (message_uuid, chat_id),
+            )
+
+        await self.run_db(write)
+
+    async def restore_files(self, chat_id, event_id, options):
+        """Restore files to the state before event_id on a temporary resumed client."""
+        from claude_agent_sdk import ClaudeSDKClient
+
+        if chat_id in self.active or chat_id in self.mcp_active:
+            raise LocalizedRuntimeError("provider.claude.error.sessionBusy")
+        self.active.add(chat_id)
+        try:
+            client = ClaudeSDKClient(options)
+            await client.connect()
+            try:
+                await client.rewind_files(event_id)
+            except Exception as exc:
+                self.logger.exception("Ripristino file Claude non riuscito per %s", chat_id)
+                raise LocalizedRuntimeError("provider.claude.error.rewindFiles") from exc
+            finally:
+                await client.disconnect()
+        finally:
+            self.active.discard(chat_id)
+
+    async def observe_steer(self, turn, sdk_id):
+        request_id = turn.steers.pop(sdk_id)
+
+        def mark_observed(db):
+            db.execute(
+                "UPDATE job_steers SET status = 'observed', sdk_id = COALESCE(sdk_id, ?), "
+                "updated_at = ? WHERE id = ? AND status IN ('sending', 'sent')",
+                (sdk_id, time.time(), request_id),
+            )
+
+        await self.run_db(mark_observed)
+        self.publish(turn.job_id)
+
+    async def close_steers(self, turn):
+        """Steers never echoed before the turn ended have an unknown outcome: no retry."""
+        if not turn.steers:
+            return
+        pending = list(turn.steers.values())
+        turn.steers.clear()
+
+        def mark_uncertain(db):
+            for request_id in pending:
+                self.set_steer_status(db, request_id, "uncertain")
+
+        await self.run_db(mark_uncertain)
+
+    @staticmethod
+    def set_steer_status(db, request_id, status):
+        db.execute(
+            "UPDATE job_steers SET status = ?, updated_at = ? "
+            "WHERE id = ? AND status IN ('sending', 'sent')",
+            (status, time.time(), request_id),
+        )
+
+    @staticmethod
+    def steer_prompt(chat_id, sdk_id, content):
+        async def messages():
+            yield {"type": "user", "uuid": sdk_id, "session_id": chat_id,
+                   "parent_tool_use_id": None,
+                   "message": {"role": "user", "content": content}}
+
+        return messages()
 
     async def stream_events(self, request, prompt, job_id=None):
         events = asyncio.Queue()

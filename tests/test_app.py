@@ -1907,7 +1907,7 @@ class BureauTests(unittest.TestCase):
         async def delete_staging(session_id):
             shutil.rmtree(self.backend.SESSION_STATE_DIR / session_id)
 
-        def run_operation(operation, timeout=60):
+        def run_operation(operation, timeout=60, runner="sdk"):
             return self.backend.asyncio.run(operation())
 
         with patch.object(self.backend.CHAT_TRANSFER_SERVICE, "token_env", "t" * 64), \

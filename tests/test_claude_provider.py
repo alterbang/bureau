@@ -44,6 +44,7 @@ class ToolResultBlock:
 @dataclass
 class UserMessage:
     content: list
+    uuid: str | None = None
 
 
 @dataclass
@@ -162,6 +163,8 @@ class FakeClient:
     }]}
     mcp_toggles = []
     mcp_reconnections = []
+    rewinds = []
+    rewind_error = None
 
     def __init__(self, options):
         self.options = options
@@ -210,6 +213,11 @@ class FakeClient:
 
     async def reconnect_mcp_server(self, server_name):
         FakeClient.mcp_reconnections.append(server_name)
+
+    async def rewind_files(self, user_message_id):
+        if FakeClient.rewind_error is not None:
+            raise FakeClient.rewind_error
+        FakeClient.rewinds.append(user_message_id)
 
 
 fake_sdk = types.ModuleType("claude_agent_sdk")
@@ -741,6 +749,307 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertIsInstance(allowed, PermissionResultAllow)
         self.assertEqual(len(turn.questions), 2)
 
+    def test_claude_options_translate_each_mode(self):
+        from providers.claude.config import claude_options
+        from providers.claude.models import ClaudeChatRequest
+
+        def options(mode):
+            return claude_options(ClaudeChatRequest(
+                chat_id="chat", is_new=True, model="auto", mode=mode,
+                working_directory=self.home.name,
+                servers=(("files", {"command": "files-mcp"}),),
+            ), cli_bin="claude")
+
+        ask = options("ask")
+        self.assertEqual((ask.permission_mode, ask.tools), ("dontAsk", []))
+        self.assertNotIn("mcp_servers", ask.__dict__)
+
+        agent = options("agent")
+        self.assertEqual(agent.permission_mode, "bypassPermissions")
+        self.assertEqual(agent.mcp_servers, {"files": {"command": "files-mcp"}})
+        self.assertEqual(agent.extra_args, {"replay-user-messages": None})
+
+        plan = options("plan")
+        self.assertEqual(plan.permission_mode, "plan")
+        self.assertIn("AskUserQuestion", plan.tools)
+        self.assertTrue(plan.strict_mcp_config)
+        self.assertEqual(plan.extra_args["replay-user-messages"], None)
+        self.assertIn("append-system-prompt", plan.extra_args)
+        self.assertNotIn("mcp_servers", plan.__dict__)
+
+        approve = options("approve")
+        self.assertEqual(approve.permission_mode, "default")
+        self.assertEqual(approve.mcp_servers, {"files": {"command": "files-mcp"}})
+        self.assertEqual(approve.extra_args, {"replay-user-messages": None})
+        self.assertNotIn("tools", approve.__dict__)
+        for mode_options in (ask, agent, plan, approve):
+            self.assertTrue(mode_options.include_hook_events)
+            self.assertTrue(mode_options.enable_file_checkpointing)
+
+    def test_claude_manifest_declares_approve_mode_and_live_operations(self):
+        from providers.registry import BUILTIN_PROVIDERS
+
+        claude = next(provider for provider in BUILTIN_PROVIDERS if provider.id == "claude")
+        self.assertEqual(claude.modes, ("ask", "agent", "plan", "approve"))
+        self.assertIn(("approve", "provider.claude.approve_mode"), claude.mode_labels)
+        self.assertTrue({
+            "background_tasks", "live_mcp", "turn_settings", "steering", "binary_files",
+        } <= claude.capabilities)
+        self.assertTrue({
+            "stop_task", "mcp_status", "toggle_mcp_server", "reconnect_mcp_server",
+            "get_turn_settings", "update_turn_settings", "steer_turn",
+            "preview_rewind", "restore_files",
+        } <= claude.operations)
+
+    def test_context_usage_is_emitted_only_for_valid_values(self):
+        from unittest import mock
+        from providers.claude.models import ClaudeChatRequest
+
+        manager = self.backend.claude_manager
+        chat_id = self.create_chat()
+        invalid_usages = [
+            {"totalTokens": 7, "maxTokens": 0},
+            {"totalTokens": 101, "maxTokens": 100},
+            {"totalTokens": True, "maxTokens": 100},
+            {"totalTokens": 7},
+            "not a dict",
+        ]
+        for usage in invalid_usages:
+            with self.subTest(usage=usage):
+                FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
+                emitted = []
+                with mock.patch.object(FakeClient, "get_context_usage",
+                                       new=mock.AsyncMock(return_value=usage)):
+                    manager.run(lambda: manager.execute(
+                        ClaudeChatRequest(
+                            chat_id=chat_id, is_new=True, model="auto", mode="agent",
+                            working_directory=self.home.name,
+                        ),
+                        "contesto", emitted.append, job_id=str(uuid.uuid4()),
+                    ))
+                self.assertEqual([e["type"] for e in emitted if e["type"] == "sdk.context"], [])
+                self.assertEqual(emitted[-1]["type"], "claude.result")
+
+    def test_context_usage_failure_is_logged_without_failing_the_turn(self):
+        from unittest import mock
+        from providers.claude.models import ClaudeChatRequest
+
+        manager = self.backend.claude_manager
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
+        emitted = []
+        with mock.patch.object(FakeClient, "get_context_usage",
+                               new=mock.AsyncMock(side_effect=RuntimeError("boom"))):
+            with self.assertLogs(manager.logger, "ERROR"):
+                manager.run(lambda: manager.execute(
+                    ClaudeChatRequest(
+                        chat_id=chat_id, is_new=True, model="auto", mode="agent",
+                        working_directory=self.home.name,
+                    ),
+                    "contesto", emitted.append, job_id=str(uuid.uuid4()),
+                ))
+        self.assertNotIn("sdk.context", [e["type"] for e in emitted])
+        self.assertEqual(emitted[-1]["type"], "claude.result")
+
+    def test_steering_is_confirmed_by_cli_echo_and_unechoed_steers_are_uncertain(self):
+        from providers.claude.models import ClaudeChatRequest
+        from bureau.core.service_result import LocalizedRuntimeError
+
+        manager = self.backend.claude_manager
+        chat_id, job_id = self.create_chat(), str(uuid.uuid4())
+        confirmed_request, unconfirmed_request = str(uuid.uuid4()), str(uuid.uuid4())
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            for request_id in (confirmed_request, unconfirmed_request):
+                db.execute(
+                    "INSERT INTO job_steers (id, chat_id, job_id, content_hash, status, "
+                    "created_at, updated_at) VALUES (?, ?, ?, 'hash', 'sending', 0, 0)",
+                    (request_id, chat_id, job_id),
+                )
+            db.commit()
+        sent = {}
+
+        async def steer(options):
+            sent["confirmed"] = await manager.steer_turn(job_id, confirmed_request, "primo")
+            sent["unconfirmed"] = await manager.steer_turn(job_id, unconfirmed_request, "secondo")
+            # The CLI replays the steer with the uuid chosen by Bureau.
+            FakeClient.script[2] = UserMessage([], uuid=sent["confirmed"])
+
+        FakeClient.prompts = []
+        FakeClient.script = [
+            AssistantMessage([ToolUseBlock("tool-1", "Bash", {"command": "sleep 1"})],
+                             "claude-test"),
+            steer,
+            UserMessage([]),
+            ResultMessage("success", False, chat_id, result="ok"),
+        ]
+        emitted = []
+        request = ClaudeChatRequest(
+            chat_id=chat_id, is_new=True, model="auto", mode="agent",
+            working_directory=self.home.name,
+        )
+        manager.run(lambda: manager.execute(request, "esegui", emitted.append, job_id=job_id))
+        self.assertEqual(emitted[-1]["type"], "claude.result")
+        steer_prompts = [prompt for prompt in FakeClient.prompts if isinstance(prompt, dict)]
+        self.assertEqual(
+            [(prompt["uuid"], prompt["message"]["content"]) for prompt in steer_prompts],
+            [(sent["confirmed"], "primo"), (sent["unconfirmed"], "secondo")],
+        )
+        with self.backend.DATABASE_SCOPE.open():
+            statuses = {
+                row["id"]: row["status"] for row in self.backend.get_db().execute(
+                    "SELECT id, status FROM job_steers WHERE job_id = ?", (job_id,),
+                )
+            }
+        self.assertEqual(statuses, {
+            confirmed_request: "observed", unconfirmed_request: "uncertain",
+        })
+        with self.assertRaises(LocalizedRuntimeError):
+            manager.run(lambda: manager.steer_turn(job_id, str(uuid.uuid4()), "tardi"))
+
+    def test_first_checkpointed_prompt_is_the_file_rewind_boundary(self):
+        from providers.claude.models import ClaudeChatRequest
+
+        manager = self.backend.claude_manager
+        chat_id = self.create_chat()
+        first, second = str(uuid.uuid4()), str(uuid.uuid4())
+
+        def run_turn(prompt_uuid):
+            FakeClient.script = [
+                UserMessage([], uuid=prompt_uuid),
+                ResultMessage("success", False, chat_id, result="ok"),
+            ]
+            manager.run(lambda: manager.execute(
+                ClaudeChatRequest(
+                    chat_id=chat_id, is_new=False, model="auto", mode="agent",
+                    working_directory=self.home.name,
+                ),
+                "primo", lambda event: None, job_id=str(uuid.uuid4()),
+            ))
+
+        def boundary():
+            with self.backend.DATABASE_SCOPE.open():
+                return self.backend.get_db().execute(
+                    "SELECT claude_files_from FROM chats WHERE id = ?", (chat_id,),
+                ).fetchone()["claude_files_from"]
+
+        self.assertIsNone(boundary())
+        run_turn(first)
+        self.assertEqual(boundary(), first)
+        run_turn(second)
+        self.assertEqual(boundary(), first)
+
+    def seed_checkpointed_chat(self):
+        chat_id = self.create_chat()
+        before, boundary_prompt, answer, last = [str(uuid.uuid4()) for _ in range(4)]
+        timestamp = "2026-01-01T10:00:00Z"
+        self.write_session(chat_id, [
+            (before, timestamp), (answer, timestamp),
+            (boundary_prompt, timestamp), (last, timestamp),
+        ])
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Original", 1767261600000, cwd=str(Path.cwd()))
+        fake_sdk.messages[chat_id] = [
+            SessionMessage("user", before, chat_id, {"content": "before"}),
+            SessionMessage("assistant", answer, chat_id, {"content": [{"type": "text", "text": "answer"}]}),
+            SessionMessage("user", boundary_prompt, chat_id, {"content": "checkpointed"}),
+            SessionMessage("user", last, chat_id, {"content": "last"}),
+        ]
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute("UPDATE chats SET claude_files_from = ? WHERE id = ?", (boundary_prompt, chat_id))
+            db.commit()
+        fork_id = str(uuid.uuid4())
+        calls = []
+
+        def fork(session_id, up_to_message_id):
+            calls.append((session_id, up_to_message_id))
+            self.write_session(fork_id, [(str(uuid.uuid4()), timestamp)])
+            fake_sdk.sessions[fork_id] = SessionInfo(fork_id, "Fork", 1767261600000, cwd=str(Path.cwd()))
+            fake_sdk.messages[fork_id] = []
+            return types.SimpleNamespace(session_id=fork_id)
+
+        return {
+            "chat_id": chat_id, "before": before, "boundary": boundary_prompt,
+            "answer": answer, "last": last, "fork_id": fork_id, "calls": calls, "fork": fork,
+        }
+
+    def file_rewind_request(self, chat_id, event_id):
+        preview = self.client.post(f"/api/chats/{chat_id}/rewind/preview", json={
+            "event_id": event_id, "mode": "conversation-and-files",
+        })
+        self.assertEqual(preview.status_code, 200, preview.text)
+        return {
+            "request_id": str(uuid.uuid4()), "event_id": event_id,
+            "revision": preview.json()["revision"], "mode": "conversation-and-files",
+        }
+
+    def test_file_rewind_is_limited_to_checkpointed_points_and_restores_before_fork(self):
+        seeded = self.seed_checkpointed_chat()
+        chat_id, before, boundary = seeded["chat_id"], seeded["before"], seeded["boundary"]
+        FakeClient.rewinds, FakeClient.rewind_error = [], None
+        with patch.object(fake_sdk, "fork_session", seeded["fork"], create=True):
+            points = self.client.get(f"/api/chats/{chat_id}/rewind-points").json()["points"]
+            self.assertEqual(
+                [(p["event_id"], p["can_restore_files"]) for p in points],
+                [(before, False), (boundary, True), (seeded["last"], True)],
+            )
+            too_early = self.client.post(f"/api/chats/{chat_id}/rewind/preview", json={
+                "event_id": before, "mode": "conversation-and-files",
+            })
+            self.assertEqual(too_early.status_code, 409)
+            preview = self.client.post(f"/api/chats/{chat_id}/rewind/preview", json={
+                "event_id": boundary, "mode": "conversation-and-files",
+            })
+            self.assertEqual(preview.status_code, 200, preview.text)
+            self.assertTrue(preview.json()["files_available"])
+            self.assertEqual(FakeClient.rewinds, [])
+            result = self.client.post(f"/api/chats/{chat_id}/rewind", json={
+                "request_id": str(uuid.uuid4()), "event_id": boundary,
+                "revision": preview.json()["revision"], "mode": "conversation-and-files",
+            })
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(FakeClient.rewinds, [boundary])
+            self.assertEqual(seeded["calls"], [(chat_id, seeded["answer"])])
+            self.assertEqual(result.json()["result"]["new_chat_id"], seeded["fork_id"])
+
+    def test_failed_file_rewind_is_explicit_and_keeps_the_conversation(self):
+        seeded = self.seed_checkpointed_chat()
+        chat_id = seeded["chat_id"]
+        FakeClient.rewinds, FakeClient.rewind_error = [], RuntimeError("cli rewind failed")
+        with patch.object(fake_sdk, "fork_session", seeded["fork"], create=True):
+            request = self.file_rewind_request(chat_id, seeded["boundary"])
+            failed = self.client.post(f"/api/chats/{chat_id}/rewind", json=request)
+            FakeClient.rewind_error = None
+            self.assertEqual(failed.status_code, 503, failed.text)
+            self.assertEqual(seeded["calls"], [])
+            self.assertEqual(FakeClient.rewinds, [])
+            self.assertEqual(len(self.client.get(f"/api/chats/{chat_id}").json()), 4)
+
+    def test_steering_is_gated_by_the_chat_provider_capability(self):
+        manager = self.backend.claude_manager
+        claude_chat, other_chat = self.create_chat(), self.create_chat()
+        jobs = {}
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute("UPDATE chats SET provider = 'codex' WHERE id = ?", (other_chat,))
+            for name, chat_id in (("claude", claude_chat), ("codex", other_chat)):
+                jobs[name] = str(uuid.uuid4())
+                db.execute(
+                    "INSERT INTO chat_jobs (id, chat_id, status, owner_pid, runner, runtime_generation) "
+                    "VALUES (?, ?, 'running', ?, ?, ?)",
+                    (jobs[name], chat_id, os.getpid(), name, manager.generation),
+                )
+            db.commit()
+        responses = {
+            name: self.client.post(f"/api/chat/jobs/{job_id}/steer", json={
+                "request_id": str(uuid.uuid4()), "text": "guida",
+            }) for name, job_id in jobs.items()
+        }
+        # Claude reaches the runtime check (no active turn here); codex is refused by capability.
+        self.assertEqual(responses["claude"].status_code, 409)
+        self.assertEqual(responses["codex"].status_code, 409)
+        self.assertNotEqual(responses["claude"].json()["error"], responses["codex"].json()["error"])
+
     def test_history_projects_transcript_without_archived_usage(self):
         chat_id = self.create_chat()
         fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Riassunto", 1_700_000_000_000,
@@ -1133,7 +1442,13 @@ class ClaudeProviderTests(unittest.TestCase):
         content = FakeClient.prompts[-1]["message"]["content"]
         self.assertEqual(content[0]["source"]["media_type"], "image/png")
         self.assertEqual(content[-1], {"type": "text", "text": "ciao"})
-        _, response = self.send(chat_id, files={"files": ("doc.pdf", b"%PDF")})
+        job_id, response = self.send(chat_id, files={"files": ("doc.pdf", b"%PDF")})
+        self.assertEqual(response.status_code, 202)
+        self.wait_for_job(job_id)
+        content = FakeClient.prompts[-1]["message"]["content"]
+        self.assertEqual(content[0]["type"], "document")
+        self.assertEqual(content[0]["source"]["media_type"], "application/pdf")
+        _, response = self.send(chat_id, files={"files": ("foto.avif", b"AVIF")})
         self.assertEqual(response.status_code, 400)
 
     def test_reasoning_effort_is_validated_persisted_and_sent_to_sdk(self):

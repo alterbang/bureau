@@ -52,6 +52,15 @@ class RewindService:
             raise RuntimeError("modulo Copilot non disponibile")
         return module
 
+    def chat_module(self, chat_id):
+        row = self.get_db().execute(
+            "SELECT provider FROM chats WHERE id = ?", (chat_id,),
+        ).fetchone()
+        module = self.provider_registry.module(row["provider"] if row else "copilot")
+        if module is None:
+            raise RuntimeError("modulo provider della chat non disponibile")
+        return module
+
     @staticmethod
     def point_payload(point):
         return {
@@ -355,10 +364,10 @@ class RewindService:
                             "api.rewind.runtimeCannotRestoreFiles",
                         ),
                     }), 409
-                module = self.copilot_module()
+                module = self.chat_module(chat_id)
                 preview_result = self.run_sdk_operation(
                     lambda: module.preview_rewind(chat_id, data["event_id"]),
-                    timeout=35,
+                    timeout=35, runner=module.runner_id,
                 )
                 files, preview_digest = self.file_preview_payload(preview_result)
                 if not files["available"]:
@@ -478,10 +487,10 @@ class RewindService:
                     "error": localized_message("api.rewind.chatChanged"),
                 }), 409
             if data["mode"] == "conversation-and-files":
-                module = self.copilot_module()
+                module = self.chat_module(chat_id)
                 current_preview = self.run_sdk_operation(
                     lambda: module.preview_rewind(chat_id, data["event_id"]),
-                    timeout=35,
+                    timeout=35, runner=module.runner_id,
                 )
                 files, current_preview_digest = self.file_preview_payload(current_preview)
                 if (
@@ -533,10 +542,10 @@ class RewindService:
                     return ServicePayload({
                         "error": localized_message("api.rewind.chatChanged"),
                     }), 409
-                module = self.copilot_module()
+                module = self.chat_module(chat_id)
                 locked_preview = self.run_sdk_operation(
                     lambda: module.preview_rewind(chat_id, data["event_id"]),
-                    timeout=35,
+                    timeout=35, runner=module.runner_id,
                 )
                 locked_files, locked_preview_digest = self.file_preview_payload(
                     locked_preview,
@@ -628,6 +637,12 @@ class RewindService:
                         "SELECT * FROM chats WHERE id = ?", (chat_id,),
                     ).fetchone()
                     module = self.provider_registry.module(source["provider"])
+                    if data["mode"] == "conversation-and-files":
+                        # Files are restored first: a failure leaves the conversation untouched.
+                        self.run_sdk_operation(
+                            lambda: module.restore_files(chat_id, data["event_id"]),
+                            timeout=140, runner=module.runner_id,
+                        )
                     new_id = module.fork_rewind(chat_id, point["fork_boundary"])
                     db.execute(
                         "INSERT INTO chats (id, title, created_at, provider, working_directory, "

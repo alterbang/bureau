@@ -1163,7 +1163,6 @@ class JobRuntimeService:
         return response, status
 
     def steer_job(self, job_id, data):
-        sdk_manager = self.runtime_for("sdk")
         if not self.valid_session_id(job_id):
             return ServicePayload({
                 "error": localized_message("api.job.invalidId"),
@@ -1189,12 +1188,13 @@ class JobRuntimeService:
             return ServicePayload({
                 "error": localized_message("api.job.notFound"),
             }), 404
-        if row["status"] != "running" or row["runner"] != "sdk":
+        db = self.get_db()
+        provider = self.chat_provider(db, row["chat_id"])
+        if row["status"] != "running" or not self.provider_supports(provider, "steering"):
             return ServicePayload({
                 "error": localized_message("api.job.steeringSdkOnly"),
             }), 409
-        db = self.get_db()
-        provider = self.chat_provider(db, row["chat_id"])
+        sdk_manager = self.runtime_for(row["runner"])
         error = self.provider_disabled_error(db, provider)
         if error:
             return error
@@ -1255,11 +1255,11 @@ class JobRuntimeService:
                 "error": localized_message("api.job.runtimeUncertainNoRetry"),
             }), 503
         try:
-            module = self.provider_registry.module("copilot")
+            module = self.provider_registry.module(provider)
             if module is None:
-                raise LocalizedRuntimeError("api.statistics.copilotUnavailable")
+                raise LocalizedRuntimeError("api.runtime.sdkUnavailable")
             sdk_id = sdk_manager.run(
-                lambda: module.steer_turn(job_id, request_id, content),
+                lambda: module.call("steer_turn", job_id, request_id, content),
                 timeout=self.steering_timeout,
             )
         except TimeoutError:
