@@ -133,6 +133,9 @@ class SettingsService:
         return {"providers": providers}, 200
 
     def autoname_settings(self, db, method, data=None):
+        capabilities = tuple(
+            definition[1] for definition in self.SERVICE_TASKS.values()
+        )
         if method == "GET":
             tasks = {}
             for task, (setting_key, capability, label) in self.SERVICE_TASKS.items():
@@ -157,13 +160,59 @@ class SettingsService:
                     "provider": selected,
                     "providers": self._service_task_providers(db, capability),
                 }
-            return {"runner": tasks["autoname"]["provider"], "tasks": tasks}, 200
+            providers = self._service_task_providers(db, capabilities)
+            selected = next(
+                (
+                    task["provider"] for task in tasks.values()
+                    if task["provider"]
+                ),
+                None,
+            )
+            return {
+                "runner": tasks["autoname"]["provider"],
+                "tasks": tasks,
+                "service": {
+                    "provider": selected,
+                    "providers": providers,
+                },
+            }, 200
 
         if not isinstance(data, dict):
             return {
                 "error": localized_message("api.providers.invalidTaskSetting"),
             }, 400
         task = data.get("task", "autoname" if "runner" in data else None)
+        if task == "service":
+            providers = self._service_task_providers(db, capabilities)
+            provider = data.get("provider")
+            if provider is not None and not any(
+                candidate["id"] == provider for candidate in providers
+            ):
+                return {
+                    "error": localized_message(
+                        "api.providers.taskProviderUnsupported",
+                    ),
+                }, 400
+            if provider is None:
+                db.executemany(
+                    "DELETE FROM bureau_settings WHERE key = ?",
+                    (
+                        (setting_key,)
+                        for setting_key, _, _ in self.SERVICE_TASKS.values()
+                    ),
+                )
+            else:
+                db.executemany(
+                    "INSERT INTO bureau_settings (key, value) VALUES (?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (
+                        (setting_key, provider)
+                        for setting_key, _, _ in self.SERVICE_TASKS.values()
+                    ),
+                )
+            db.commit()
+            return {"ok": True, "task": task, "provider": provider}, 200
+
         if task not in self.SERVICE_TASKS:
             return {
                 "error": localized_message("api.providers.invalidServiceTask"),
@@ -200,16 +249,21 @@ class SettingsService:
             **({"runner": provider} if task == "autoname" else {}),
         }, 200
 
-    def _service_task_providers(self, db, capability):
+    def _service_task_providers(self, db, capabilities):
         if not self.provider_registry:
             return []
+        if isinstance(capabilities, str):
+            capabilities = (capabilities,)
         providers = []
         for provider in self.provider_registry.ids():
             if provider not in self.providers:
                 continue
             definition = self.provider_registry.definition(provider)
             if (
-                definition and capability in definition.capabilities
+                definition and all(
+                    capability in definition.capabilities
+                    for capability in capabilities
+                )
                 and not self.provider_enabled_error(db, provider)
             ):
                 providers.append({

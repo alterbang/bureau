@@ -13,46 +13,42 @@ export function createServiceTaskSettings({ document, window, fetch, readApiResp
       if (!response.ok) throw new Error(data.error || window.bureauI18n.t("common.httpError", { status: response.status }));
       serviceTaskSettings.length = 0;
       serviceTaskSettingsContainer.replaceChildren();
-      for (const [task, taskData] of Object.entries(data.tasks || {})) {
-        if (!taskData || typeof taskData.label !== "string"
-            || !Array.isArray(taskData.providers)) {
-          throw new Error(window.bureauI18n.t("settings.tasks.invalid"));
-        }
-        const label = document.createElement("label");
-        label.className = "model-select";
-        label.textContent = taskData.label;
-        const select = document.createElement("select");
-        select.setAttribute("aria-label", taskData.label);
-        const status = document.createElement("p");
-        status.setAttribute("role", "status");
-        status.setAttribute("aria-live", "polite");
-        label.appendChild(select);
-        serviceTaskSettingsContainer.append(label, status);
-        const setting = { task, select, status };
-        serviceTaskSettings.push(setting);
-        select.addEventListener("change", () => saveServiceTaskSetting(setting));
-        select.replaceChildren(new Option(
-          window.bureauI18n.t("settings.tasks.noProviderOption"), "",
-        ));
-        for (const provider of taskData.providers) {
-          select.add(new Option(provider.label, provider.id));
-        }
-        if (taskData.provider && !taskData.providers.some(
-          (provider) => provider.id === taskData.provider,
-        )) {
-          select.add(new Option(
-            window.bureauI18n.t("settings.tasks.providerUnavailable", {
-              provider: taskData.provider,
-            }), taskData.provider, false, true,
-          ));
-        }
-        select.value = taskData.provider || "";
-        status.textContent = taskData.provider
-          ? window.bureauI18n.t("settings.tasks.providerSelected", {
-            provider: select.selectedOptions[0].textContent,
-          })
-          : window.bureauI18n.t("settings.tasks.noProvider");
+      const taskData = data.service;
+      if (!taskData || typeof taskData.label !== "string"
+          || !Array.isArray(taskData.providers)) {
+        throw new Error(window.bureauI18n.t("settings.tasks.invalid"));
       }
+      const label = document.createElement("label");
+      label.className = "model-select";
+      label.textContent = taskData.label;
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", taskData.label);
+      const status = document.createElement("p");
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      status.hidden = true;
+      label.appendChild(select);
+      serviceTaskSettingsContainer.append(label, status);
+      const setting = { select, status };
+      serviceTaskSettings.push(setting);
+      select.addEventListener("change", () => saveServiceTaskSetting(setting));
+      select.replaceChildren(new Option(
+        window.bureauI18n.t("settings.tasks.noProviderOption"), "",
+      ));
+      for (const provider of taskData.providers) {
+        select.add(new Option(provider.label, provider.id));
+      }
+      if (taskData.provider && !taskData.providers.some(
+        (provider) => provider.id === taskData.provider,
+      )) {
+        select.add(new Option(
+          window.bureauI18n.t("settings.tasks.providerUnavailable", {
+            provider: taskData.provider,
+          }), taskData.provider, false, true,
+        ));
+      }
+      select.value = taskData.provider || "";
+      return setting;
     } catch (error) {
       serviceTaskSettingsContainer.replaceChildren();
       const status = document.createElement("p");
@@ -65,13 +61,14 @@ export function createServiceTaskSettings({ document, window, fetch, readApiResp
 
   async function saveServiceTaskSetting(setting) {
     setting.select.disabled = true;
+    setting.status.hidden = false;
     setting.status.textContent = window.bureauI18n.t("settings.status.saving");
     try {
       const response = await fetch("/api/autoname/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json", "X-Bureau-Request": "1" },
         body: JSON.stringify({
-          task: setting.task,
+          task: "service",
           provider: setting.select.value || null,
         }),
       });
@@ -81,11 +78,20 @@ export function createServiceTaskSettings({ document, window, fetch, readApiResp
       }
       const data = await readApiResponse(response);
       if (!response.ok) throw new Error(data.error || window.bureauI18n.t("common.httpError", { status: response.status }));
-      setting.status.textContent = window.bureauI18n.t("settings.status.saved");
+      setting.status.textContent = "";
+      setting.status.hidden = true;
     } catch (error) {
-      const message = error.message;
-      await loadAutonameSettings();
-      setting.status.textContent = message;
+      const restored = await loadAutonameSettings();
+      if (restored) {
+        restored.status.textContent = error.message;
+        restored.status.hidden = false;
+      } else {
+        const status = document.createElement("p");
+        status.setAttribute("role", "status");
+        status.setAttribute("aria-live", "polite");
+        status.textContent = error.message;
+        serviceTaskSettingsContainer.appendChild(status);
+      }
     } finally {
       setting.select.disabled = false;
     }
