@@ -29,6 +29,8 @@ function element() {
   return {
     children: [],
     listeners: {},
+    textContent: "",
+    hidden: false,
     append(...children) { this.children.push(...children); },
     appendChild(child) { this.children.push(child); },
     addEventListener(type, callback) { this.listeners[type] = callback; },
@@ -39,18 +41,13 @@ function element() {
 const taskContainer = element();
 const elements = new Map([["serviceTaskSettings", taskContainer]]);
 let settings = {
-  autoname: {
-    label: "Provider per i titoli",
-    provider: null,
-    providers: [{ id: "studio", label: "Copilot Studio" }],
-  },
-  commit_message: {
-    label: "Provider per i messaggi di commit",
-    provider: null,
-    providers: [{ id: "studio", label: "Copilot Studio" }],
-  },
+  label: "Provider",
+  provider: null,
+  providers: [{ id: "studio", label: "Copilot Studio" }],
 };
 const writes = [];
+let saveError = null;
+let loadError = null;
 const context = {
   document: {
     getElementById: (id) => elements.get(id) || element(),
@@ -61,29 +58,27 @@ const context = {
     location: { href: "" },
     bureauI18n: { t: (key, parameters = {}) => key === "settings.tasks.noProviderOption"
       ? "Nessun provider assegnato"
-      : key === "settings.tasks.noProvider"
-        ? "Nessun provider assegnato."
-        : key === "settings.status.saving"
-          ? "Salvataggio..."
-          : key === "settings.status.saved"
-            ? "Impostazione salvata."
-            : key === "settings.tasks.providerUnavailable"
-              ? `${parameters.provider} (non disponibile)`
-              : key === "settings.tasks.providerSelected"
-                ? `Provider ${parameters.provider} selezionato.`
-                : key },
+      : key === "settings.status.saving"
+        ? "Salvataggio..."
+        : key === "settings.tasks.providerUnavailable"
+          ? `${parameters.provider} (non disponibile)`
+          : key },
   },
   async fetch(url, options = {}) {
     assert.equal(url, "/api/autoname/settings");
     if (options.method === "PUT") {
       const body = JSON.parse(options.body);
       writes.push(body);
-      settings[body.task].provider = body.provider;
+      if (saveError) return { status: 400, ok: false, async json() { return { error: saveError }; } };
+      settings.provider = body.provider;
+    }
+    if (options.method !== "PUT" && loadError) {
+      return { status: 500, ok: false, async json() { return { error: loadError }; } };
     }
     return {
       status: 200,
       ok: true,
-      async json() { return { tasks: settings }; },
+      async json() { return { service: settings }; },
     };
   },
   async readApiResponse(response) { return response.json(); },
@@ -93,23 +88,32 @@ const context = {
   const { createServiceTaskSettings } = await import("../static/modules/service-task-settings.js");
   const { loadAutonameSettings } = createServiceTaskSettings(context);
   await loadAutonameSettings();
-  assert.equal(taskContainer.children.length, 4);
+  assert.equal(taskContainer.children.length, 2);
   const autoname = taskContainer.children[0].children[0];
-  const commit = taskContainer.children[2].children[0];
-  assert.equal(taskContainer.children[0].textContent, "Provider per i titoli");
-  assert.equal(taskContainer.children[2].textContent, "Provider per i messaggi di commit");
+  assert.equal(taskContainer.children[0].textContent, "Provider");
   assert.deepEqual(autoname.options.map((option) => option.value), ["", "studio"]);
-  assert.deepEqual(commit.options.map((option) => option.value), ["", "studio"]);
   assert.equal(autoname.value, "");
-  assert.equal(commit.value, "");
+  assert.equal(taskContainer.children[1].textContent, "");
+  assert.equal(taskContainer.children[1].hidden, true);
 
   autoname.value = "studio";
   await autoname.listeners.change();
-  assert.deepEqual(writes[0], { task: "autoname", provider: "studio" });
-  commit.value = "";
-  await commit.listeners.change();
-  assert.deepEqual(writes[1], { task: "commit_message", provider: null });
-  console.log("Assegnazione indipendente dei compiti di servizio verificata");
+  assert.deepEqual(writes[0], { task: "service", provider: "studio" });
+  assert.equal(taskContainer.children[1].hidden, true);
+  assert.equal(taskContainer.children[1].textContent, "");
+
+  saveError = "Salvataggio non riuscito";
+  autoname.value = "";
+  await autoname.listeners.change();
+  assert.equal(taskContainer.children[0].children[0].value, "studio");
+  assert.equal(taskContainer.children[1].hidden, false);
+  assert.equal(taskContainer.children[1].textContent, saveError);
+
+  loadError = "Caricamento non riuscito";
+  await taskContainer.children[0].children[0].listeners.change();
+  assert.equal(taskContainer.children[0].textContent, loadError);
+  assert.equal(taskContainer.children[1].textContent, saveError);
+  console.log("Selezione unica dei compiti di servizio verificata");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

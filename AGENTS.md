@@ -57,6 +57,10 @@ Installation, configuration, and usage: [README](README.md).
 
 - Keep changes scoped to the request or active plan phase, without unrelated
   refactorings or fixes.
+- Leave editorial choices to the user: do not add unrequested UI copy,
+  explanatory text, or success confirmations. Ask before making substantive
+  editorial additions; retain necessary labels, errors, safety information,
+  and accessible feedback.
 - Language: code, identifiers, comments, and docstrings in English.
   Public user guides (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `CHANGELOG.md`) in English, with `README-it.md` kept in sync in Italian;

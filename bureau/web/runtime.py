@@ -2680,6 +2680,9 @@ def autoname_settings():
     )
     if status == 200 and request.method == "GET":
         language = current_language(get_db())
+        payload["service"]["label"] = LOCALE_SERVICE.translate(
+            "settings.task.service", language,
+        )
         for task_name, task in payload["tasks"].items():
             task["label"] = LOCALE_SERVICE.translate(
                 f"settings.task.{task_name}", language,
@@ -2689,6 +2692,11 @@ def autoname_settings():
                 provider["label"] = LOCALE_SERVICE.translate(
                     definition.label_key, language,
                 )
+        for provider in payload["service"]["providers"]:
+            definition = PROVIDER_REGISTRY.definition(provider["id"])
+            provider["label"] = LOCALE_SERVICE.translate(
+                definition.label_key, language,
+            )
     response = jsonify(payload)
     response.status_code = status
     if request.method == "GET" and status == 200:

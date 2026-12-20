@@ -123,6 +123,14 @@ class DirectLineSettingsTests(unittest.TestCase):
                 },
             },
         )
+        self.assertEqual(
+            response.json()["service"],
+            {
+                "label": "Provider",
+                "provider": None,
+                "providers": [{"id": "studio", "label": "Copilot Studio"}],
+            },
+        )
         self.assertEqual(response.headers["Cache-Control"], "private, no-store")
 
         updated = self.client.put(
@@ -156,6 +164,44 @@ class DirectLineSettingsTests(unittest.TestCase):
 
         anonymous = isolated_env.test_client(self.backend)
         self.assertEqual(anonymous.get("/api/autoname/settings").status_code, 401)
+
+    def test_service_task_setting_updates_both_task_providers(self):
+        updated = self.client.put(
+            "/api/autoname/settings",
+            json={"task": "service", "provider": "studio"},
+        )
+        self.assertEqual(updated.status_code, 200)
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            values = {
+                row["key"]: row["value"]
+                for row in db.execute(
+                    "SELECT key, value FROM bureau_settings "
+                    "WHERE key IN ('autoname_runner', 'commit_message_runner')"
+                )
+            }
+        self.assertEqual(
+            values,
+            {
+                "autoname_runner": "studio",
+                "commit_message_runner": "studio",
+            },
+        )
+
+        cleared = self.client.put(
+            "/api/autoname/settings",
+            json={"task": "service", "provider": None},
+        )
+        self.assertEqual(cleared.status_code, 200)
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM bureau_settings "
+                    "WHERE key IN ('autoname_runner', 'commit_message_runner')"
+                ).fetchone()[0],
+                0,
+            )
 
     def test_service_task_requires_active_provider_and_can_be_unassigned(self):
         self.client.put(
