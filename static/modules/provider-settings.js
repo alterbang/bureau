@@ -88,8 +88,11 @@ function renderProviderComparison(providers) {
     service_commit_message: "provider.capability.serviceCommitMessage",
   };
   const modeLabels = { ask: "Ask", agent: "Agent", autopilot: "Autopilot", approve: "Approve" };
-  const modes = [...new Set(providers.flatMap((provider) => provider.modes))];
-  const capabilities = [...new Set(providers.flatMap((provider) => provider.capabilities))];
+  const comparisonProviders = [...providers].sort((left, right) =>
+    right.modes.length + right.capabilities.length
+      - left.modes.length - left.capabilities.length);
+  const modes = [...new Set(comparisonProviders.flatMap((provider) => provider.modes))];
+  const capabilities = [...new Set(comparisonProviders.flatMap((provider) => provider.capabilities))];
   const table = document.getElementById("providerComparison");
   if (!providers.length) {
     table.replaceChildren();
@@ -101,7 +104,7 @@ function renderProviderComparison(providers) {
   featureHeader.scope = "col";
   featureHeader.textContent = window.bureauI18n.t("providers.comparison.feature");
   header.appendChild(featureHeader);
-  for (const provider of providers) {
+  for (const provider of comparisonProviders) {
     const cell = document.createElement("th");
     cell.scope = "col";
     cell.textContent = provider.label;
@@ -128,7 +131,7 @@ function renderProviderComparison(providers) {
     label.scope = "row";
     label.textContent = row.label;
     tr.appendChild(label);
-    for (const provider of providers) {
+    for (const provider of comparisonProviders) {
       const cell = document.createElement("td");
       const supported = row.supports(provider);
       cell.className = supported ? "provider-comparison-mark is-supported" : "provider-comparison-mark";

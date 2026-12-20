@@ -4,6 +4,7 @@ const translations = JSON.parse(fs.readFileSync("bureau/locales/it.json", "utf8"
 const html = fs.readFileSync("static/index.html", "utf8");
 const ids = ["copilot", "studio", "claude", "codex", "antigravity"];
 const labels = ["GitHub Copilot", "Copilot Studio", "Anthropic Claude", "OpenAI Codex", "Google Antigravity"];
+const comparisonLabels = ["GitHub Copilot", "OpenAI Codex", "Anthropic Claude", "Google Antigravity", "Copilot Studio"];
 const providers = ids.map((id, index) => ({
   id, label: labels[index], icon: `${id}.svg`,
   legacy_ids: id === "copilot" ? ["cli"] : [],
@@ -153,21 +154,21 @@ context = {
   assert.deepEqual(Array.from(tiles.children, (tile) => tile.children[1].textContent), labels);
   const [head, body] = comparison.children;
   assert.deepEqual(Array.from(head.children[0].children, (cell) => cell.textContent),
-    ["Funzionalità", ...labels]);
+    ["Funzionalità", ...comparisonLabels]);
   function comparisonRow(label) {
     return body.children.find((row) => row.children[0].textContent === label);
   }
   assert.deepEqual(Array.from(comparisonRow("Modalità Autopilot").children.slice(1),
     (cell) => cell.textContent), ["✓", "-", "-", "-", "-"]);
   assert.deepEqual(Array.from(comparisonRow("Generazione immagini").children.slice(1),
-    (cell) => cell.textContent), ["✓", "-", "-", "✓", "✓"]);
+    (cell) => cell.textContent), ["✓", "✓", "-", "✓", "-"]);
   const attachments = comparisonRow("Immagini allegate");
   assert.deepEqual(Array.from(attachments.children.slice(1),
-    (cell) => cell.textContent), ["✓", "-", "✓", "✓", "✓"]);
+    (cell) => cell.textContent), ["✓", "✓", "✓", "✓", "-"]);
   assert.match(attachments.children[1].className, /\bis-supported\b/);
-  assert.doesNotMatch(attachments.children[2].className, /\bis-supported\b/);
+  assert.doesNotMatch(attachments.children[5].className, /\bis-supported\b/);
   assert.equal(attachments.children[1].attributes["aria-label"], "Dichiarata");
-  assert.equal(attachments.children[2].attributes["aria-label"], "Non dichiarata");
+  assert.equal(attachments.children[5].attributes["aria-label"], "Non dichiarata");
   assert.equal(attachments.children[0].scope, "row");
   assert.deepEqual(requests[0], ["/api/providers", "GET"]);
   assert.match(html, /<select id="providerSelect" aria-label="Provider" data-i18n-attr="aria-label=provider.label" disabled><\/select>/);
@@ -196,7 +197,8 @@ context = {
   assert.equal(options[0].disabled, true);
   assert.equal(options[0].hidden, true);
   assert.equal(options[1].hidden, false);
-  assert.deepEqual(Array.from(head.children[0].children.slice(1), (cell) => cell.textContent), labels);
+  assert.deepEqual(Array.from(head.children[0].children.slice(1), (cell) => cell.textContent),
+    comparisonLabels);
   context.currentChatId = "existing";
   providerSelect.value = "copilot";
   toggles[1].checked = false;
@@ -240,13 +242,15 @@ context = {
   assert.equal(modeSelect.disabled, false);
   assert.equal(context.attachmentBtn.hidden, false);
   assert.equal(context.modelCatalogProvider, "nuovo");
-  assert.equal(comparison.children[0].children[0].children.at(-1).textContent, "<Nuovo>");
   const newRows = comparison.children[1].children;
   const newFeature = newRows.find((row) => row.children[0].textContent === "nuova_funzione");
   const newMode = newRows.find((row) => row.children[0].textContent === "Modalità speciale");
   assert.deepEqual(Array.from(newFeature.children.slice(1), (cell) => cell.textContent),
-    ["-", "-", "-", "-", "-", "✓"]);
-  assert.equal(newMode.children.at(-1).textContent, "✓");
+    ["-", "-", "-", "-", "✓", "-"]);
+  assert.equal(newMode.children[5].textContent, "✓");
+  assert.deepEqual(Array.from(comparison.children[0].children[0].children.slice(1),
+    (cell) => cell.textContent),
+  ["GitHub Copilot", "OpenAI Codex", "Anthropic Claude", "Google Antigravity", "<Nuovo>", "Copilot Studio"]);
 
   const { createSlashSuggestions } = await import("../static/modules/slash-suggestions.js");
   const input = element("input");
