@@ -281,6 +281,8 @@ class ChatSubmissionService:
                 attachments, args,
             )
             return ChatSubmissionResult(response=response)
+        if mode == "plan" and module.supports("plan"):
+            plan = True
         if not module.supports("copilot_sdk_runner"):
             self.cleanup_attachments(attachments)
             return self._json(

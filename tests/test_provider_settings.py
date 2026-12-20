@@ -71,7 +71,11 @@ class ProviderSettingsTests(unittest.TestCase):
         self.assertEqual(
             set(providers), {"copilot", "studio", "claude", "codex", "antigravity"},
         )
-        self.assertEqual(providers["copilot"]["modes"], ["ask", "agent", "autopilot"])
+        self.assertEqual(
+            providers["copilot"]["modes"],
+            ["ask", "agent", "plan", "autopilot"],
+        )
+        self.assertIn("plan", providers["copilot"]["capabilities"])
         self.assertIn("transfer", providers["copilot"]["capabilities"])
         self.assertEqual(
             [(providers[provider]["label"], providers[provider]["short_label"])

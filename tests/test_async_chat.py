@@ -320,7 +320,9 @@ class AsyncChatTests(unittest.TestCase):
         self.assertEqual(json.loads(row["permissions"]), ["all"])
 
     def test_stream_progress_plan_and_async_approval_without_mode_flag(self):
-        job_id, chat_id = self.start(stream=True, plan="true")
+        job_id, chat_id = self.start(
+            stream=True, mode="plan", permissions=json.dumps(["all"]),
+        )
         deadline = time.monotonic() + 2
         while time.monotonic() < deadline:
             job = self.client.get(f"/api/chat/jobs/{job_id}").json()

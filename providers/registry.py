@@ -162,7 +162,7 @@ BUILTIN_PROVIDERS = (
     ProviderDefinition(
         "copilot", "GitHub Copilot",
         "/api/providers/copilot/icon",
-        ("ask", "agent", "autopilot"),
+        ("ask", "agent", "plan", "autopilot"),
         frozenset({
             "bureau_mcp", "images", "image_generation", "text_files", "binary_files", "model_catalog",
             "image_generation_quality",

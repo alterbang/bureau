@@ -4,21 +4,24 @@ const translations = JSON.parse(fs.readFileSync("bureau/locales/it.json", "utf8"
 const html = fs.readFileSync("static/index.html", "utf8");
 const ids = ["copilot", "studio", "claude", "codex", "antigravity"];
 const labels = ["GitHub Copilot", "Copilot Studio", "Anthropic Claude", "OpenAI Codex", "Google Antigravity"];
-const comparisonLabels = ["GitHub Copilot", "OpenAI Codex", "Anthropic Claude", "Google Antigravity", "Copilot Studio"];
+const comparisonLabels = ["GitHub Copilot", "Anthropic Claude", "OpenAI Codex", "Google Antigravity", "Copilot Studio"];
 const providers = ids.map((id, index) => ({
   id, label: labels[index], icon: `${id}.svg`,
   legacy_ids: id === "copilot" ? ["cli"] : [],
   short_label: ["claude", "codex", "antigravity"].includes(id)
     ? { claude: "Claude", codex: "Codex", antigravity: "Antigravity" }[id] : null,
-  modes: id === "copilot" ? ["ask", "agent", "autopilot"]
-    : ["studio", "antigravity"].includes(id) ? ["agent"] : ["ask", "agent"],
+  modes: id === "copilot" ? ["ask", "agent", "plan", "autopilot"]
+    : ["studio", "antigravity"].includes(id) ? ["agent"]
+      : id === "claude" ? ["ask", "agent", "plan"] : ["ask", "agent"],
   mode_labels: id === "codex" ? { ask: "Ask (sola lettura)" } : {},
   statistics: id === "copilot" ? ["local", "model_prices"]
     : id === "codex" ? ["codex_account"] : [],
   capabilities: id === "studio" ? ["rename"]
     : ["permissions", "images", "text_files", "model_catalog",
       ...(id === "claude" ? [] : ["image_generation"]),
-      ...(id === "copilot" ? ["image_generation_quality"] : [])],
+      ...(id === "copilot" ? ["image_generation_quality", "copilot_sdk_runner"] : []),
+      ...(id === "copilot" || id === "claude" ? ["plan"] : []),
+      ...(id === "claude" ? ["rewind_fork"] : [])],
 }));
 class TestOption {
   constructor(text, value) { this.text = text; this.value = value; this.disabled = false; }
@@ -160,8 +163,14 @@ context = {
   }
   assert.deepEqual(Array.from(comparisonRow("Modalità Autopilot").children.slice(1),
     (cell) => cell.textContent), ["✓", "-", "-", "-", "-"]);
+  assert.deepEqual(Array.from(comparisonRow("Modalità plan").children.slice(1),
+    (cell) => cell.textContent), ["✓", "✓", "-", "-", "-"]);
+  assert.deepEqual(Array.from(comparisonRow("Piano").children.slice(1),
+    (cell) => cell.textContent), ["✓", "✓", "-", "-", "-"]);
+  assert.equal(comparisonRow("Copilot SDK runner"), undefined);
+  assert.equal(comparisonRow("rewind_fork"), undefined);
   assert.deepEqual(Array.from(comparisonRow("Generazione immagini").children.slice(1),
-    (cell) => cell.textContent), ["✓", "✓", "-", "✓", "-"]);
+    (cell) => cell.textContent), ["✓", "-", "✓", "✓", "-"]);
   const attachments = comparisonRow("Immagini allegate");
   assert.deepEqual(Array.from(attachments.children.slice(1),
     (cell) => cell.textContent), ["✓", "✓", "✓", "✓", "-"]);
@@ -173,6 +182,9 @@ context = {
   assert.deepEqual(requests[0], ["/api/providers", "GET"]);
   assert.match(html, /<select id="providerSelect" aria-label="Provider" data-i18n-attr="aria-label=provider.label" disabled><\/select>/);
   assert.doesNotMatch(html, /embedded/);
+  context.setProviderControls("copilot");
+  assert.deepEqual(Array.from(modeSelect.options, (option) => option.value),
+    ["ask", "agent", "plan", "autopilot"]);
   context.setProviderControls("antigravity");
   assert.deepEqual(Array.from(modeSelect.options, (option) => option.value), ["agent"]);
   assert.equal(modeSelect.disabled, false);
@@ -250,7 +262,7 @@ context = {
   assert.equal(newMode.children[5].textContent, "✓");
   assert.deepEqual(Array.from(comparison.children[0].children[0].children.slice(1),
     (cell) => cell.textContent),
-  ["GitHub Copilot", "OpenAI Codex", "Anthropic Claude", "Google Antigravity", "<Nuovo>", "Copilot Studio"]);
+  ["GitHub Copilot", "Anthropic Claude", "OpenAI Codex", "Google Antigravity", "<Nuovo>", "Copilot Studio"]);
 
   const { createSlashSuggestions } = await import("../static/modules/slash-suggestions.js");
   const input = element("input");

@@ -75,24 +75,25 @@ function renderProviderComparison(providers) {
     native_thread_metadata: "provider.capability.nativeThreadMetadata",
     transient_usage: "provider.capability.transientUsage",
     submission: "provider.capability.submission",
-    copilot_sdk_runner: "provider.capability.copilotSdkRunner",
     native_session_metadata: "provider.capability.nativeSessionMetadata",
     background_tasks: "provider.capability.backgroundTasks",
     turn_settings: "provider.capability.turnSettings",
     live_mcp: "provider.capability.liveMcp",
     steering: "provider.capability.steering",
     reasoning_effort: "chat.reasoning",
-    rewind_fork: "provider.capability.rewindFork",
     auto_tier_catalog: "provider.capability.autoTierCatalog",
     service_autoname: "provider.capability.serviceAutoname",
     service_commit_message: "provider.capability.serviceCommitMessage",
   };
   const modeLabels = { ask: "Ask", agent: "Agent", autopilot: "Autopilot", approve: "Approve" };
+  const comparisonCapabilities = (provider) =>
+    provider.capabilities.filter((capability) =>
+      !["copilot_sdk_runner", "rewind_fork"].includes(capability));
   const comparisonProviders = [...providers].sort((left, right) =>
-    right.modes.length + right.capabilities.length
-      - left.modes.length - left.capabilities.length);
+    right.modes.length + comparisonCapabilities(right).length
+      - left.modes.length - comparisonCapabilities(left).length);
   const modes = [...new Set(comparisonProviders.flatMap((provider) => provider.modes))];
-  const capabilities = [...new Set(comparisonProviders.flatMap((provider) => provider.capabilities))];
+  const capabilities = [...new Set(comparisonProviders.flatMap(comparisonCapabilities))];
   const table = document.getElementById("providerComparison");
   if (!providers.length) {
     table.replaceChildren();
