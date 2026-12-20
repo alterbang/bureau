@@ -1,6 +1,6 @@
 """Claude request and data normalization."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import re
 
@@ -15,6 +15,7 @@ class ClaudeChatRequest:
     servers: tuple = ()
     images: tuple = ()
     reasoning_effort: str | None = None
+    turn_settings: dict = field(default_factory=dict)
 
 
 CLAUDE_REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max")

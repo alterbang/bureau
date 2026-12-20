@@ -21,13 +21,32 @@ export function createChatHistoryRenderer({ messagesEl, window, getCurrentChatId
       if (message.role === "tool") {
         const activity = createJobActivityElement();
         const content = activity.querySelector(".activity-content");
+        const toolCallIds = [];
         let count = 0;
         do {
           showActivity(content, messages[index]);
+          const toolCallId = messages[index].data?.toolCallId;
+          if (typeof toolCallId === "string") toolCallIds.push(toolCallId);
           count += 1;
           if (messages[index + 1]?.role !== "tool") break;
           index += 1;
         } while (index < messages.length);
+        while (messages[index + 1]?.role === "subagent"
+          && toolCallIds.includes(messages[index + 1].parent_tool_use_id)) {
+          index += 1;
+          const subagent = messages[index];
+          const details = document.createElement("details");
+          details.className = "claude-subagent";
+          const summary = document.createElement("summary");
+          summary.textContent = window.bureauI18n.t("chat.subagent.title", {
+            agent: subagent.agent_id,
+          });
+          const transcript = document.createElement("div");
+          transcript.className = "subagent-transcript";
+          transcript.textContent = subagent.content;
+          details.append(summary, transcript);
+          content.append(details);
+        }
         activity.hidden = false;
         activity.querySelector("summary").textContent = window.bureauI18n.t(
           "chat.activity.summary", {

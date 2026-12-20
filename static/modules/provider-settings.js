@@ -6,7 +6,7 @@ export function providerDisplayName(provider, providerDefinition) {
 export function createProviderSettings({
   state, document, window, Option, providerDefinition, providerDisplayName,
   providerSupports, providerSelect, newChatBtn, permissionModeSelects,
-  modelSelect, reasoningSettings, attachmentBtn, attachmentPicker,
+  modelSelect, reasoningSettings, claudeTurnSettings, attachmentBtn, attachmentPicker,
   renderAttachmentPreviews, loadModels, openStatistics, updateChatBusyState,
   providersSettingsStatus, jsonRequest, showNotice,
 }) {
@@ -32,6 +32,10 @@ function setProviderControls(provider) {
     select.disabled = !providerSupports(provider, "permissions") || state.permissionModeSaving;
   });
   const supportsModels = providerSupports(provider, "model_catalog");
+  if (claudeTurnSettings) {
+    claudeTurnSettings.hidden = !providerSupports(provider, "turn_settings")
+      || !(state.currentChatId || state.pendingChatId);
+  }
   document.getElementById("modelSettings").hidden = !supportsModels;
   modelSelect.disabled = !supportsModels || state.modelCatalogReadyProvider !== provider;
   reasoningSettings.hidden = true;
@@ -72,6 +76,10 @@ function renderProviderComparison(providers) {
     transient_usage: "provider.capability.transientUsage",
     submission: "provider.capability.submission",
     copilot_sdk_runner: "provider.capability.copilotSdkRunner",
+    native_session_metadata: "provider.capability.nativeSessionMetadata",
+    background_tasks: "provider.capability.backgroundTasks",
+    turn_settings: "provider.capability.turnSettings",
+    live_mcp: "provider.capability.liveMcp",
   };
   const modeLabels = { ask: "Ask", agent: "Agent", autopilot: "Autopilot" };
   const modes = [...new Set(providers.flatMap((provider) => provider.modes))];

@@ -13,7 +13,10 @@ export function createJobState({ window, sessionStorage, activeJobs, chatContext
   function persistActiveJobs() {
     const storedJobs = [...activeJobs.values()].map((activeJob) => {
       const { progress, interactions, visibleSteers, ...storedJob } = activeJob;
-      if (progress) storedJob.progress = { tools: progress.tools || [] };
+      if (progress) storedJob.progress = {
+        tools: progress.tools || [], tasks: progress.tasks || [],
+        subagents: progress.subagents || [],
+      };
       return storedJob;
     });
     sessionStorage.setItem("copilot-pending-jobs", JSON.stringify(storedJobs));

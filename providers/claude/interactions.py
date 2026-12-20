@@ -40,7 +40,10 @@ class ClaudeInteractionTurn:
         await self.manager.run_db(write)
         self.manager.publish(self.job_id)
 
-    async def ask(self, question, choices, multi, descriptions):
+    async def ask(
+        self, question, choices, multi, descriptions, *,
+        allow_freeform=True, choice_labels=None,
+    ):
         if not self.job_id or self.closed or self.failure:
             raise LocalizedRuntimeError("provider.claude.interaction.unavailable")
         self.account_time()
@@ -57,7 +60,8 @@ class ClaudeInteractionTurn:
         payload = {
             "question": question, "choices": choices,
             "choice_descriptions": descriptions,
-            "allow_freeform": True, "multi_select": multi,
+            "allow_freeform": allow_freeform, "multi_select": multi,
+            "choice_labels": choice_labels or {},
         }
 
         def insert(db):

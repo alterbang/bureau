@@ -16,9 +16,12 @@ def session_file(chat_id, projects_dir, valid_session):
     return None
 
 
-def read_chat(chat_id, session_file, *, translate):
+def read_chat(chat_id, session_file, *, translate, logger):
     """Project the native Claude transcript into Bureau history format."""
-    from claude_agent_sdk import get_session_info, get_session_messages
+    from claude_agent_sdk import (
+        get_session_info, get_session_messages, get_subagent_messages,
+        list_subagents,
+    )
 
     path = session_file(chat_id)
     if path is None:
@@ -42,8 +45,28 @@ def read_chat(chat_id, session_file, *, translate):
                     "timestamp": entry.get("timestamp") or "",
                     "origin_kind": origin.get("kind") if isinstance(origin, dict) else None,
                 }
+    session_messages = get_session_messages(chat_id)
+    subagents_by_tool = {}
+    try:
+        directory = str(info.cwd) if info.cwd else None
+        for agent_id in list_subagents(chat_id, directory=directory):
+            for item in get_subagent_messages(
+                chat_id, agent_id, directory=directory,
+            ):
+                if item.type != "assistant" or not item.parent_tool_use_id:
+                    continue
+                payload = item.message if isinstance(item.message, dict) else {}
+                text = claude_message_text(payload.get("content"))
+                if text.strip():
+                    subagents_by_tool.setdefault(item.parent_tool_use_id, []).append({
+                        "role": "subagent", "agent_id": agent_id,
+                        "parent_tool_use_id": item.parent_tool_use_id,
+                        "content": text,
+                    })
+    except (OSError, RuntimeError, ValueError):
+        logger.exception("Impossibile leggere i subagent Claude per %s", chat_id)
     messages = []
-    for item in get_session_messages(chat_id):
+    for item in session_messages:
         payload = item.message if isinstance(item.message, dict) else {}
         metadata = transcript_metadata.get(item.uuid, {})
         timestamp = metadata.get("timestamp", "")
@@ -67,6 +90,21 @@ def read_chat(chat_id, session_file, *, translate):
         if thought:
             messages.append({"role": "thought", "content": thought, "model": None,
                              "ts": timestamp, "event_id": None})
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+            tool_id = block.get("id")
+            child_messages = subagents_by_tool.pop(tool_id, [])
+            if not child_messages:
+                continue
+            messages.append({
+                "role": "tool", "data": {
+                    "toolName": block.get("name", "Agent"),
+                    "toolCallId": tool_id,
+                    "arguments": block.get("input") if isinstance(block.get("input"), dict) else {},
+                },
+            })
+            messages.extend(child_messages)
         text = claude_message_text(content)
         if text.strip():
             messages.append({"role": "bot", "content": text, "model": payload.get("model"),

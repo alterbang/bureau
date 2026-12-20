@@ -97,6 +97,7 @@ export function createJobInteractions({ window, document, messagesEl, interactio
     const job = currentChatJob();
     const interaction = job?.interactions?.find((item) => item.status === "pending");
     const choices = interaction?.payload.choices || [];
+    const choiceLabels = interaction?.payload.choice_labels || {};
     if (!interaction || !choices.length) {
       interactionChoicesEl.replaceChildren();
       interactionChoicesEl.hidden = true;
@@ -105,7 +106,7 @@ export function createJobInteractions({ window, document, messagesEl, interactio
     }
     interactionChoicesEl.hidden = false;
     const descriptions = interaction.payload.choice_descriptions || {};
-    const signature = `${job.id}:${interaction.id}:${JSON.stringify([choices, descriptions])}`;
+    const signature = `${job.id}:${interaction.id}:${JSON.stringify([choices, descriptions, choiceLabels])}`;
     if (interactionChoicesEl.dataset.signature === signature) {
       interactionChoicesEl.querySelectorAll("button").forEach((button) => {
         button.disabled = interactionSubmissions.has(interaction.id)
@@ -131,8 +132,10 @@ export function createJobInteractions({ window, document, messagesEl, interactio
     for (const choice of choices) {
       const button = document.createElement("button");
       button.type = "button";
+      const label = choiceLabels[choice]
+        ? window.bureauI18n.t(choiceLabels[choice]) : choice;
       button.textContent = descriptions[choice]
-        ? `${choice} — ${descriptions[choice]}` : choice;
+        ? `${label} — ${descriptions[choice]}` : label;
       button.disabled = interactionSubmissions.has(interaction.id);
       if (submit) button.setAttribute("aria-pressed", "false");
       button.addEventListener("click", () => {

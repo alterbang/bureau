@@ -35,6 +35,54 @@ class ToolUseBlock:
 
 
 @dataclass
+class ToolResultBlock:
+    tool_use_id: str
+    content: object = None
+    is_error: bool = False
+
+
+@dataclass
+class UserMessage:
+    content: list
+
+
+@dataclass
+class TaskStartedMessage:
+    task_id: str
+    description: str
+    status: str = "running"
+
+
+@dataclass
+class TaskProgressMessage:
+    task_id: str
+    description: str
+    last_tool_name: str = None
+
+
+@dataclass
+class TaskUpdatedMessage:
+    task_id: str
+    status: str
+    patch: dict = field(default_factory=dict)
+
+
+@dataclass
+class TaskNotificationMessage:
+    task_id: str
+    status: str
+    summary: str
+
+
+@dataclass
+class HookEventMessage:
+    subtype: str
+    hook_event_name: str
+    data: dict = field(default_factory=dict)
+    uuid: str = None
+
+
+@dataclass
 class SystemMessage:
     subtype: str
     data: dict
@@ -95,6 +143,7 @@ class SessionMessage:
     uuid: str
     session_id: str
     message: dict = field(default_factory=dict)
+    parent_tool_use_id: str = None
 
 
 class FakeOptions:
@@ -106,6 +155,13 @@ class FakeClient:
     script = []
     created = []
     prompts = []
+    stopped_tasks = []
+    mcp_status = {"mcpServers": [{
+        "name": "files", "status": "failed", "error": "connection failed",
+        "config": {"headers": {"secret": "not for the UI"}},
+    }]}
+    mcp_toggles = []
+    mcp_reconnections = []
 
     def __init__(self, options):
         self.options = options
@@ -140,6 +196,21 @@ class FakeClient:
             {"value": "opus[1m]"}, {"value": "haiku"},
         ]}
 
+    async def get_context_usage(self):
+        return {"totalTokens": 7, "maxTokens": 100}
+
+    async def stop_task(self, task_id):
+        FakeClient.stopped_tasks.append(task_id)
+
+    async def get_mcp_status(self):
+        return FakeClient.mcp_status
+
+    async def toggle_mcp_server(self, server_name, enabled):
+        FakeClient.mcp_toggles.append((server_name, enabled))
+
+    async def reconnect_mcp_server(self, server_name):
+        FakeClient.mcp_reconnections.append(server_name)
+
 
 fake_sdk = types.ModuleType("claude_agent_sdk")
 fake_sdk.ClaudeAgentOptions = FakeOptions
@@ -148,19 +219,29 @@ fake_sdk.PermissionResultAllow = PermissionResultAllow
 fake_sdk.PermissionResultDeny = PermissionResultDeny
 fake_sdk.sessions = {}
 fake_sdk.messages = {}
+fake_sdk.subagents = {}
 fake_sdk.deleted = []
 fake_sdk.renamed = []
 fake_sdk.list_sessions = lambda: list(fake_sdk.sessions.values())
 fake_sdk.get_session_info = lambda session_id: fake_sdk.sessions.get(session_id)
 fake_sdk.get_session_messages = lambda session_id: fake_sdk.messages.get(session_id, [])
+fake_sdk.list_subagents = lambda session_id, directory=None: fake_sdk.subagents.get(session_id, [])
+fake_sdk.get_subagent_messages = lambda session_id, agent_id, directory=None: (
+    fake_sdk.subagents.get((session_id, agent_id), [])
+)
 fake_sdk.rename_session = lambda session_id, title: fake_sdk.renamed.append((session_id, title))
 fake_sdk.delete_session = lambda session_id: fake_sdk.deleted.append(session_id)
 fake_sdk.project_key_for_directory = lambda directory: "project-key"
 fake_types = types.ModuleType("claude_agent_sdk.types")
 for item in (TextBlock, ThinkingBlock, ToolUseBlock, SystemMessage, AssistantMessage,
+             ToolResultBlock, UserMessage, TaskStartedMessage, TaskProgressMessage,
+             TaskUpdatedMessage, TaskNotificationMessage, HookEventMessage,
              StreamEvent, ResultMessage):
     setattr(fake_types, item.__name__, item)
 fake_sdk.types = fake_types
+fake_types.TERMINAL_TASK_STATUSES = frozenset({
+    "completed", "failed", "stopped", "killed",
+})
 
 
 class ClaudeProviderTests(unittest.TestCase):
@@ -191,10 +272,14 @@ class ClaudeProviderTests(unittest.TestCase):
             self.addCleanup(item.stop)
         fake_sdk.sessions.clear()
         fake_sdk.messages.clear()
+        fake_sdk.subagents.clear()
         fake_sdk.deleted.clear()
         fake_sdk.renamed.clear()
         FakeClient.created.clear()
         FakeClient.prompts.clear()
+        FakeClient.stopped_tasks.clear()
+        FakeClient.mcp_toggles.clear()
+        FakeClient.mcp_reconnections.clear()
         FakeClient.script = []
         self.backend.claude_manager.models = None
         self.backend.claude_manager.session_costs.clear()
@@ -229,6 +314,81 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertFalse(imported.exists())
         with self.assertRaises((ValueError, json.JSONDecodeError)):
             module.validate_transfer_transcript(b"non-json\n")
+
+    def test_chat_turn_settings_are_validated_and_persisted(self):
+        chat_id = self.create_chat()
+        directory = Path(self.home.name) / "extra"
+        directory.mkdir()
+        payload = {
+            "max_budget_usd": 12.5,
+            "max_turns": 8,
+            "fallback_model": "claude-sonnet-4-5",
+            "add_dirs": [str(directory)],
+        }
+        response = self.client.put(
+            f"/api/chats/{chat_id}/turn-settings", json=payload,
+        )
+        self.assertEqual(response.status_code, 200)
+        settings = response.json()["settings"]
+        self.assertEqual(settings["max_budget_usd"], 12.5)
+        self.assertEqual(settings["max_turns"], 8)
+        self.assertEqual(settings["fallback_model"], "claude-sonnet-4-5")
+        self.assertEqual(settings["add_dirs"], [str(directory.resolve())])
+        self.assertEqual(
+            self.client.get(f"/api/chats/{chat_id}/turn-settings").json()["settings"],
+            settings,
+        )
+        invalid = dict(payload, max_turns=True)
+        self.assertEqual(self.client.put(
+            f"/api/chats/{chat_id}/turn-settings", json=invalid,
+        ).status_code, 400)
+        self.assertEqual(self.client.put(
+            f"/api/chats/{chat_id}/turn-settings",
+            json=dict(payload, add_dirs=[str(directory / "missing")]),
+        ).status_code, 400)
+
+    def test_turn_settings_translate_to_sdk_options(self):
+        from providers.claude.config import claude_options
+        from providers.claude.models import ClaudeChatRequest
+
+        options = claude_options(ClaudeChatRequest(
+            chat_id="chat", is_new=True, model="auto", mode="agent",
+            working_directory=self.home.name,
+            turn_settings={
+                "max_budget_usd": 5.5, "max_turns": 3,
+                "fallback_model": "claude-haiku-4-5",
+                "add_dirs": [self.home.name],
+            },
+        ), cli_bin="claude")
+        self.assertEqual(options.max_budget_usd, 5.5)
+        self.assertEqual(options.max_turns, 3)
+        self.assertEqual(options.fallback_model, "claude-haiku-4-5")
+        self.assertEqual(options.add_dirs, [self.home.name])
+
+    def test_live_mcp_operations_do_not_expose_config_or_change_saved_config(self):
+        chat_id = self.create_chat()
+        self.write_session(chat_id, [("user", "2026-01-01T10:00:00.000Z")])
+        status = self.client.get(f"/api/chats/{chat_id}/mcp-status")
+        self.assertEqual(status.status_code, 200)
+        self.assertEqual(status.json()["mcp_servers"], [{
+            "name": "files", "status": "failed", "error": "connection failed",
+        }])
+        toggle = self.client.put(
+            f"/api/chats/{chat_id}/mcp-servers/files/toggle",
+            json={"enabled": False},
+        )
+        self.assertEqual(toggle.status_code, 200)
+        self.assertEqual(FakeClient.mcp_toggles, [("files", False)])
+        reconnect = self.client.post(
+            f"/api/chats/{chat_id}/mcp-servers/files/reconnect",
+        )
+        self.assertEqual(reconnect.status_code, 200)
+        self.assertEqual(FakeClient.mcp_reconnections, ["files"])
+        with self.backend.DATABASE_SCOPE.open():
+            saved = self.backend.get_db().execute(
+                "SELECT mcp_servers FROM chats WHERE id = ?", (chat_id,),
+            ).fetchone()["mcp_servers"]
+        self.assertEqual(saved, "[]")
 
     def create_chat(self):
         response = self.client.post("/api/new-chat", json={"provider": "claude"})
@@ -316,7 +476,10 @@ class ClaudeProviderTests(unittest.TestCase):
     def test_job_normalizes_stream_tools_thoughts_and_records_cost(self):
         chat_id = self.create_chat()
         FakeClient.script = [
-            SystemMessage("init", {"session_id": chat_id}),
+            SystemMessage("init", {
+                "session_id": chat_id, "slash_commands": ["compact"],
+                "skills": ["review"], "tools": ["Read"],
+            }),
             StreamEvent("e1", chat_id, {"type": "message_start", "message": {"id": "msg_1"}}),
             StreamEvent("e2", chat_id, {"type": "content_block_delta",
                                         "delta": {"type": "thinking_delta", "thinking": "Penso"}}),
@@ -349,6 +512,13 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertEqual(job["progress"]["thoughts"],
                          [{"id": "msg_1-thinking", "content": "Penso al piano"}])
         self.assertEqual(job["progress"]["tools"][0]["data"]["toolName"], "Bash")
+        self.assertEqual(job["progress"]["context"], {
+            "current_tokens": 7, "token_limit": 100,
+        })
+        metadata = self.backend.PROVIDER_REGISTRY.module("claude").session_metadata(chat_id)
+        self.assertEqual(metadata, {
+            "tools": ["Read"], "slash_commands": ["compact"], "skills": ["review"],
+        })
         options = FakeClient.created[0]
         self.assertEqual(options.session_id, chat_id)
         self.assertEqual(options.permission_mode, "bypassPermissions")
@@ -366,6 +536,85 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertNotIn("usage", stored)
         self.assertNotIn("message_usage", stored)
         self.assertNotIn("claude_turn_usage", tables)
+
+    def test_tool_results_match_shared_contract_and_truncate_content(self):
+        from providers.claude.models import ClaudeChatRequest
+
+        chat_id = self.create_chat()
+        FakeClient.script = [
+            AssistantMessage([ToolUseBlock("tool-1", "Read", {"file_path": "a.txt"})],
+                             "claude-test"),
+            UserMessage([ToolResultBlock("tool-1", "x" * 10001)]),
+            ResultMessage("success", False, chat_id, result="ok"),
+        ]
+        emitted = []
+        request = ClaudeChatRequest(
+            chat_id=chat_id, is_new=True, model="auto", mode="agent",
+            working_directory=self.home.name,
+        )
+        self.backend.claude_manager.run(lambda: self.backend.claude_manager.execute(
+            request, "leggi", emitted.append, job_id=str(uuid.uuid4()),
+        ))
+        self.assertEqual(emitted[0], {
+            "type": "tool.execution_start", "data": {
+                "toolName": "Read", "toolCallId": "tool-1",
+                "arguments": {"file_path": "a.txt"},
+            },
+        })
+        self.assertEqual(emitted[1]["type"], "tool.execution_complete")
+        self.assertEqual(emitted[1]["data"]["toolCallId"], "tool-1")
+        self.assertEqual(emitted[1]["data"]["toolName"], "Read")
+        self.assertTrue(emitted[1]["data"]["success"])
+        self.assertEqual(len(emitted[1]["data"]["result"]), 10001)
+        self.assertEqual(emitted[1]["data"]["result"][-1], "…")
+        self.assertIn({"type": "sdk.context", "context": {
+            "current_tokens": 7, "token_limit": 100,
+        }}, emitted)
+
+    def test_background_task_events_and_stop_operation(self):
+        from providers.claude.models import ClaudeChatRequest
+
+        chat_id = self.create_chat()
+        FakeClient.script = [
+            TaskStartedMessage("task-1", "Esegui test"),
+            TaskProgressMessage("task-1", "Esegui test", "Bash"),
+            TaskUpdatedMessage("task-1", "completed"),
+            TaskNotificationMessage("task-1", "completed", "Test completati"),
+            HookEventMessage("hook_started", "PreToolUse", uuid="hook-1"),
+            HookEventMessage("hook_response", "PreToolUse",
+                             {"output": "ok"}, uuid="hook-2"),
+            ResultMessage("success", False, chat_id, result="ok"),
+        ]
+        emitted = []
+        request = ClaudeChatRequest(
+            chat_id=chat_id, is_new=True, model="auto", mode="agent",
+            working_directory=self.home.name,
+        )
+        self.backend.claude_manager.run(lambda: self.backend.claude_manager.execute(
+            request, "esegui", emitted.append, job_id=str(uuid.uuid4()),
+        ))
+        self.assertEqual(
+            [event["type"] for event in emitted if event["type"].startswith("claude.task.")],
+            [
+                "claude.task.started", "claude.task.progress",
+                "claude.task.updated", "claude.task.notification",
+            ],
+        )
+        self.assertEqual(
+            [event["type"] for event in emitted if event["type"].startswith("tool.execution_")],
+            ["tool.execution_start", "tool.execution_complete"],
+        )
+        manager = self.backend.claude_manager
+        job_id = str(uuid.uuid4())
+        manager.clients[job_id] = FakeClient(FakeOptions())
+        manager.background_tasks[job_id] = {"task-2": {"status": "running"}}
+        response, status = self.backend.PROVIDER_REGISTRY.module("claude").stop_task(
+            job_id, "task-2",
+        )
+        self.assertEqual(status, 202)
+        self.assertEqual(FakeClient.stopped_tasks, ["task-2"])
+        manager.clients.pop(job_id)
+        manager.background_tasks.pop(job_id)
 
     def test_runtime_errors_and_foreign_sessions_are_explicit(self):
         chat_id = self.create_chat()
@@ -435,12 +684,62 @@ class ClaudeProviderTests(unittest.TestCase):
         self.wait_for_job(self.send(chat_id, mode="ask", permissions="[]")[0])
         self.assertEqual(FakeClient.created[-1].tools, [])
         self.assertEqual(FakeClient.created[-1].permission_mode, "dontAsk")
+        self.wait_for_job(self.send(chat_id, mode="approve")[0])
+        self.assertEqual(FakeClient.created[-1].permission_mode, "default")
+        self.assertTrue(callable(FakeClient.created[-1].can_use_tool))
         _, response = self.send(chat_id, mode="edit", permissions='["shell","write"]')
         self.assertEqual(response.status_code, 400)
         _, response = self.send(chat_id, mode="autopilot")
         self.assertEqual(response.status_code, 400)
         _, response = self.send(chat_id, plan="true")
         self.assertEqual(response.status_code, 400)
+
+    def test_approve_mode_auto_allows_only_read_tools_and_prompts_for_others(self):
+        manager = self.backend.claude_manager
+
+        class Turn:
+            answer = "Nega"
+
+            def __init__(self):
+                self.questions = []
+                self.delivered = []
+
+            async def ask(
+                self, question, choices, multi, descriptions, *,
+                allow_freeform=True, choice_labels=None,
+            ):
+                self.questions.append((
+                    question, choices, multi, descriptions, allow_freeform,
+                    choice_labels,
+                ))
+                return self.answer, "interaction"
+
+            async def deliver(self, ids):
+                self.delivered.extend(ids)
+
+        turn = Turn()
+        read = manager.run(lambda: manager._handle_tool(
+            turn, "approve", "Read", {"file_path": "a.txt"}, None,
+        ))
+        self.assertIsInstance(read, PermissionResultAllow)
+        self.assertEqual(turn.questions, [])
+        denied = manager.run(lambda: manager._handle_tool(
+            turn, "approve", "Write", {"file_path": "a.txt"}, None,
+        ))
+        self.assertIsInstance(denied, PermissionResultDeny)
+        self.assertEqual(denied.message, "User denied Write.")
+        self.assertEqual(turn.delivered, ["interaction"])
+        self.assertFalse(turn.questions[-1][4])
+        self.assertEqual(turn.questions[-1][1], ["allow", "deny"])
+        self.assertEqual(turn.questions[-1][5], {
+            "allow": "job.interaction.allow", "deny": "job.interaction.deny",
+        })
+        turn.answer = "allow"
+        allowed = manager.run(lambda: manager._handle_tool(
+            turn, "approve", "mcp__files__write", {"path": "a.txt"}, None,
+        ))
+        self.assertIsInstance(allowed, PermissionResultAllow)
+        self.assertEqual(len(turn.questions), 2)
 
     def test_history_projects_transcript_without_archived_usage(self):
         chat_id = self.create_chat()
@@ -510,6 +809,28 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertEqual(italian[1]["status_title"], "Notifica attività Claude")
         self.assertEqual(italian[1]["content"], text)
         self.assertEqual(italian[2]["content"], text)
+
+    def test_history_groups_subagent_messages_with_parent_tool(self):
+        chat_id = self.create_chat()
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Subagent", 1_700_000_000_000)
+        self.write_session(chat_id, [("tool-parent", "2026-01-01T10:00:00Z")])
+        fake_sdk.messages[chat_id] = [
+            SessionMessage("assistant", "tool-parent", chat_id, {"content": [
+                {"type": "tool_use", "id": "agent-call", "name": "Agent",
+                 "input": {"description": "Review"}},
+            ]}),
+        ]
+        fake_sdk.subagents[chat_id] = ["agent-1"]
+        fake_sdk.subagents[(chat_id, "agent-1")] = [
+            SessionMessage("assistant", "agent-message", chat_id, {"content": [
+                {"type": "text", "text": "Review completed"},
+            ]}, parent_tool_use_id="agent-call"),
+        ]
+        messages = self.client.get(f"/api/chats/{chat_id}").json()
+        self.assertEqual([message["role"] for message in messages], ["tool", "subagent"])
+        self.assertEqual(messages[0]["data"]["toolName"], "Agent")
+        self.assertEqual(messages[1]["parent_tool_use_id"], "agent-call")
+        self.assertEqual(messages[1]["content"], "Review completed")
 
     def test_sidebar_rename_delete_and_cwd_lock(self):
         chat_id = str(uuid.uuid4())

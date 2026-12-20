@@ -270,6 +270,9 @@ Avoid using the same session in Bureau and the CLI at once.
 Copilot’s **Fusion (Auto)** and **Fusion High (Auto)** are experimental.
 High can use more credits. Agent permissions vary by provider and are not
 a sandbox. Work only in trusted folders and review changes.
+Claude’s **Approve** mode asks before each write, shell, MCP or otherwise
+unclassified tool invocation; recognized read tools run without approval.
+Each approval applies to one invocation.
 
 ### Generate images
 

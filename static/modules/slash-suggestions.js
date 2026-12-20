@@ -1,4 +1,4 @@
-export function createSlashSuggestions({ input, slashSuggestions, document, autoResize, canUseMcpMentions, getMcpServers, getCurrentChatId, getCurrentChatProvider, getPendingChatId, getPendingChatProvider, providerSelect, providerSupports }) {
+export function createSlashSuggestions({ input, slashSuggestions, document, autoResize, canUseMcpMentions, getMcpServers, getCurrentChatId, getCurrentChatProvider, getCurrentChatMetadata, getPendingChatId, getPendingChatProvider, providerSelect, providerSupports }) {
   function updateSlashSuggestions() {
     const cursor = input.selectionStart;
     const beforeCursor = input.value.slice(0, cursor);
@@ -32,12 +32,21 @@ export function createSlashSuggestions({ input, slashSuggestions, document, auto
     const provider = getCurrentChatId()
       ? getCurrentChatProvider()
       : getPendingChatId() ? getPendingChatProvider() : providerSelect.value;
+    const nativeMetadata = providerSupports(provider, "native_session_metadata")
+      ? getCurrentChatMetadata?.() || {} : {};
+    const nativeCommands = [
+      ...(Array.isArray(nativeMetadata.slash_commands) ? nativeMetadata.slash_commands : []),
+      ...(Array.isArray(nativeMetadata.skills) ? nativeMetadata.skills : []),
+    ].filter((command) => typeof command === "string"
+      && /^[A-Za-z0-9._:-]{1,80}$/.test(command))
+      .map((command) => command.startsWith("/") ? command : `/${command}`);
     const rootCommands = [
       "/help",
       ...(providerSupports(provider, "image_generation") ? ["/image "] : []),
       ...(providerSupports(provider, "working_directory") ? ["/cwd"] : []),
       ...(providerSupports(provider, "git_commands") ? ["/git"] : []),
       "/autoname",
+      ...new Set(nativeCommands),
     ];
     const gitCommands = [
       "/git commit ", "/git pull", "/git push", "/git release", "/git status", "/git branch",

@@ -1,4 +1,5 @@
 export function createJobProgressRenderer({ window, document, messagesEl, interactionChoicesEl, activeJobs, chatContexts, abortBtn, abortBtnLabel, abortSubmissions, getCurrentChatId, getPendingChatId, getModelCatalogMetadata, providerSupports, renderJobImagesModule, addMessage, renderMarkdown, rememberJob, restoreThinkingState, createJobActivityElement, showActivityName, renderChatUsage, renderJobInteractions, renderInspector, jsonRequest, reconcileJob, showNotice, updateChatBusyState }) {
+  const taskStopSubmissions = new Set();
   function findJobThoughtElements(job) {
     return Array.from(messagesEl.children).filter(
       (element) => element.dataset.jobThought === job.id,
@@ -132,7 +133,9 @@ export function createJobProgressRenderer({ window, document, messagesEl, intera
     const hasContent = !!job.progress.content;
     const toolCount = job.progress.tools.length;
     const thoughts = Array.isArray(job.progress.thoughts) ? job.progress.thoughts : [];
-    activity.hidden = !toolCount;
+    const tasks = Array.isArray(job.progress.tasks) ? job.progress.tasks : [];
+    const subagents = Array.isArray(job.progress.subagents) ? job.progress.subagents : [];
+    activity.hidden = !toolCount && !tasks.length;
     const waitingForInteraction = (job.interactions || [])
       .some((interaction) => ["pending", "resolving"].includes(interaction.status));
     const isRunning = !["done", "error", "cancelled"].includes(job.status);
@@ -159,16 +162,80 @@ export function createJobProgressRenderer({ window, document, messagesEl, intera
     if (toolCount) summaryParts.push(window.bureauI18n.t(
       "chat.activity.tools", { count: toolCount },
     ));
+    if (tasks.length) summaryParts.push(window.bureauI18n.t(
+      "job.task.count", { count: tasks.length },
+    ));
     const summaryText = window.bureauI18n.t("chat.activity.summary", {
       details: summaryParts.length ? ` · ${summaryParts.join(" · ")}` : "",
     });
     if (summary.textContent !== summaryText) summary.textContent = summaryText;
     const content = activity.querySelector(".activity-content");
-    const toolsChanged = content.children.length !== toolCount
-      || job.progress.tools.some((name, index) => content.children[index].textContent !== name);
-    if (toolsChanged) {
+    const toolsSignature = JSON.stringify(job.progress.tools);
+    const tasksSignature = JSON.stringify(tasks);
+    const subagentsSignature = JSON.stringify(subagents);
+    if (content.dataset.toolsSignature !== toolsSignature
+        || content.dataset.tasksSignature !== tasksSignature
+        || content.dataset.subagentsSignature !== subagentsSignature) {
+      content.dataset.toolsSignature = toolsSignature;
+      content.dataset.tasksSignature = tasksSignature;
+      content.dataset.subagentsSignature = subagentsSignature;
       content.replaceChildren();
-      for (const name of job.progress.tools) showActivityName(content, name);
+      for (const tool of job.progress.tools) {
+        showActivityName(content, tool);
+        const toolCallId = tool?.data?.toolCallId;
+        for (const subagent of subagents.filter(
+          (item) => item.parent_tool_use_id === toolCallId,
+        )) {
+          const details = document.createElement("details");
+          details.className = "claude-subagent";
+          const title = document.createElement("summary");
+          title.textContent = window.bureauI18n.t("chat.subagent.title", {
+            agent: subagent.agent_id,
+          });
+          const transcript = document.createElement("div");
+          transcript.className = "subagent-transcript";
+          transcript.textContent = subagent.content;
+          details.append(title, transcript);
+          content.appendChild(details);
+        }
+      }
+      const provider = job.runner === "sdk" ? "copilot" : job.runner;
+      for (const task of tasks) {
+        const row = document.createElement("div");
+        row.className = "tool-activity claude-task-activity";
+        const label = document.createElement("span");
+        label.textContent = task.description || task.task_id;
+        if (task.last_tool_name) label.textContent += ` · ${task.last_tool_name}`;
+        row.appendChild(label);
+        if (providerSupports(provider, "background_tasks")
+            && ["pending", "running"].includes(task.status)) {
+          const stop = document.createElement("button");
+          stop.type = "button";
+          stop.textContent = window.bureauI18n.t("job.task.stop");
+          stop.setAttribute("aria-label", window.bureauI18n.t("job.task.stop"));
+          stop.disabled = taskStopSubmissions.has(task.task_id);
+          stop.addEventListener("click", async () => {
+            if (taskStopSubmissions.has(task.task_id)) return;
+            taskStopSubmissions.add(task.task_id);
+            stop.disabled = true;
+            try {
+              await jsonRequest(
+                `/api/chat/jobs/${job.id}/tasks/${encodeURIComponent(task.task_id)}/stop`,
+                "POST", {},
+              );
+              task.status = "stopping";
+              rememberJob(job);
+            } catch (error) {
+              showNotice(error.message);
+            } finally {
+              taskStopSubmissions.delete(task.task_id);
+              renderJobProgress(job);
+            }
+          });
+          row.appendChild(stop);
+        }
+        content.appendChild(row);
+      }
     }
     if (hasContent) {
       pending.classList.remove("thinking");

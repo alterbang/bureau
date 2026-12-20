@@ -631,9 +631,11 @@ class RewindService:
                     new_id = module.fork_rewind(chat_id, point["fork_boundary"])
                     db.execute(
                         "INSERT INTO chats (id, title, created_at, provider, working_directory, "
-                        "permissions, mode, model, mcp_servers, tool_permissions, reasoning_effort) "
+                        "permissions, mode, model, mcp_servers, tool_permissions, reasoning_effort, "
+                        "claude_turn_settings) "
                         "SELECT ?, title, ?, provider, working_directory, permissions, mode, model, "
-                        "mcp_servers, tool_permissions, reasoning_effort FROM chats WHERE id = ?",
+                        "mcp_servers, tool_permissions, reasoning_effort, claude_turn_settings "
+                        "FROM chats WHERE id = ?",
                         (new_id, self.normalize_timestamp(point["timestamp"]), chat_id),
                     )
                     self.store_operation(db, request_id, "succeeded", {

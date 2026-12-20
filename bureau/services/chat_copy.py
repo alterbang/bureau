@@ -105,14 +105,15 @@ class ChatCopyService:
                 """INSERT INTO chats
                    (id, title, created_at, permissions, model, provider,
                     working_directory, auto_tier, reasoning_effort, pending_plan,
-                    mcp_servers, tool_permissions, mode)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    mcp_servers, tool_permissions, mode, claude_turn_settings)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     copied_id, title, created_at, chat["permissions"],
                     chat["model"], provider, str(target_directory),
                     chat["auto_tier"], chat["reasoning_effort"],
                     chat["pending_plan"], chat["mcp_servers"],
                     chat["tool_permissions"], chat["mode"],
+                    chat["claude_turn_settings"],
                 ),
             )
             if provider in self.copilot_providers:

@@ -1,9 +1,39 @@
 export function createMcpSettings({
   state, document, window, fetch, mcpConfigList, parseMcpConfig, jsonRequest,
   readApiResponse, showNotice, updateSlashSuggestions,
+  providerSupports = () => false,
 }) {
+const mcpStatusLabels = {
+  connected: "mcp.live.status.connected",
+  pending: "mcp.live.status.pending",
+  failed: "mcp.live.status.failed",
+  "needs-auth": "mcp.live.status.needs-auth",
+  disabled: "mcp.live.status.disabled",
+  unknown: "mcp.live.status.unknown",
+};
+
 function renderMcpServers() {
   mcpConfigList.replaceChildren();
+  const chatId = state.currentChatId;
+  const supportsLiveMcp = Boolean(chatId && providerSupports(
+    state.currentChatProvider, "live_mcp",
+  ));
+  if (supportsLiveMcp) {
+    const liveControls = document.createElement("div");
+    liveControls.className = "mcp-live-controls";
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.textContent = window.bureauI18n.t("mcp.live.refresh");
+    refresh.disabled = state.mcpLiveLoading;
+    refresh.addEventListener("click", () => loadMcpStatus(chatId));
+    liveControls.appendChild(refresh);
+    if (state.mcpLiveError) {
+      const error = document.createElement("span");
+      error.textContent = state.mcpLiveError;
+      liveControls.appendChild(error);
+    }
+    mcpConfigList.appendChild(liveControls);
+  }
   for (const server of state.mcpServers) {
     const row = document.createElement("div");
     row.className = "mcp-row";
@@ -58,11 +88,109 @@ function renderMcpServers() {
         showNotice(err.message);
       }
     });
-    row.append(name, edit, enabled, remove);
+    row.append(name);
+    if (supportsLiveMcp) {
+      renderLiveControls(row, chatId, server.name);
+    }
+    row.append(edit, enabled, remove);
     mcpConfigList.append(row);
   }
+  if (supportsLiveMcp) {
+    for (const [serverName] of state.mcpLiveStatus) {
+      if (state.mcpServers.some((server) => server.name === serverName)) continue;
+      const row = document.createElement("div");
+      row.className = "mcp-row";
+      const name = document.createElement("span");
+      name.textContent = serverName;
+      row.appendChild(name);
+      renderLiveControls(row, chatId, serverName);
+      mcpConfigList.appendChild(row);
+    }
+  }
   if (!state.mcpServers.length) {
-    mcpConfigList.textContent = window.bureauI18n.t("mcp.empty");
+    const empty = document.createElement("span");
+    empty.textContent = window.bureauI18n.t("mcp.empty");
+    mcpConfigList.appendChild(empty);
+  }
+}
+
+function renderLiveControls(row, chatId, serverName) {
+  const liveStatus = state.mcpLiveStatus.get(serverName);
+  const status = document.createElement("span");
+  status.className = "mcp-live-status";
+  status.textContent = window.bureauI18n.t(
+    mcpStatusLabels[liveStatus?.status] || mcpStatusLabels.unknown,
+  );
+  if (liveStatus?.error) status.title = liveStatus.error;
+  row.appendChild(status);
+  const toggleLive = document.createElement("button");
+  toggleLive.type = "button";
+  toggleLive.textContent = window.bureauI18n.t(
+    liveStatus?.status === "disabled" ? "mcp.live.enable" : "mcp.live.disable",
+  );
+  toggleLive.disabled = state.mcpLiveLoading || !liveStatus;
+  toggleLive.addEventListener("click", async () => {
+    await updateMcpServer(chatId, serverName, "toggle", {
+      enabled: liveStatus.status === "disabled",
+    });
+  });
+  const reconnect = document.createElement("button");
+  reconnect.type = "button";
+  reconnect.textContent = window.bureauI18n.t("mcp.live.reconnect");
+  reconnect.disabled = state.mcpLiveLoading || !liveStatus;
+  reconnect.addEventListener("click", () => updateMcpServer(
+    chatId, serverName, "reconnect",
+  ));
+  row.append(toggleLive, reconnect);
+}
+
+async function loadMcpStatus(chatId) {
+  const requestId = ++state.mcpLiveRequest;
+  state.mcpLiveLoading = true;
+  state.mcpLiveError = null;
+  state.mcpLiveStatus = new Map();
+  renderMcpServers();
+  try {
+    const data = await jsonRequest(`/api/chats/${chatId}/mcp-status`, "GET");
+    if (requestId !== state.mcpLiveRequest || chatId !== state.currentChatId) return;
+    state.mcpLiveStatus = new Map(data.mcp_servers.map((server) => [
+      server.name, server,
+    ]));
+  } catch (error) {
+    if (requestId === state.mcpLiveRequest && chatId === state.currentChatId) {
+      state.mcpLiveError = error.message;
+      state.mcpLiveStatus = new Map();
+    }
+  } finally {
+    if (requestId === state.mcpLiveRequest) {
+      state.mcpLiveLoading = false;
+      renderMcpServers();
+    }
+  }
+}
+
+async function updateMcpServer(chatId, serverName, action, body) {
+  const requestId = ++state.mcpLiveRequest;
+  state.mcpLiveLoading = true;
+  state.mcpLiveError = null;
+  renderMcpServers();
+  try {
+    const endpoint = `/api/chats/${chatId}/mcp-servers/${encodeURIComponent(serverName)}/${action}`;
+    const data = await jsonRequest(endpoint, action === "toggle" ? "PUT" : "POST", body);
+    if (requestId === state.mcpLiveRequest && chatId === state.currentChatId) {
+      state.mcpLiveStatus = new Map(data.mcp_servers.map((server) => [
+        server.name, server,
+      ]));
+    }
+  } catch (error) {
+    if (requestId === state.mcpLiveRequest && chatId === state.currentChatId) {
+      state.mcpLiveError = error.message;
+    }
+  } finally {
+    if (requestId === state.mcpLiveRequest) {
+      state.mcpLiveLoading = false;
+      renderMcpServers();
+    }
   }
 }
 
@@ -97,5 +225,5 @@ document.getElementById("mcpForm").addEventListener("submit", async (event) => {
 });
 
 
-  return { renderMcpServers, loadMcpServers };
+  return { renderMcpServers, loadMcpServers, loadMcpStatus };
 }

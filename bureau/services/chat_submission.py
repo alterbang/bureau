@@ -189,7 +189,8 @@ class ChatSubmissionService:
         is_new = not (self.session_state_dir / chat_id).is_dir()
         row = db.execute(
             "SELECT model, pending_plan, tool_permissions, mcp_servers, "
-            "working_directory, provider, mode, auto_tier, reasoning_effort "
+            "working_directory, provider, mode, auto_tier, reasoning_effort, "
+            "claude_turn_settings "
             "FROM chats WHERE id = ?",
             (chat_id,),
         ).fetchone()

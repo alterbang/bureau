@@ -16,7 +16,9 @@ from starlette.requests import Request
 from bureau.core.async_host import AsyncHost
 from bureau.core.config import Config
 from bureau.core.db import connect_db
-from bureau.core.migrations import apply_migrations, migrate_schema_1, migrate_schema_2
+from bureau.core.migrations import (
+    apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
+)
 from bureau.web.http import as_response
 from providers.registry import BUILTIN_PROVIDERS
 
@@ -33,6 +35,7 @@ def initialize_runtime(config, app, host):
         [
             lambda db: migrate_schema_1(db, LOGGER),
             migrate_schema_2,
+            migrate_schema_3,
         ],
     )
     with closing(connect_db(config.db_path)) as db:

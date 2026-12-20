@@ -35,6 +35,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chat/jobs/<job_id>/abort [POST]",
     "/api/chat/jobs/<job_id>/interactions/<interaction_id>/resolve [POST]",
     "/api/chat/jobs/<job_id>/steer [POST]",
+    "/api/chat/jobs/<job_id>/tasks/<task_id>/stop [POST]",
     "/api/chat/events [GET]",
     "/api/chat/plan/approve [POST]",
     "/api/chat/plan/cancel [POST]",
@@ -46,6 +47,9 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chats/<chat_id>/copy [POST]",
     "/api/chats/<chat_id>/images/<path:filename> [GET]",
     "/api/chats/<chat_id>/mcp-servers [PUT]",
+    "/api/chats/<chat_id>/mcp-servers/<server_name>/toggle [PUT]",
+    "/api/chats/<chat_id>/mcp-servers/<server_name>/reconnect [POST]",
+    "/api/chats/<chat_id>/mcp-status [GET]",
     "/api/chats/<chat_id>/permissions [PUT]",
     "/api/chats/<chat_id>/pin [PUT]",
     "/api/chats/<chat_id>/queue [GET,POST]",
@@ -58,6 +62,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chats/<chat_id>/rewind/preview [POST]",
     "/api/chats/<chat_id>/send [POST]",
     "/api/chats/<chat_id>/title [PUT]",
+    "/api/chats/<chat_id>/turn-settings [GET,PUT]",
     "/api/chats/<chat_id>/tool-permissions [PUT]",
     "/api/claude/settings [GET]",
     "/api/codex/settings [GET]",
@@ -143,6 +148,14 @@ class HttpBehaviorTests(unittest.TestCase):
 
     def test_route_and_method_inventory_matches_flask_baseline(self):
         def verify(backend):
+            expected_routes = EXPECTED_ROUTE_METHODS.copy()
+            if "claude" not in backend.ACTIVE_PROVIDER_IDS:
+                expected_routes.difference_update({
+                    "/api/chat/jobs/<job_id>/tasks/<task_id>/stop [POST]",
+                    "/api/chats/<chat_id>/mcp-status [GET]",
+                    "/api/chats/<chat_id>/mcp-servers/<server_name>/toggle [PUT]",
+                    "/api/chats/<chat_id>/mcp-servers/<server_name>/reconnect [POST]",
+                })
             rules = [rule for router in backend.ROUTERS.values() for rule in router.routes]
             paths = [rule.path.replace("{", "<").replace(":path}", ">").replace("}", ">")
                      .replace("<filename>", "<path:filename>") for rule in rules]
@@ -153,7 +166,7 @@ class HttpBehaviorTests(unittest.TestCase):
                     f"{path} [{','.join(sorted(rule.methods - {'HEAD', 'OPTIONS'}))}]"
                     for rule, path in zip(rules, paths)
                 ] + ["/<path:filename> [GET]"],
-                EXPECTED_ROUTE_METHODS,
+                expected_routes,
             )
 
         verify(self.server.backend)

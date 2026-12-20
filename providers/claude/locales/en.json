@@ -5,6 +5,7 @@
   "provider.claude.error.streamCloseUnconfirmed": "Claude interruption was not confirmed; restart the service",
   "provider.claude.error.closeUnconfirmed": "Claude shutdown was not confirmed; restart the service",
   "provider.claude.short_label": "Claude",
+  "provider.claude.approve_mode": "Approve",
   "provider.claude.error.interrupted": "Claude processing was interrupted",
   "provider.claude.validation.plan": "Plan mode is not available with Claude",
   "provider.claude.validation.async": "Claude requires asynchronous submission",
@@ -24,5 +25,6 @@
   "provider.claude.interaction.cancelled": "Question cancelled",
   "provider.claude.interaction.expired": "Question expired",
   "provider.claude.interaction.invalid": "Invalid Claude question",
+  "provider.claude.task.unavailable": "Claude task is unavailable or has already ended",
   "provider.claude.history.taskNotification": "Claude task notification"
 }

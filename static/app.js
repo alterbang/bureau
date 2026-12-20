@@ -483,6 +483,7 @@ const { selectedPermissions, syncPermissions } = createChatPermissions({
 
 let providerToggles = [];
 const providersSettingsStatus = document.getElementById("providersSettingsStatus");
+const claudeTurnSettings = document.getElementById("claudeTurnSettings");
 let providerAvailability = null;
 let configuredProviders = null;
 let providerSettingsBusy = false;
@@ -506,9 +507,59 @@ const { defaultProviderMode, setProviderControls, setModeSelection, loadProvider
   },
   document, window, Option, providerDefinition, providerDisplayName, providerSupports,
   providerSelect, newChatBtn, permissionModeSelects, modelSelect, reasoningSettings,
+  claudeTurnSettings,
   attachmentBtn, attachmentPicker, renderAttachmentPreviews: () => renderAttachmentPreviews(), loadModels,
   openStatistics: (...args) => openStatistics(...args),
   updateChatBusyState: () => updateChatBusyState(), providersSettingsStatus, jsonRequest, showNotice,
+});
+
+let claudeTurnSettingsRequest = 0;
+async function loadClaudeTurnSettings(chatId) {
+  if (!providerSupports(chatProviders.get(chatId) || currentChatProvider, "turn_settings")) return;
+  const requestId = ++claudeTurnSettingsRequest;
+  const saveButton = document.querySelector("#claudeTurnSettingsForm button[type=submit]");
+  saveButton.disabled = true;
+  document.getElementById("claudeMaxBudget").value = "";
+  document.getElementById("claudeMaxTurns").value = "";
+  document.getElementById("claudeFallbackModel").value = "";
+  document.getElementById("claudeAddDirs").value = "";
+  try {
+    const data = await jsonRequest(`/api/chats/${chatId}/turn-settings`, "GET");
+    if (requestId !== claudeTurnSettingsRequest
+      || (chatId !== currentChatId && chatId !== pendingChatId)) return;
+    document.getElementById("claudeMaxBudget").value = data.settings.max_budget_usd ?? "";
+    document.getElementById("claudeMaxTurns").value = data.settings.max_turns ?? "";
+    document.getElementById("claudeFallbackModel").value = data.settings.fallback_model || "";
+    document.getElementById("claudeAddDirs").value = (data.settings.add_dirs || []).join("\n");
+  } catch (error) {
+    if (requestId === claudeTurnSettingsRequest
+      && (chatId === currentChatId || chatId === pendingChatId)) showNotice(error.message);
+  } finally {
+    if (requestId === claudeTurnSettingsRequest) saveButton.disabled = false;
+  }
+}
+
+document.getElementById("claudeTurnSettingsForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const chatId = currentChatId || pendingChatId;
+  if (!chatId) return;
+  const budgetValue = document.getElementById("claudeMaxBudget").value;
+  const turnsValue = document.getElementById("claudeMaxTurns").value;
+  const saveButton = event.currentTarget.querySelector("button[type=submit]");
+  saveButton.disabled = true;
+  try {
+    await jsonRequest(`/api/chats/${chatId}/turn-settings`, "PUT", {
+      max_budget_usd: budgetValue ? Number(budgetValue) : null,
+      max_turns: turnsValue ? Number(turnsValue) : null,
+      fallback_model: document.getElementById("claudeFallbackModel").value.trim() || null,
+      add_dirs: document.getElementById("claudeAddDirs").value
+        .split(/\r?\n/).map((directory) => directory.trim()).filter(Boolean),
+    });
+  } catch (error) {
+    showNotice(error.message);
+  } finally {
+    saveButton.disabled = false;
+  }
 });
 
 async function createNewChat(provider, mode) {
@@ -547,6 +598,7 @@ async function createNewChat(provider, mode) {
     renderChatHeaderTitle();
     sessionStorage.removeItem("copilot-current-chat");
     setProviderControls(provider);
+    void loadClaudeTurnSettings(data.chat_id);
     setModeSelection(provider, mode);
     if (providerSupports(provider, "permissions")) {
       syncPermissions(permissionModeSelects[0].value);
@@ -758,6 +810,7 @@ const { updateSlashSuggestions } = createSlashSuggestions({
   input, slashSuggestions, document, autoResize, canUseMcpMentions: () => canUseMcpMentions(),
   getMcpServers: () => mcpServers, getCurrentChatId: () => currentChatId,
   getCurrentChatProvider: () => currentChatProvider, getPendingChatId: () => pendingChatId,
+  getCurrentChatMetadata: () => listedChats.find((chat) => chat.id === currentChatId)?.native_metadata || {},
   getPendingChatProvider: () => pendingChatProvider, providerSelect, providerSupports,
 });
 
@@ -772,10 +825,16 @@ const { canUseMcpMentions, parseMcpConfig, selectedMcpServerIds, extractMcpMenti
   getPendingChatProvider: () => pendingChatProvider, chatProviders, providerSupports, permissionModeSelects,
 });
 
-const { renderMcpServers, loadMcpServers } = createMcpSettings({
-  state: { get mcpServers() { return mcpServers; }, set mcpServers(value) { mcpServers = value; } },
+const { renderMcpServers, loadMcpServers, loadMcpStatus } = createMcpSettings({
+  state: {
+    get mcpServers() { return mcpServers; }, set mcpServers(value) { mcpServers = value; },
+    get currentChatId() { return currentChatId; },
+    get currentChatProvider() { return currentChatProvider; },
+    mcpLiveStatus: new Map(), mcpLiveLoading: false, mcpLiveError: null,
+    mcpLiveRequest: 0,
+  },
   document, window, fetch, mcpConfigList, parseMcpConfig, jsonRequest,
-  readApiResponse, showNotice, updateSlashSuggestions,
+  readApiResponse, showNotice, updateSlashSuggestions, providerSupports,
 });
 
 const { loadSkills } = createSkillsSettings({
@@ -800,6 +859,7 @@ const { loadChatList, checkChatTransferUpdates } = createChatListLoader({
   setListedChats: (chats) => { listedChats = chats; },
   chatModels, chatProviders, chatAutoTiers, chatReasoningEfforts, chatUsages,
   chatModes, chatPlans, transientClaudeUsage, providerSupports,
+  updateSlashSuggestions,
   setModelControls, modelSelect, renderChatUsage, adoptRunningJob,
   renderChatList: (preserveFolders) => renderChatList(preserveFolders),
 });
@@ -976,6 +1036,8 @@ async function openChat(chatId, refresh = false) {
   currentChatProvider = provider;
   sessionStorage.setItem("copilot-current-chat", chatId);
   setProviderControls(currentChatProvider);
+  void loadMcpStatus(chatId);
+  void loadClaudeTurnSettings(chatId);
   if (providerSupports(provider, "permissions")) {
     syncPermissions(mode);
     chatModes.set(chatId, mode);

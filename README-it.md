@@ -280,6 +280,9 @@ Le opzioni **Fusion (Auto)** e **Fusion High (Auto)** di Copilot sono
 sperimentali. High può consumare più crediti. I permessi degli agenti
 variano in base al provider e non isolano il sistema. Lavora solo in
 cartelle fidate e controlla le modifiche.
+La modalità **Approve** di Claude chiede conferma per ogni scrittura, comando
+shell, tool MCP o strumento non classificato; i tool di lettura riconosciuti
+non la richiedono. Ogni approvazione vale per una sola operazione.
 
 ### Generare immagini
 

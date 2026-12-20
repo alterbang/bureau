@@ -75,7 +75,7 @@ class ApplicationFactoryTests(unittest.TestCase):
                 runtime.init_db()
                 with runtime.DATABASE_SCOPE.open():
                     self.assertEqual(
-                        runtime.get_db().execute("PRAGMA user_version").fetchone()[0], 2,
+                        runtime.get_db().execute("PRAGMA user_version").fetchone()[0], 3,
                     )
                     self.assertEqual(
                         runtime.get_db().execute(
@@ -162,7 +162,9 @@ from starlette.testclient import TestClient
 from werkzeug.security import generate_password_hash
 from bureau.core.config import Config
 from bureau.core.db import connect_db
-from bureau.core.migrations import apply_migrations, migrate_schema_1, migrate_schema_2
+from bureau.core.migrations import (
+    apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
+)
 from bureau.web.app import create_app
 
 with tempfile.TemporaryDirectory() as temporary:
@@ -173,7 +175,8 @@ with tempfile.TemporaryDirectory() as temporary:
     config.config_dir.mkdir(parents=True)
     config.auth_file.write_text(generate_password_hash("test"), encoding="utf-8")
     apply_migrations(config.db_path, [
-        lambda db: migrate_schema_1(db, logging.getLogger("test")), migrate_schema_2,
+        lambda db: migrate_schema_1(db, logging.getLogger("test")),
+        migrate_schema_2, migrate_schema_3,
     ])
     with closing(connect_db(config.db_path)) as db, db:
         db.executemany(
@@ -221,7 +224,9 @@ from pathlib import Path
 from starlette.testclient import TestClient
 from bureau.core.config import Config
 from bureau.core.db import connect_db
-from bureau.core.migrations import apply_migrations, migrate_schema_1, migrate_schema_2
+from bureau.core.migrations import (
+    apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
+)
 from bureau.web.app import create_app
 
 selected = sys.argv[1]
@@ -233,7 +238,8 @@ with tempfile.TemporaryDirectory() as temporary:
     )
     config.config_dir.mkdir(parents=True)
     apply_migrations(config.db_path, [
-        lambda db: migrate_schema_1(db, logging.getLogger("test")), migrate_schema_2,
+        lambda db: migrate_schema_1(db, logging.getLogger("test")),
+        migrate_schema_2, migrate_schema_3,
     ])
     with closing(connect_db(config.db_path)) as db, db:
         db.executemany(

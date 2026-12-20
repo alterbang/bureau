@@ -68,6 +68,28 @@
           <span data-i18n="chat.mode.bureau">Modalità Bureau</span>
           <select data-permission-mode disabled></select>
         </label>
+        <details id="claudeTurnSettings" class="claude-turn-settings" hidden>
+          <summary data-i18n="chat.claude.turnSettings">Impostazioni turno Claude</summary>
+          <form id="claudeTurnSettingsForm">
+            <label>
+              <span data-i18n="chat.claude.maxBudget">Spesa massima (USD)</span>
+              <input id="claudeMaxBudget" type="number" min="0.01" step="0.01">
+            </label>
+            <label>
+              <span data-i18n="chat.claude.maxTurns">Turni massimi</span>
+              <input id="claudeMaxTurns" type="number" min="1" max="1000" step="1">
+            </label>
+            <label>
+              <span data-i18n="chat.claude.fallbackModel">Modello alternativo</span>
+              <input id="claudeFallbackModel" type="text" maxlength="100">
+            </label>
+            <label>
+              <span data-i18n="chat.claude.addDirs">Directory aggiuntive</span>
+              <textarea id="claudeAddDirs" rows="2"></textarea>
+            </label>
+            <button type="submit" data-i18n="common.save">Salva</button>
+          </form>
+        </details>
       </div>
       <span id="sidebarWidthIndicator" class="sidebar-width-indicator" aria-hidden="true" hidden></span>
     </aside>
