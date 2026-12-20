@@ -398,6 +398,37 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertEqual(job["status"], "cancelled")
         self.assertEqual(job["abort_state"], "confirmed")
 
+    def test_abort_disconnects_a_claude_turn_without_a_terminal_result(self):
+        chat_id = self.create_chat()
+        closed = asyncio.Event()
+
+        async def stalled_response(_options):
+            await closed.wait()
+
+        async def disconnect(_client):
+            closed.set()
+
+        FakeClient.script = [stalled_response]
+        with patch.object(FakeClient, "disconnect", disconnect):
+            job_id, response = self.send(chat_id)
+            self.assertEqual(response.status_code, 202)
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if job_id in self.backend.claude_manager.clients:
+                    break
+                time.sleep(0.01)
+            else:
+                self.fail("Il client Claude non è diventato attivo")
+            aborted = self.client.post(
+                f"/api/chat/jobs/{job_id}/abort", json={},
+                headers={"X-Bureau-Request": "1"},
+            )
+            self.assertEqual(aborted.status_code, 202, aborted.json())
+            job = self.wait_for_job(job_id)
+        self.assertEqual(job["status"], "cancelled")
+        self.assertEqual(job["abort_state"], "confirmed")
+        self.assertNotIn(chat_id, self.backend.claude_manager.active)
+
     def test_modes_map_to_claude_permissions_and_reject_unsupported(self):
         chat_id = self.create_chat()
         FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
@@ -827,6 +858,51 @@ class ClaudeProviderTests(unittest.TestCase):
         job = self.wait_for_job(job_id)
         self.assertFalse(job["result"]["pending_plan"])
         self.assertEqual(FakeClient.created[-1].permission_mode, "bypassPermissions")
+
+    def test_interrupted_plan_approval_clears_pending_plan_and_allows_next_message(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="Plan")]
+        plan_id, _ = self.send(chat_id, mode="plan")
+        self.assertEqual(self.wait_for_job(plan_id)["status"], "done")
+
+        closed = asyncio.Event()
+
+        async def stalled_response(_options):
+            await closed.wait()
+
+        async def disconnect(_client):
+            closed.set()
+
+        FakeClient.script = [stalled_response]
+        with patch.object(FakeClient, "disconnect", disconnect):
+            approval_id = str(uuid.uuid4())
+            approved = self.client.post("/api/chat/plan/approve", json={
+                "chat_id": chat_id, "async": True, "request_id": approval_id,
+            })
+            self.assertEqual(approved.status_code, 202, approved.json())
+            with self.backend.DATABASE_SCOPE.open():
+                row = self.backend.get_db().execute(
+                    "SELECT pending_plan FROM chats WHERE id = ?", (chat_id,),
+                ).fetchone()
+            self.assertIsNone(row["pending_plan"])
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if approval_id in self.backend.claude_manager.clients:
+                    break
+                time.sleep(0.01)
+            else:
+                self.fail("Il client di approvazione Claude non è diventato attivo")
+            aborted = self.client.post(
+                f"/api/chat/jobs/{approval_id}/abort", json={},
+                headers={"X-Bureau-Request": "1"},
+            )
+            self.assertEqual(aborted.status_code, 202, aborted.json())
+            self.assertEqual(self.wait_for_job(approval_id)["status"], "cancelled")
+
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="Ripreso")]
+        next_id, response = self.send(chat_id, "analizza gli allegati")
+        self.assertEqual(response.status_code, 202, response.json())
+        self.assertEqual(self.wait_for_job(next_id)["status"], "done")
 
     def test_empty_plan_does_not_block_chat(self):
         chat_id = self.create_chat()

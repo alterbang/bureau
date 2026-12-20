@@ -412,7 +412,9 @@ Autopilot in quella autonoma. Sono deleghe al runner, non sandbox. `chats.mode`
 distingue Agent e Autopilot dopo il reload. L'approvazione di un piano
 pendente (`pending_plan`, `/api/chat/plan/*`) non è un'autorizzazione per
 singola operazione. Claude offre anche la modalità Plan. Il ruolo `plan` è
-una proiezione sulla cronologia, non un archivio di approvazioni.
+una proiezione sulla cronologia, non un archivio di approvazioni. L'invio
+accettato dell'approvazione azzera `pending_plan`, così l'interruzione o
+l'errore dell'esecuzione non bloccano i messaggi successivi.
 
 I server MCP abilitati passano all'SDK con `mcp_servers` (stdio e
 HTTP Streamable; remoti solo HTTPS salvo loopback). In Agent e Autopilot
@@ -754,8 +756,10 @@ Normalizzazione: delta di testo e pensiero dagli `StreamEvent`,
 `ThinkingBlock` come `assistant.reasoning` (id `<message_id>-thinking`),
 `ToolUseBlock` come `tool.execution_start`; i messaggi con `parent_tool_use_id`
 sono esclusi. `ResultMessage` chiude il turno: `terminal_reason`
-`aborted_streaming`/`aborted_tools` conferma l'interruzione, `is_error` produce
-un errore, altrimenti `done`. Le eccezioni dell'SDK diventano errori espliciti.
+`aborted_streaming`/`aborted_tools` conferma l'interruzione; se l'SDK non
+restituisce un risultato dopo l'abort, il runtime chiude il client e conclude
+il job come annullato. `is_error` produce un errore, altrimenti `done`. Le
+eccezioni dell'SDK diventano errori espliciti.
 
 La sidebar usa `list_sessions()` su tutti i progetti, incluse le sessioni della
 CLI `claude`. `get_session_messages()` non espone timestamp, letti dal `.jsonl`

@@ -40,6 +40,7 @@ const abortBtnLabel = { textContent: "" };
 const attachmentBtn = new Element("button");
 let currentJob = null;
 let apiResult = { status: "cancelled", abort_state: "confirmed" };
+let reconciledJob = null;
 let refreshedQueue = 0;
 let listedChats = 0;
 const context = {
@@ -130,6 +131,10 @@ const context = {
   jsonRequest: async (url, method, body) => {
     calls.push({ url, method, body });
     return apiResult;
+  },
+  reconcileJob: async (job) => {
+    reconciledJob = job;
+    job.status = "cancelled";
   },
   loadChatQueue: async () => { refreshedQueue += 1; },
   loadChatList: () => { listedChats += 1; },
@@ -249,6 +254,7 @@ async function main() {
   assert.equal(calls.at(-1).url, "/api/chat/jobs/job-1/abort");
   assert.equal(job.status, "cancelled");
   assert.equal(job.abort_state, "confirmed");
+  assert.equal(reconciledJob, job);
   context.currentChatId = "chat-1";
   context.pendingChatId = null;
   context.renderJobControls(job);
