@@ -81,6 +81,11 @@ function renderProviderComparison(providers) {
     turn_settings: "provider.capability.turnSettings",
     live_mcp: "provider.capability.liveMcp",
     steering: "provider.capability.steering",
+    reasoning_effort: "chat.reasoning",
+    rewind_fork: "provider.capability.rewindFork",
+    auto_tier_catalog: "provider.capability.autoTierCatalog",
+    service_autoname: "provider.capability.serviceAutoname",
+    service_commit_message: "provider.capability.serviceCommitMessage",
   };
   const modeLabels = { ask: "Ask", agent: "Agent", autopilot: "Autopilot", approve: "Approve" };
   const modes = [...new Set(providers.flatMap((provider) => provider.modes))];
