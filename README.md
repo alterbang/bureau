@@ -261,8 +261,13 @@ Switch between English and Italian in **Settings → General → Instance langua
    your project folder. Then try asking: *How do I run this project’s tests?*
 
 Open the **Session inspector** on the right to see Git status, tools used
-and queued messages. Find a conversation again under **Folders** or
-**History**.
+and queued messages. Select a section heading to expand or collapse it.
+Your browser remembers each section's state. Find a conversation again under
+**Folders** or **History**.
+
+For GitHub Copilot, **Session instructions** lists the files reported by the
+SDK at the end of the last completed turn in Bureau, in the SDK's merge order.
+The list shows paths, not file contents.
 
 Long-press a received message, or open its context menu, to copy its
 original text or insert it as a Markdown quote in the composer.

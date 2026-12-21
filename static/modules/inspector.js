@@ -6,29 +6,49 @@ export function createInspector({
 }) {
 let inspectorGitRequest = 0;
 let renderedChatId;
+let instructionsRequest;
 const repoDetails = document.createElement("div");
 repoDetails.className = "inspector-card-body";
 const status = document.createElement("div");
 status.className = "inspector-git-status";
 const list = document.createElement("div");
 list.className = "inspector-tool-list";
+const instructionsSection = document.getElementById("inspectorInstructions");
+const instructionsContent = document.getElementById("inspectorInstructionsContent");
 const INSPECTOR_STORAGE_KEY = "bureau-inspector-open";
+
+function restoreOpen(key, defaultOpen) {
+  try {
+    const stored = localStorage.getItem(key);
+    if (stored === "open" || stored === "closed") return stored === "open";
+  } catch (error) {
+    showNotice(window.bureauI18n.t("inspector.storage.readError", {
+      error: error.message,
+    }));
+  }
+  return defaultOpen;
+}
+
+function persistOpen(key, open) {
+  try {
+    localStorage.setItem(key, open ? "open" : "closed");
+  } catch (error) {
+    showNotice(window.bureauI18n.t("inspector.storage.saveError", {
+      error: error.message,
+    }));
+  }
+}
 
 function setInspectorOpen(open, persist = true) {
   if (!inspectorPanel || !inspectorBtn) return;
   inspectorPanel.hidden = !open;
-  if (!open) inspectorGitRequest += 1;
+  if (!open) {
+    inspectorGitRequest += 1;
+    instructionsRequest = null;
+  }
   inspectorBtn.setAttribute("aria-expanded", String(open));
   inspectorBtn.setAttribute("aria-pressed", String(open));
-  if (persist) {
-    try {
-      localStorage.setItem(INSPECTOR_STORAGE_KEY, open ? "open" : "closed");
-    } catch (error) {
-      showNotice(window.bureauI18n.t("inspector.storage.saveError", {
-        error: error.message,
-      }));
-    }
-  }
+  if (persist) persistOpen(INSPECTOR_STORAGE_KEY, open);
   if (open && typeof renderInspector === "function") {
     renderInspector();
     void loadInspectorGitStatus();
@@ -39,15 +59,21 @@ function initializeInspector() {
   if (!inspectorPanel || !inspectorBtn) return;
   inspectorRepoContent.replaceChildren(repoDetails, status);
   inspectorToolsContent.replaceChildren(list);
-  let initialOpen = false;
-  try {
-    initialOpen = localStorage.getItem(INSPECTOR_STORAGE_KEY) === "open";
-  } catch (error) {
-    showNotice(window.bureauI18n.t("inspector.storage.readError", {
-      error: error.message,
-    }));
+  for (const section of inspectorPanel.querySelectorAll("[data-inspector-section]")) {
+    const key = `bureau-inspector-section-${section.dataset.inspectorSection}`;
+    let open = restoreOpen(key, section.open);
+    section.open = open;
+    section.addEventListener("toggle", () => {
+      if (section.open === open) return;
+      open = section.open;
+      persistOpen(key, open);
+      if (section === instructionsSection) {
+        instructionsRequest = null;
+        if (open) renderInspector();
+      }
+    });
   }
-  setInspectorOpen(initialOpen, false);
+  setInspectorOpen(restoreOpen(INSPECTOR_STORAGE_KEY, false), false);
   inspectorBtn.addEventListener("click", () => {
     setInspectorOpen(inspectorPanel.hidden);
   });
@@ -79,10 +105,72 @@ async function loadInspectorGitStatus() {
   renderInspector();
 }
 
+function showInstructionsStatus(key, parameters) {
+  const message = document.createElement("span");
+  message.className = "inspector-muted";
+  message.textContent = window.bureauI18n.t(key, parameters);
+  instructionsContent.replaceChildren(message);
+}
+
+async function loadInstructions(chatId, jobId) {
+  const request = { chatId, jobId };
+  instructionsRequest = request;
+  if (!chatId) {
+    showInstructionsStatus("inspector.instructions.noChat");
+    return;
+  }
+  showInstructionsStatus("inspector.instructions.loading");
+  try {
+    const data = await jsonRequest(`/api/chats/${encodeURIComponent(chatId)}/instructions`, "GET");
+    if (instructionsRequest !== request || !instructionsSection.open) return;
+    if (data.status === "unsupported" || data.status === "not_recorded") {
+      showInstructionsStatus(data.status === "unsupported"
+        ? "inspector.instructions.unsupported" : "inspector.instructions.not_recorded");
+      return;
+    }
+    if (data.status !== "available" || !Array.isArray(data.sources)) {
+      throw new Error(window.bureauI18n.t("error.invalidResponse", { status: 200 }));
+    }
+    if (!data.sources.length) {
+      showInstructionsStatus("inspector.instructions.empty");
+      return;
+    }
+    const paths = document.createElement("ol");
+    paths.className = "inspector-instruction-list";
+    for (const source of data.sources) {
+      const item = document.createElement("li");
+      const path = document.createElement("code");
+      path.textContent = source.path;
+      item.append(path);
+      for (const [enabled, key] of [
+        [source.conditional, "inspector.instructions.conditional"],
+        [source.disabled_by_default, "inspector.instructions.disabled_by_default"],
+      ]) {
+        if (enabled) {
+          const label = document.createElement("span");
+          label.className = "inspector-muted";
+          label.textContent = ` · ${window.bureauI18n.t(key)}`;
+          item.append(label);
+        }
+      }
+      paths.append(item);
+    }
+    instructionsContent.replaceChildren(paths);
+  } catch (error) {
+    if (instructionsRequest === request && instructionsSection.open) {
+      showInstructionsStatus("inspector.instructions.error", { error: error.message });
+    }
+  }
+}
+
 function renderInspector() {
   if (!inspectorPanel || inspectorPanel.hidden) return;
   const chatId = state.currentChatId || state.pendingChatId;
   const job = typeof currentChatJob === "function" ? currentChatJob() : null;
+  if (instructionsSection?.open && (!instructionsRequest
+      || instructionsRequest.chatId !== chatId || instructionsRequest.jobId !== job?.id)) {
+    void loadInstructions(chatId, job?.id);
+  }
   if (renderedChatId !== chatId) {
     renderedChatId = chatId;
     status.scrollTop = 0;

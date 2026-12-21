@@ -8,6 +8,11 @@ assert.match(html, /<aside id="inspectorPanel"[^>]*hidden/);
 assert.doesNotMatch(html, /id="inspector(?:Title|JobContent|UsageContent|CloseBtn)"/);
 assert.doesNotMatch(html, /id="inspectorGitRefresh"/);
 
+const sectionNames = ["repo", "tools", "queue"];
+for (const name of sectionNames) {
+  assert.match(html, new RegExp(`<details[^>]*data-inspector-section="${name}"[^>]*\\bopen>\\s*<summary`));
+}
+
 class Element {
   constructor() {
     this.children = [];
@@ -24,14 +29,27 @@ class Element {
   allText() { return this.textContent + this.children.map((c) => c.allText()).join(" "); }
 }
 
+function createPanel() {
+  const panel = new Element();
+  const sections = Object.fromEntries(sectionNames.map((name) => [
+    name, Object.assign(new Element(), { open: true, dataset: { inspectorSection: name } }),
+  ]));
+  sections.instructions = Object.assign(new Element(), {
+    open: false, dataset: { inspectorSection: "instructions" },
+  });
+  panel.querySelectorAll = () => Object.values(sections);
+  return { panel, sections };
+}
+
 const storage = new Map();
 const requests = [];
-const panel = new Element();
+const { panel, sections } = createPanel();
 const button = new Element();
 const repo = new Element();
 const tools = new Element();
 const queue = new Element();
 const title = new Element();
+const instructions = new Element();
 const context = {
   inspectorBtn: button,
   inspectorPanel: panel,
@@ -63,6 +81,8 @@ const context = {
       "inspector.queue.paused": `In pausa: ${parameters.content}`,
       "inspector.queue.pending": `In coda: ${parameters.content}`,
       "inspector.queue.empty": "Nessun messaggio in coda.",
+      "inspector.instructions.unsupported": "Istruzioni non esposte dal provider.",
+      "inspector.instructions.conditional": "Valida per percorsi specifici",
     })[key] },
   },
   jsonRequest: (url, method, body) => new Promise((resolve, reject) => {
@@ -75,7 +95,11 @@ const context = {
   },
   document: {
     createElement: () => new Element(),
-    getElementById: () => title,
+    getElementById: (id) => ({
+      inspectorToolsTitle: title,
+      inspectorInstructions: sections.instructions,
+      inspectorInstructionsContent: instructions,
+    })[id],
   },
 };
 
@@ -83,6 +107,7 @@ const context = {
   const { createInspector } = await import("../static/modules/inspector.js");
   Object.assign(context, createInspector({ ...context, state: context }));
   assert.equal(panel.hidden, true);
+  assert.ok(sectionNames.every((name) => sections[name].open));
   button.listeners.click();
   assert.equal(panel.hidden, false);
   context.chatQueues.set("chat-1", [
@@ -104,6 +129,8 @@ const context = {
 
   const executed = ["read", "edit"];
   context.chatHistoricalTools.set("chat-1", executed);
+  sections.tools.open = false;
+  sections.tools.listeners.toggle();
   context.renderInspector();
   const gitStatus = repo.children.find((child) => child.className === "inspector-git-status");
   const toolList = tools.children[0];
@@ -116,6 +143,8 @@ const context = {
   assert.equal(tools.children[0], toolList);
   assert.equal(toolList.scrollTop, 45);
   assert.match(toolList.allText(), /read edit test/);
+  assert.equal(title.textContent, "3 strumenti eseguiti");
+  assert.equal(sections.tools.open, false);
 
   const clean = context.loadInspectorGitStatus();
   assert.match(repo.allText(), / M file\.js/);
@@ -143,5 +172,44 @@ const context = {
   button.listeners.click();
   assert.equal(panel.hidden, true);
   assert.equal(storage.get("bureau-inspector-open"), "closed");
-  console.log("Ispettore: stato Git, errori, cambio chat e chiusura verificati");
+
+  button.listeners.click();
+  requests[5].resolve({ reply: "## main" });
+  sections.instructions.open = true;
+  sections.instructions.listeners.toggle();
+  assert.equal(requests[6].method, "GET");
+  assert.equal(requests[6].url, "/api/chats/chat-2/instructions");
+  requests[6].resolve({ status: "available", sources: [
+    { path: "./AGENTS.md" },
+    { path: "./sub/AGENTS.md", conditional: true },
+  ] });
+  await new Promise(setImmediate);
+  assert.match(instructions.allText(), /\/AGENTS\.md .*\/sub\/AGENTS\.md.*Valida per percorsi specifici/);
+
+  context.currentChatId = "chat-3";
+  context.renderInspector();
+  const stale = requests[7];
+  context.currentChatId = "chat-4";
+  context.renderInspector();
+  requests[8].resolve({ status: "unsupported" });
+  stale.resolve({ status: "available", sources: [{ path: "./stale.md" }] });
+  await new Promise(setImmediate);
+  assert.equal(instructions.allText(), "Istruzioni non esposte dal provider.");
+  sections.instructions.open = false;
+  sections.instructions.listeners.toggle();
+  button.listeners.click();
+
+  function reloadSections() {
+    const restored = createPanel();
+    createInspector({ ...context, state: context, inspectorPanel: restored.panel, inspectorBtn: new Element() });
+    return restored.sections;
+  }
+  const restored = reloadSections();
+  assert.equal(restored.tools.open, false);
+  assert.equal(restored.repo.open, true);
+  assert.equal(restored.queue.open, true);
+  restored.tools.open = true;
+  restored.tools.listeners.toggle();
+  assert.equal(reloadSections().tools.open, true);
+  console.log("Ispettore: stato Git, errori, cambio chat e apertura persistente dei riquadri verificati");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

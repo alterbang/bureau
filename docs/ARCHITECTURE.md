@@ -303,6 +303,10 @@ Copilot mai avviate non compaiono nell'elenco, costruito dalle sessioni native.
 argomenti separati (senza shell), timeout e prompt interattivi disabilitati.
 L'ispettore mostra `/git status` all'apertura, al termine dei lavori e dopo
 comandi Git o cambi di directory; l'elenco include i singoli file non tracciati.
+Per le istruzioni di Copilot, Bureau registra in SQLite solo i percorsi e i flag
+di applicabilità restituiti da `session.instructions.getSources` prima di
+disconnettere il turno completato. L'ispettore non rilegge il filesystem e non
+riapre la sessione per ricostruire l'elenco.
 `/git pull` aggiorna il branch corrente solo con albero di lavoro pulito e senza
 job Bureau o sessioni CLI Copilot attivi nel repository.
 Commit chiede se includere solo lo staged quando esiste, altrimenti esegue

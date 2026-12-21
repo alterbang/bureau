@@ -76,6 +76,7 @@ function renderProviderComparison(providers) {
     transient_usage: "provider.capability.transientUsage",
     submission: "provider.capability.submission",
     native_session_metadata: "provider.capability.nativeSessionMetadata",
+    session_instructions: "inspector.instructions",
     background_tasks: "provider.capability.backgroundTasks",
     turn_settings: "provider.capability.turnSettings",
     live_mcp: "provider.capability.liveMcp",

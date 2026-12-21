@@ -176,7 +176,7 @@ BUILTIN_PROVIDERS = (
             "auto_tier_catalog", "permissions", "plan", "abort", "rename", "rewind",
             "change_directory", "copy",
             "transfer", "git_commands", "image_prompt_marker", "working_directory",
-            "copilot_sdk_runner", "steering", *SERVICE_TASK_CAPABILITIES,
+            "copilot_sdk_runner", "session_instructions", "steering", *SERVICE_TASK_CAPABILITIES,
         }),
         legacy_ids=("cli",),
         model_storage_key="copilot-model",
