@@ -269,8 +269,13 @@ Puoi scegliere tra italiano e inglese in **Impostazioni → Generali → Lingua 
    eseguono i test di questo progetto?*
 
 Apri l’**Ispettore sessione** a destra per vedere lo stato Git, gli strumenti
-usati e i messaggi in coda. Ritrovi le conversazioni in **Cartelle** o
-**Cronologia**.
+usati e i messaggi in coda. Seleziona il titolo di un riquadro per espanderlo
+o comprimerlo: il browser ricorda lo stato di ogni riquadro.
+Ritrovi le conversazioni in **Cartelle** o **Cronologia**.
+
+Per GitHub Copilot, **Istruzioni della sessione** elenca i file riportati
+dall’SDK alla fine dell’ultimo turno completato in Bureau, nell’ordine in cui
+l’SDK li combina. L’elenco mostra i percorsi, non il contenuto dei file.
 
 Tieni premuto un messaggio ricevuto, oppure apri il suo menu contestuale,
 per copiarne il testo originale o inserirlo come citazione Markdown nel composer.

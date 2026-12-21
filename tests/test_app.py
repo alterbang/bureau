@@ -16,6 +16,7 @@ import uuid
 import urllib.error
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from fake_sdk import FakeSdk
@@ -118,6 +119,53 @@ class BureauTests(unittest.TestCase):
         missing = self.client.get(f"/api/chats/{uuid.uuid4()}")
         self.assertEqual(missing.status_code, 404)
         self.assertEqual(missing.json()["code"], "chat.not_found")
+
+    def test_instruction_sources_are_private_ordered_and_session_specific(self):
+        chat_id = self.insert_chat()
+        endpoint = f"/api/chats/{chat_id}/instructions"
+        anonymous = isolated_env.test_client(self.backend)
+        self.assertEqual(anonymous.get(endpoint).status_code, 401)
+        self.assertEqual(self.client.get("/api/chats/missing/instructions").status_code, 404)
+        self.assertEqual(self.client.get(endpoint).json(), {"status": "not_recorded"})
+
+        get_sources = AsyncMock(return_value=SimpleNamespace(sources=[
+            SimpleNamespace(
+                source_path=str(Path.home() / ".copilot" / "copilot-instructions.md"),
+                apply_to=None, default_disabled=False, content="not exposed",
+            ),
+            SimpleNamespace(
+                source_path="AGENTS.md",
+                apply_to=None, default_disabled=False, content="never exposed",
+            ),
+            SimpleNamespace(
+                source_path=".github/instructions/ui.instructions.md",
+                apply_to=["ui/**"], default_disabled=True, content="never exposed",
+            ),
+        ]))
+        handle = SimpleNamespace(rpc=SimpleNamespace(
+            instructions=SimpleNamespace(get_sources=get_sources),
+        ))
+        manager = self.backend.sdk_manager
+        self.backend.ASYNC_HOST.run(lambda: manager.record_instruction_sources(chat_id, handle))
+        response = self.client.get(endpoint)
+        self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+        self.assertEqual(response.json(), {"status": "available", "sources": [
+            {"path": "~/.copilot/copilot-instructions.md",
+             "conditional": False, "disabled_by_default": False},
+            {"path": "./AGENTS.md", "conditional": False, "disabled_by_default": False},
+            {"path": "./.github/instructions/ui.instructions.md",
+             "conditional": True, "disabled_by_default": True},
+        ]})
+
+        other = self.insert_chat()
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute("UPDATE chats SET provider = 'studio' WHERE id = ?", (other,))
+            db.commit()
+        self.assertEqual(
+            self.client.get(f"/api/chats/{other}/instructions").json(),
+            {"status": "unsupported"},
+        )
 
     def test_running_job_rejects_another_chat_request(self):
         chat_id = self.insert_chat()

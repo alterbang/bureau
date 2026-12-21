@@ -333,6 +333,10 @@ def migrate_schema_4(connection):
         connection.execute("ALTER TABLE chats ADD COLUMN claude_files_from TEXT")
 
 
+def migrate_schema_5(connection):
+    connection.execute("ALTER TABLE chats ADD COLUMN instruction_sources TEXT")
+
+
 def apply_migrations(path: Path, migrations: Sequence[Migration]) -> int:
     initialize_journal(path)
     with closing(connect_db(path)) as db:

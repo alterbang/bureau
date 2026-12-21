@@ -79,9 +79,11 @@ Installation, configuration, and usage: [README](README.md).
   remain usable if a module or its dependency is missing; selective
   requirements and installation are described in [ARCHITECTURE](docs/ARCHITECTURE.md)
   and [README](README.md).
-- In chat responses, link resources served by Bureau to the instance origin
-  without `/static/`: for `static/mockup.html`, append `/mockup.html` to the
-  actual HTTPS origin. For unserved files
+- In chat responses, link resources served by Bureau using the instance's
+  HTTPS hostname and port, never its IP address, and omit `/static/`.
+  In documentation examples, use the placeholder `hostname`, not a real
+  hostname or IP address: `static/mockup.html` becomes
+  `https://hostname:7891/mockup.html`. For unserved files
   (such as `docs/ARCHITECTURE.md`) show the local path in code, without
   inventing a GitHub URL or `file://`. Normal relative Markdown links remain
   appropriate inside repository documents.

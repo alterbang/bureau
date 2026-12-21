@@ -2,6 +2,7 @@
 
 import asyncio
 import concurrent.futures
+import json
 import threading
 import sqlite3
 import time
@@ -433,6 +434,46 @@ class CopilotProvider:
         client = await self.connection.get_client()
         await client.delete_session(session_id)
 
+    async def record_instruction_sources(self, chat_id, session_handle):
+        from copilot import JsonRpcError
+        from copilot._jsonrpc import ProcessExitedError
+
+        payload = None
+        try:
+            instructions = getattr(session_handle.rpc, "instructions", None)
+            if instructions is None:
+                raise NotImplementedError("SDK does not expose session instructions")
+            result = await instructions.get_sources(timeout=3)
+            home = Path.home()
+            sources = []
+            for source in result.sources:
+                path = Path(source.source_path)
+                if path.is_absolute() and path.is_relative_to(home):
+                    display_path = f"~/{path.relative_to(home).as_posix()}"
+                elif not path.is_absolute() and path.parts[:1] != ("..",):
+                    display_path = f"./{path.as_posix()}"
+                else:
+                    display_path = path.as_posix()
+                sources.append({
+                    "path": display_path,
+                    "conditional": bool(source.apply_to),
+                    "disabled_by_default": bool(source.default_disabled),
+                })
+            payload = json.dumps(sources)
+        except (JsonRpcError, ProcessExitedError, TimeoutError, NotImplementedError,
+                ValueError, AssertionError, TypeError) as exc:
+            self.services.logger.warning("Copilot instruction sources unavailable (%s)", type(exc).__name__)
+
+        def save(db):
+            db.execute(
+                "UPDATE chats SET instruction_sources = ? WHERE id = ?", (payload, chat_id),
+            )
+
+        try:
+            await self.services.run_db(save)
+        except sqlite3.Error:
+            self.services.logger.exception("Unable to record Copilot instruction sources")
+
     async def execute(self, request, prompt, emit, job_id=None):
         from copilot.rpc import (
             ModeSetRequest, PermissionPathsConfig, PermissionRulesSet,
@@ -733,6 +774,7 @@ class CopilotProvider:
                     if turn.failure:
                         turn.raise_failure()
                     completed = True
+                    await self.record_instruction_sources(request.chat_id, session_handle)
                     return
                 if job_id:
                     self.connection.sessions_by_job[job_id] = session_handle
@@ -815,6 +857,7 @@ class CopilotProvider:
                     if await self.services.run_db(has_resolving):
                         raise LocalizedRuntimeError("provider.copilot.error.decisionUnconfirmed")
                 completed = True
+                await self.record_instruction_sources(request.chat_id, session_handle)
             finally:
                 if send_task is not None:
                     if not send_task.done():

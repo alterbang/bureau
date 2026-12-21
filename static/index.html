@@ -578,18 +578,22 @@
     <aside id="inspectorPanel" class="inspector-panel" aria-label="Ispettore sessione" hidden
            data-i18n-attr="aria-label=chat.inspector">
       <div class="inspector-sections">
-        <section class="inspector-card" aria-labelledby="inspectorRepoTitle">
-          <h3 id="inspectorRepoTitle" data-i18n="inspector.repo">Repository e Git</h3>
+        <details class="inspector-card" data-inspector-section="repo" open>
+          <summary data-i18n="inspector.repo">Repository e Git</summary>
           <div id="inspectorRepoContent" class="inspector-card-body"></div>
-        </section>
-        <section class="inspector-card" aria-labelledby="inspectorToolsTitle">
-          <h3 id="inspectorToolsTitle" data-i18n="inspector.tools">Strumenti eseguiti</h3>
+        </details>
+        <details class="inspector-card" data-inspector-section="tools" open>
+          <summary id="inspectorToolsTitle" data-i18n="inspector.tools">Strumenti eseguiti</summary>
           <div id="inspectorToolsContent" class="inspector-card-body"></div>
-        </section>
-        <section class="inspector-card" aria-labelledby="inspectorQueueTitle">
-          <h3 id="inspectorQueueTitle" data-i18n="inspector.queue">Coda messaggi</h3>
+        </details>
+        <details class="inspector-card" data-inspector-section="queue" open>
+          <summary data-i18n="inspector.queue">Coda messaggi</summary>
           <div id="inspectorQueueContent" class="inspector-card-body"></div>
-        </section>
+        </details>
+        <details class="inspector-card" data-inspector-section="instructions" id="inspectorInstructions">
+          <summary data-i18n="inspector.instructions">Istruzioni della sessione</summary>
+          <div id="inspectorInstructionsContent" class="inspector-card-body" aria-live="polite"></div>
+        </details>
       </div>
       <span id="inspectorWidthIndicator" class="sidebar-width-indicator" aria-hidden="true" hidden></span>
     </aside>

@@ -55,7 +55,7 @@ class VersionEndpointTests(unittest.TestCase):
         self.assertEqual(components["agy"]["error"], "tempo scaduto")
         self.assertEqual(components["microsoft-copilot-sdk"]["status"], "uguale")
         self.assertEqual(components["claude-agent-sdk"]["status"], "diversa")
-        self.assertEqual(response.json()["database_schema"], 4)
+        self.assertEqual(response.json()["database_schema"], 5)
         self.assertIn("no-store", response.headers["Cache-Control"])
 
     def test_unregistered_verified_version_is_not_an_error(self):
