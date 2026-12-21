@@ -160,6 +160,17 @@ class LocaleService:
             return language
         return self.accept_language(accept_language)
 
+    def service_language(self, db, *, release=False):
+        row = db.execute(
+            "SELECT value FROM bureau_settings WHERE key = 'service_language'"
+        ).fetchone()
+        if row:
+            language = self.canonical_language(row["value"])
+            if language is None:
+                raise RuntimeError("lingua dei compiti di servizio non disponibile")
+            return language
+        return "en" if release else self.instance_language(db)
+
     def initialize_instance_language(self, db, accept_language=None):
         row = db.execute(
             "SELECT value FROM bureau_settings WHERE key = 'language'"

@@ -1071,6 +1071,7 @@ async function openChat(chatId, refresh = false) {
   }
   if (request !== chatOpenRequest) return false;
   renderChatMessages(msgs, pendingPlan, rewindPointIds);
+  renderPendingRelease();
   renderActiveJobProgress(chatId);
   await loadChatQueue(chatId);
   if (request !== chatOpenRequest) return false;
@@ -1113,6 +1114,7 @@ async function refreshChatMessages(chatId) {
   }
   if (currentChatId !== chatId) return false;
   renderChatMessages(data, chatPlans.get(chatId) || false, rewindPointIds);
+  renderPendingRelease();
   renderActiveJobProgress(chatId);
   renderChatQueue(chatId);
   return true;
@@ -1372,16 +1374,17 @@ async function approvePlanAsync() {
   }
 }
 
-const { sendCommand } = createChatCommand({
+const { sendCommand, hasPendingRelease, canRevisePendingRelease, revisePendingRelease, renderPendingRelease } = createChatCommand({
   state: {
     get currentChatId() { return currentChatId; },
     get pendingChatId() { return pendingChatId; },
+    get busy() { return busy; },
   },
-  window, localStorage, AUTO_TIER_STORAGE_KEY, REASONING_EFFORT_STORAGE_KEY,
+  window, document, localStorage, AUTO_TIER_STORAGE_KEY, REASONING_EFFORT_STORAGE_KEY,
   jsonRequest, addMessage, loadChatList, chooseGitCommitScope, isCopilotProvider,
   chatProviders, chatAutoTiers, chatReasoningEfforts, setModelControls,
   modelStorageKey, chatModels, loadChatBranch, chatCwdNames, directoryName,
-  renderChatUsage, loadInspectorGitStatus, inspectorPanel, chatUsages, showNotice,
+  renderChatUsage, loadInspectorGitStatus, inspectorPanel, chatUsages, showNotice, currentChatJob,
 });
 
 const { submitChat } = createChatSubmit({
@@ -1405,7 +1408,7 @@ const { submitChat } = createChatSubmit({
   tierForSelection, reasoningControlsAvailable, selectedPermissions, canUseMcpMentions,
   extractMcpMentions, providerSupports, selectedMcpServerIds, renderMcpServers,
   updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement,
-  sendCommand, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList,
+  sendCommand, hasPendingRelease, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList,
   rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage,
   attachPlanActions, openChat, updateSlashSuggestions,
 });

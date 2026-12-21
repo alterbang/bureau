@@ -1,3 +1,4 @@
+import json
 import re
 import subprocess
 import threading
@@ -21,7 +22,8 @@ class GitService:
     def __init__(
         self, *, run_process, environment, logger, read_session_metadata,
         session_is_running, refresh_job, generate_commit_message,
-        build_commit_prompt, generate_release_notes, build_release_prompt,
+        build_commit_prompt, build_commit_diff_context, generate_release_notes, build_release_prompt,
+        build_commit_revision_prompt, build_release_revision_prompt,
         load_default_user, valid_session_id,
         supports_git, async_host,
     ):
@@ -33,8 +35,11 @@ class GitService:
         self.refresh_job = refresh_job
         self.generate_commit_message = generate_commit_message
         self.build_commit_prompt = build_commit_prompt
+        self.build_commit_diff_context = build_commit_diff_context
         self.generate_release_notes = generate_release_notes
         self.build_release_prompt = build_release_prompt
+        self.build_commit_revision_prompt = build_commit_revision_prompt
+        self.build_release_revision_prompt = build_release_revision_prompt
         self.load_default_user = load_default_user
         self.valid_session_id = valid_session_id
         self.supports_git = supports_git
@@ -331,6 +336,19 @@ class GitService:
                 {"error": localized_message("api.git.invalidReleaseVersion")}, 400
             )
         commit_scope = data.get("commit_scope")
+        commit_confirmation = data.get("commit_confirmation")
+        commit_revision = data.get("commit_revision")
+        if git_action == "commit" and (
+            (message is not None and (commit_confirmation is not None or commit_revision is not None))
+            or (commit_revision is not None and (
+                not isinstance(commit_revision, str) or not commit_revision.strip()
+                or len(commit_revision) > 4000 or "\x00" in commit_revision
+                or commit_confirmation is None
+            ))
+        ):
+            return self._response(
+                {"error": localized_message("api.git.commitRevisionInvalid")}, 400,
+            )
         if git_action == "commit" and commit_scope is not None and (
             not isinstance(commit_scope, str) or commit_scope not in {"all", "staged"}
         ):
@@ -404,6 +422,7 @@ class GitService:
         if git_action == "release":
             return release_command(
                 self, repo_root, db, message, data.get("release_confirmation"),
+                data.get("release_revision"),
             )
 
         def read_current_branch():
@@ -687,6 +706,36 @@ class GitService:
             })
 
         try:
+            def commit_snapshot():
+                values = []
+                for args, allowed in (
+                    (["git", "write-tree"], {0}),
+                    (["git", "rev-parse", "--verify", "--quiet", "HEAD"], {0, 1}),
+                    (["git", "symbolic-ref", "--quiet", "HEAD"], {0, 1}),
+                ):
+                    result = self.run_process(
+                        args, cwd=repo_root, capture_output=True, text=True,
+                        encoding="utf-8", timeout=10,
+                    )
+                    if result.returncode not in allowed:
+                        raise subprocess.SubprocessError("Git index or HEAD unavailable")
+                    values.append(result.stdout.strip())
+                return {"tree": values[0], "head": values[1], "branch": values[2],
+                        "repository": str(repo_root), "directory": str(cwd)}
+
+            if commit_confirmation is not None:
+                if message is not None or not isinstance(commit_confirmation, dict):
+                    return self._response({"error": localized_message("api.git.commitChanged")}, 409)
+                previous_message = commit_confirmation.get("message")
+                if (
+                    not isinstance(previous_message, str) or not previous_message.strip()
+                    or len(previous_message) > 72 or re.search(r"[\x00-\x1f\x7f]", previous_message)
+                    or commit_confirmation != {**commit_snapshot(), "message": previous_message}
+                ):
+                    return self._response({"error": localized_message("api.git.commitChanged")}, 409)
+                if commit_revision is None:
+                    message = previous_message
+
             staged = self.run_process(
                 ["git", "diff", "--cached", "--quiet"], cwd=repo_root,
                 capture_output=True, text=True, encoding="utf-8", timeout=5,
@@ -696,7 +745,7 @@ class GitService:
                     {"error": localized_message("api.git.stagedCheckFailed")}, 500
                 )
             had_staged_changes = staged.returncode == 1
-            if had_staged_changes and commit_scope is None:
+            if had_staged_changes and commit_scope is None and commit_confirmation is None:
                 return self._response({
                     "commit_scope_required": True,
                     "reply": localized_message("api.git.chooseCommitScope"),
@@ -705,7 +754,7 @@ class GitService:
                 return self._response(
                     {"error": localized_message("api.git.noStagedChanges")}, 409
                 )
-            if not had_staged_changes or commit_scope == "all":
+            if commit_confirmation is None and (not had_staged_changes or commit_scope == "all"):
                 add_result = self.run_process(
                     ["git", "add", "."], cwd=cwd, capture_output=True, text=True,
                     encoding="utf-8", timeout=30,
@@ -732,6 +781,7 @@ class GitService:
                 )
             if message is None:
                 try:
+                    snapshot = commit_snapshot()
                     diff = self.run_process(
                         ["git", "diff", "--cached", "--no-ext-diff", "--unified=3"],
                         cwd=repo_root, capture_output=True, text=True, encoding="utf-8",
@@ -741,7 +791,7 @@ class GitService:
                         detail = (diff.stderr or diff.stdout).strip()[:1000]
                         raise RuntimeError(detail or "impossibile leggere le modifiche")
                     diff_bytes = diff.stdout.encode("utf-8")
-                    diff_section = f"Diff staged:\n{diff.stdout}"
+                    diff_section = self.build_commit_diff_context(diff.stdout, None, db)
                     if len(diff_bytes) > 100_000:
                         summary = self.run_process(
                             ["git", "diff", "--cached", "--stat", "--compact-summary"],
@@ -757,16 +807,26 @@ class GitService:
                             "utf-8", errors="ignore"
                         )
                         excerpt = diff_bytes[:75_000].decode("utf-8", errors="ignore")
-                        diff_section = (
-                            "Riepilogo delle modifiche staged (può essere abbreviato):\n"
-                            f"{summary_text}\n"
-                            "Estratto iniziale del diff staged (potrebbe essere incompleto):\n"
-                            f"{excerpt}\n[Diff abbreviato per dimensione]"
+                        diff_section = self.build_commit_diff_context(
+                            excerpt, summary_text, db,
                         )
                     prompt = self.build_commit_prompt(diff_section, db)
+                    if commit_revision is not None:
+                        prompt += "\n\n" + self.build_commit_revision_prompt(
+                            json.dumps(previous_message, ensure_ascii=False),
+                            json.dumps(commit_revision.strip(), ensure_ascii=False), db,
+                        )
                     message = self.generate_commit_message(prompt, db)
-                    if "\x00" in message:
+                    if (
+                        not isinstance(message, str) or not message.strip()
+                        or len(message) > 72 or re.search(r"[\x00-\x1f\x7f]", message)
+                    ):
                         raise ValueError("messaggio generato non valido")
+                    if snapshot != commit_snapshot():
+                        return self._response({"error": localized_message("api.git.commitChanged")}, 409)
+                    return self._response({
+                        "commit_confirmation": {**snapshot, "message": message},
+                    })
                 except (
                     OSError, subprocess.SubprocessError, RuntimeError, ValueError,
                     TimeoutError, ImportError,
@@ -820,6 +880,13 @@ class GitService:
                 auth_notice = self.switch_repository_github_account(
                     repo_root, self.load_default_user(db),
                 )
+                if commit_confirmation is not None and commit_confirmation != {
+                    **commit_snapshot(), "message": message,
+                }:
+                    return self._response({
+                        "error": localized_message("api.git.commitChanged"),
+                        "notice": auth_notice,
+                    }, 409)
                 committed = self.run_process(
                     ["git", "commit", "-m", message], cwd=repo_root,
                     capture_output=True, text=True, encoding="utf-8", timeout=30,

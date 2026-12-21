@@ -6,6 +6,7 @@ import os
 import re
 import sqlite3
 import subprocess
+import tempfile
 import uuid
 from bisect import bisect_right
 from contextlib import closing
@@ -47,6 +48,7 @@ class CopilotBureauAdapter:
     ):
         self._manager = manager
         self.native_sessions = native_sessions
+        self.service_sessions = set()
         self._read_native_chat = read_native_chat
         self.sdk_history_messages = sdk_history_messages
         self.chat_rows_by_ids = chat_rows_by_ids
@@ -98,8 +100,26 @@ class CopilotBureauAdapter:
     def available(self):
         return True
 
+    def prompt(self, prompt):
+        from copilot._jsonrpc import JsonRpcError, ProcessExitedError
+
+        session_id = str(uuid.uuid4())
+        self.service_sessions.add(session_id)
+        try:
+            with tempfile.TemporaryDirectory() as cwd:
+                return self.run_sdk(
+                    lambda: self.manager.service_prompt(session_id, cwd, prompt),
+                    timeout=180,
+                )
+        except (JsonRpcError, ProcessExitedError) as exc:
+            raise RuntimeError(str(exc)) from exc
+        finally:
+            self.service_sessions.discard(session_id)
+
     def list_chats(self, db, running_chat_ids, running_job_ids):
-        native_chats = self.native_sessions()
+        native_chats = [
+            chat for chat in self.native_sessions() if chat["id"] not in self.service_sessions
+        ]
         native_rows = self.chat_rows_by_ids(db, [chat["id"] for chat in native_chats])
         try:
             usage_by_session = self.read_cli_usage(

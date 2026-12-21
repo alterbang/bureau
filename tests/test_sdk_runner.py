@@ -2462,13 +2462,11 @@ class SdkRunnerTests(SdkRunnerTestCase):
         self.client.create_session.side_effect = None
         self.client.create_session.return_value = handle
         self.client.delete_session = AsyncMock()
-        result = self.backend.run_sdk_operation(
-            lambda: self.manager.generate_commit_subject("diff staged", str(ROOT)),
-        )
+        result = self.backend.PROVIDER_REGISTRY.module("copilot").prompt("diff staged")
         self.assertEqual(result, "Aggiorna il file")
         options = self.client.create_session.await_args.kwargs
         self.assertEqual(options["model"], "auto")
-        self.assertEqual(options["working_directory"], str(ROOT))
+        self.assertFalse(Path(options["working_directory"]).exists())
         self.assertEqual(options["tools"]["available_tools"], [])
         self.assertEqual(options["mcp"]["disabled_servers"], ["github-mcp-server", "githubiq"])
         handle.send_and_wait.assert_awaited_once_with("diff staged", timeout=90)
@@ -2490,9 +2488,7 @@ class SdkRunnerTests(SdkRunnerTestCase):
                 self.client.create_session.return_value = handle
                 self.client.delete_session.reset_mock()
                 with self.assertRaises((TimeoutError, RuntimeError)):
-                    self.backend.run_sdk_operation(
-                        lambda: self.manager.generate_commit_subject("diff", str(ROOT)),
-                    )
+                    self.backend.PROVIDER_REGISTRY.module("copilot").prompt("diff")
                 handle.send_and_wait.assert_awaited_once()
                 if error:
                     handle.abort.assert_awaited_once()

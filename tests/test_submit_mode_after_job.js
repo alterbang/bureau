@@ -98,6 +98,45 @@ async function run(result, viaEvents = false) {
 }
 
 (async () => {
+  const { createChatSubmit } = await import("../static/modules/chat-submit.js");
+  let finishRevision;
+  const revisions = [];
+  const revisionMessages = [];
+  const revisionContext = {
+    currentChatId: "chat-1", pendingChatId: null, pendingChatProvider: "cli",
+    providerAvailability: { cli: true }, attachedFiles: [], busy: false,
+    chatProviders: new Map([["chat-1", "cli"]]), input: { value: "Make it shorter" },
+    window: { bureauI18n: { t: (key) => key } },
+    showNotice() {}, currentChatJob: () => null, isCurrentChatBusy: () => false,
+    hasPendingRelease: () => true, canRevisePendingRelease: () => true,
+    revisePendingRelease: (text) => {
+      revisions.push(text);
+      return new Promise((resolve) => { finishRevision = resolve; });
+    },
+    updateChatBusyState() {}, autoResize() {},
+    addMessage: (text, role) => revisionMessages.push({ text, role }),
+  };
+  const revisionSubmit = createChatSubmit({ ...revisionContext, state: revisionContext });
+  const revision = revisionSubmit.submitChat({ preventDefault() {} });
+  assert.deepEqual(revisions, ["Make it shorter"]);
+  assert.deepEqual(revisionMessages, [{ text: "Make it shorter", role: "user" }]);
+  revisionContext.currentChatId = "other-chat";
+  revisionContext.input.value = "another draft";
+  finishRevision(true);
+  await revision;
+  assert.equal(revisionContext.input.value, "another draft");
+
+  let busyNotice = "";
+  const blockedContext = {
+    ...revisionContext, currentChatId: "chat-1", busy: false,
+    currentChatJob: () => ({ runner: "sdk", abort_state: "none" }),
+    showNotice: (message) => { busyNotice = message; },
+    submitGuidance: () => { throw new Error("release revision sent to job"); },
+  };
+  await createChatSubmit({ ...blockedContext, state: blockedContext })
+    .submitChat({ preventDefault() {} });
+  assert.equal(busyNotice, "command.git.releaseJobBusy");
+
   const { createJobState } = await import("../static/modules/job-state.js");
   const cancelled = await run({ type: "cancelled", chat_id: "chat-1" });
   assert.equal(cancelled.messages.filter((message) => message.role === "bot").length, 0);

@@ -236,13 +236,19 @@ class BureauTests(unittest.TestCase):
             })
             self.assertEqual(response.status_code, 200, response.json())
             self.assertEqual(response.json()["release_confirmation"], proposal)
-            self.assertEqual(release.call_args.args[3:], (None, None))
+            self.assertEqual(release.call_args.args[3:], (None, None, None))
             response = self.client.post("/api/command", json={
                 "command": "/git release 0.9.0", "chat_id": chat_id,
                 "release_confirmation": proposal,
             })
             self.assertEqual(response.status_code, 200, response.json())
-            self.assertEqual(release.call_args.args[3:], ("0.9.0", proposal))
+            self.assertEqual(release.call_args.args[3:], ("0.9.0", proposal, None))
+            response = self.client.post("/api/command", json={
+                "command": "/git release 0.9.0", "chat_id": chat_id,
+                "release_confirmation": proposal, "release_revision": "Shorten",
+            })
+            self.assertEqual(response.status_code, 200, response.json())
+            self.assertEqual(release.call_args.args[3:], ("0.9.0", proposal, "Shorten"))
         for version in ("note", "1.2", "1.02.3", "1.2.3-rc1", "1.2.3 extra"):
             with self.subTest(version=version):
                 response = self.client.post("/api/command", json={
@@ -255,7 +261,7 @@ class BureauTests(unittest.TestCase):
             prompt = self.backend.build_git_release_prompt(
                 "v0.9.0", "v0.8.0", "aggiunge una funzione", self.backend.get_db(),
             )
-        self.assertIn("in inglese", prompt)
+        self.assertIn("in English", prompt)
         self.assertIn("aggiunge una funzione", prompt)
 
     def test_git_commit_command_stages_chat_directory_and_commits_locally(self):
@@ -353,6 +359,13 @@ class BureauTests(unittest.TestCase):
         prompt = generated_prompts[0]
         self.assertIn("Diff staged:", prompt)
         self.assertIn("+modificato", prompt)
+        proposal = response.json()["commit_confirmation"]
+        self.assertEqual(proposal["message"], "fix: aggiorna il contenuto")
+        response = self.client.post("/api/command", json={
+            "command": "/git commit", "chat_id": chat_id, "commit_confirmation": proposal,
+        })
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertEqual(len(generated_prompts), 1)
         commit_message = subprocess.run(
             ["git", "log", "-1", "--format=%s"], cwd=repository, check=True,
             capture_output=True, text=True,
@@ -398,6 +411,57 @@ class BureauTests(unittest.TestCase):
             ).stdout,
             "?? file.txt\n",
         )
+
+    def test_git_commit_revision_and_stale_index(self):
+        chat_id = self.insert_chat()
+        self.select_chat(chat_id)
+        repository = self.config_dir / "git-review-subject"
+        repository.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=repository, check=True)
+        (repository / "file.txt").write_text("first\n")
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute(
+                "UPDATE chats SET working_directory = ? WHERE id = ?",
+                (str(repository), chat_id),
+            )
+            db.commit()
+        prompts = []
+        self.install_git_service(generate_commit_message=lambda prompt, db: (
+            prompts.append(prompt) or ("Initial subject" if len(prompts) == 1 else "Revised subject")
+        ))
+        response = self.client.post("/api/command", json={
+            "command": "/git commit", "chat_id": chat_id,
+        })
+        self.assertEqual(response.status_code, 200, response.json())
+        proposal = response.json()["commit_confirmation"]
+        response = self.client.post("/api/command", json={
+            "command": "/git commit", "chat_id": chat_id,
+            "commit_confirmation": proposal, "commit_revision": "Make it shorter",
+        })
+        self.assertEqual(response.status_code, 200, response.json())
+        proposal = response.json()["commit_confirmation"]
+        self.assertEqual(proposal["message"], "Revised subject")
+        self.assertIn("Make it shorter", prompts[-1])
+        self.assertIn("Initial subject", prompts[-1])
+        self.assertIn("al massimo 72 caratteri", prompts[-1])
+        self.assertGreater(prompts[-1].rindex("72"), prompts[-1].index("Make it shorter"))
+        (repository / "file.txt").write_text("second\n")
+        subprocess.run(["git", "add", "file.txt"], cwd=repository, check=True)
+        for revision in (None, "Revise again"):
+            payload = {
+                "command": "/git commit", "chat_id": chat_id,
+                "commit_confirmation": proposal,
+            }
+            if revision:
+                payload["commit_revision"] = revision
+            response = self.client.post("/api/command", json=payload)
+            self.assertEqual(response.status_code, 409, response.json())
+        self.assertEqual(len(prompts), 2)
+        self.assertEqual(subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD"], cwd=repository,
+            capture_output=True, text=True,
+        ).returncode, 128)
 
     def test_git_commit_invalid_generated_subject_reports_localized_cause(self):
         chat_id = self.insert_chat()
@@ -539,6 +603,11 @@ class BureauTests(unittest.TestCase):
         self.assertEqual(len(generated_prompts), 1)
         self.assertIn("+staged", generated_prompts[0])
         self.assertNotIn("unstaged edit", generated_prompts[0])
+        response = self.client.post("/api/command", json={
+            "command": "/git commit", "chat_id": chat_id,
+            "commit_confirmation": response.json()["commit_confirmation"],
+        })
+        self.assertEqual(response.status_code, 200, response.json())
         committed_file = subprocess.run(
             ["git", "show", "HEAD:staged.txt"], cwd=repository, check=True,
             capture_output=True, text=True,
@@ -597,6 +666,11 @@ class BureauTests(unittest.TestCase):
         self.assertIn("Riepilogo delle modifiche staged", prompt)
         self.assertIn("large.txt", prompt)
         self.assertIn("[Diff abbreviato per dimensione]", prompt)
+        response = self.client.post("/api/command", json={
+            "command": "/git commit", "chat_id": chat_id,
+            "commit_confirmation": response.json()["commit_confirmation"],
+        })
+        self.assertEqual(response.status_code, 200, response.json())
         commit_message = subprocess.run(
             ["git", "log", "-1", "--format=%s"], cwd=repository, check=True,
             capture_output=True, text=True,

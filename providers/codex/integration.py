@@ -2,9 +2,10 @@
 
 import json
 import re
+from tempfile import TemporaryDirectory
 
 from bureau.core.async_host import iterate_sync
-from bureau.core.service_result import LocalizedError, localized_message
+from bureau.core.service_result import LocalizedError, LocalizedRuntimeError, localized_message
 from .history import read_messages
 from .models import CodexChatRequest, codex_chat_metadata
 from .stream import stream as codex_stream
@@ -82,6 +83,40 @@ class CodexProvider:
 
     def create_chat(self, working_directory):
         return self.manager.new_thread(working_directory)
+
+    def prompt(self, prompt):
+        manager = self.manager
+        with TemporaryDirectory() as cwd:
+            options = manager.thread_options("ask", cwd)
+            result = manager.call("thread/start", {**options, "ephemeral": True})
+            thread_id = result["thread"]["id"]
+            with manager.lock:
+                manager.loaded.add(thread_id)
+            try:
+                request = self.create_request(thread_id, "auto", "ask", cwd, ())
+                reply = None
+                terminal = None
+                for event in manager.stream(request, prompt):
+                    params = event["params"]
+                    if event["method"] == "item/completed":
+                        item = params["item"]
+                        if item["type"] == "agentMessage" and item.get("phase") != "commentary":
+                            reply = item["text"]
+                    elif event["method"] == "turn/completed":
+                        terminal = params["turn"]
+                if terminal and terminal["status"] != "completed":
+                    detail = (terminal.get("error") or {}).get("message")
+                    if detail:
+                        raise RuntimeError(detail)
+                    raise LocalizedRuntimeError("provider.codex.error.turnFailed")
+                if not terminal or not reply:
+                    raise LocalizedRuntimeError("provider.codex.error.noResponse")
+                return reply
+            finally:
+                with manager.lock:
+                    manager.loaded.discard(thread_id)
+                    manager.blocked_sessions.discard(thread_id)
+                manager.call("thread/unsubscribe", {"threadId": thread_id})
 
     def persist_chat(self, db, chat_id, working_directory, created_at):
         db.execute(

@@ -170,11 +170,12 @@ class CopilotConnection:
             ),
         }
 
-    async def generate_commit_subject(self, prompt, working_directory):
+    async def service_prompt(self, session_id, cwd, prompt):
         client = await self.get_client()
         handle = await client.create_session(
-            model="auto", working_directory=working_directory,
-            config_directory=str(self.profile()),
+            model="auto", working_directory=cwd, session_id=session_id,
+            config_directory=str(self.profile()), enable_config_discovery=False,
+            skills={"enabled": False},
             tools={"available_tools": []},
             mcp={"disabled_servers": ["github-mcp-server", "githubiq"]},
         )
@@ -188,8 +189,8 @@ class CopilotConnection:
                     raise
                 raise RuntimeError(str(exc)) from exc
             completed = True
-            if response is None or not isinstance(response.data.content, str):
-                raise RuntimeError("Copilot did not generate a message")
+            if response is None or not isinstance(response.data.content, str) or not response.data.content:
+                raise LocalizedRuntimeError("provider.copilot.error.noResponse")
             return response.data.content
         finally:
             try:

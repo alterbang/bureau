@@ -158,6 +158,13 @@ PROVIDER_SETTINGS_SCHEMA = (
 )
 
 
+SERVICE_TASK_OPERATIONS = (
+    ("service_autoname", ("prompt",)),
+    ("service_commit_message", ("prompt",)),
+)
+SERVICE_TASK_CAPABILITIES = frozenset(name for name, _ in SERVICE_TASK_OPERATIONS)
+
+
 BUILTIN_PROVIDERS = (
     ProviderDefinition(
         "copilot", "GitHub Copilot",
@@ -169,7 +176,7 @@ BUILTIN_PROVIDERS = (
             "auto_tier_catalog", "permissions", "plan", "abort", "rename", "rewind",
             "change_directory", "copy",
             "transfer", "git_commands", "image_prompt_marker", "working_directory",
-            "copilot_sdk_runner", "steering",
+            "copilot_sdk_runner", "steering", *SERVICE_TASK_CAPABILITIES,
         }),
         legacy_ids=("cli",),
         model_storage_key="copilot-model",
@@ -185,7 +192,7 @@ BUILTIN_PROVIDERS = (
             "notification_metadata", "rename", "delete_session", "model_catalog",
             "read_native_chat", "ensure_chat_import", "list_rewind_points",
             "preview_rewind", "rewind_session", "steer_turn", "abort_turn", "stream",
-            "stream_async",
+            "stream_async", "prompt",
             "account_statistics", "session_statistics", "model_prices",
             "capture_rewind_usage_exclusions", "attach_message_usage",
             "read_local_usage_events",
@@ -202,12 +209,13 @@ BUILTIN_PROVIDERS = (
             ("model_catalog", ("model_catalog",)),
             ("auto_tier_catalog", ("auto_tiers",)),
             ("copilot_sdk_runner", ("stream",)),
+            *SERVICE_TASK_OPERATIONS,
         ),
     ),
     ProviderDefinition(
         "studio", "Copilot Studio", "/api/providers/studio/icon",
         ("agent",), frozenset({
-            "rename", "service_autoname", "service_commit_message", "submission",
+            "rename", "submission", *SERVICE_TASK_CAPABILITIES,
         }),
         label_key="provider.studio.label",
         labels=(
@@ -223,8 +231,7 @@ BUILTIN_PROVIDERS = (
         capability_operations=(
             ("rename", ("rename",)),
             ("submission", ("validate_submission", "create_request", "stream")),
-            ("service_autoname", ("prompt",)),
-            ("service_commit_message", ("prompt",)),
+            *SERVICE_TASK_OPERATIONS,
         ),
     ),
     ProviderDefinition(
@@ -237,6 +244,7 @@ BUILTIN_PROVIDERS = (
             "submission", "reasoning_effort", "plan", "rewind", "rewind_fork",
             "native_session_metadata", "background_tasks",
             "turn_settings", "live_mcp", "steering", "binary_files",
+            *SERVICE_TASK_CAPABILITIES,
         }),
         mode_labels=(("approve", "provider.claude.approve_mode"),),
         model_storage_key="claude-model",
@@ -261,7 +269,7 @@ BUILTIN_PROVIDERS = (
             "session_metadata", "stop_task", "get_turn_settings",
             "update_turn_settings",
             "mcp_status", "toggle_mcp_server", "reconnect_mcp_server", "steer_turn",
-            "preview_rewind", "restore_files",
+            "preview_rewind", "restore_files", "prompt",
         }),
         capability_operations=(
             ("abort", ("abort",)),
@@ -270,6 +278,7 @@ BUILTIN_PROVIDERS = (
             ("copy", ("copy_details", "copy_session")),
             ("model_catalog", ("list_models",)),
             ("submission", ("submit_chat",)),
+            *SERVICE_TASK_OPERATIONS,
             ("native_session_metadata", ("session_metadata",)),
             ("background_tasks", ("stop_task",)),
             ("turn_settings", ("get_turn_settings", "update_turn_settings")),
@@ -302,6 +311,7 @@ BUILTIN_PROVIDERS = (
             "images", "image_generation", "text_files", "model_catalog", "permissions", "rename",
             "abort", "change_directory", "git_commands", "auto_model_preserves_selection",
             "native_thread_metadata", "working_directory", "submission",
+            *SERVICE_TASK_CAPABILITIES,
         }),
         mode_labels=(("ask", "provider.codex.ask_mode"),),
         model_storage_key="codex-model",
@@ -320,13 +330,14 @@ BUILTIN_PROVIDERS = (
         operations=frozenset({
             "list_chats", "history", "create_chat", "persist_chat", "validate_submission",
             "create_request", "stream", "stream_async", "abort", "delete_session", "list_models",
-            "rename", "native_metadata", "account", "account_usage",
+            "rename", "native_metadata", "account", "account_usage", "prompt",
         }),
         capability_operations=(
             ("abort", ("abort",)),
             ("rename", ("rename",)),
             ("model_catalog", ("list_models",)),
             ("submission", ("validate_submission", "create_request", "stream")),
+            *SERVICE_TASK_OPERATIONS,
         ),
     ),
     ProviderDefinition(
@@ -336,7 +347,7 @@ BUILTIN_PROVIDERS = (
         frozenset({
             "images", "image_generation", "text_files", "model_catalog", "permissions", "abort",
             "git_commands", "auto_model_preserves_selection",
-            "working_directory", "submission",
+            "working_directory", "submission", *SERVICE_TASK_CAPABILITIES,
         }),
         model_storage_key="antigravity-model",
         auto_model_label="provider.antigravity.auto_model",
@@ -352,12 +363,13 @@ BUILTIN_PROVIDERS = (
         operations=frozenset({
             "attach_usage", "list_chats", "history", "create_chat", "persist_chat",
             "validate_submission", "create_request", "stream", "stream_async", "abort", "delete_session",
-            "list_models",
+            "list_models", "prompt",
         }),
         capability_operations=(
             ("abort", ("abort",)),
             ("model_catalog", ("list_models",)),
             ("submission", ("validate_submission", "create_request", "stream")),
+            *SERVICE_TASK_OPERATIONS,
         ),
     ),
 )

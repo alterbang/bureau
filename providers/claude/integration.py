@@ -11,6 +11,7 @@ import uuid
 from contextlib import aclosing
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from bureau.core.service_result import (
     LocalizedProviderError, LocalizedRuntimeError, ServicePayload, localized_message,
@@ -90,6 +91,17 @@ class ClaudeProvider:
         except PackageNotFoundError:
             return None, localized_message("provider.claude.status.sdkMissing")
         return installed, self.manager.failure
+
+    def prompt(self, prompt):
+        from claude_agent_sdk import ClaudeSDKError
+
+        with TemporaryDirectory() as cwd:
+            try:
+                return self.manager.run(
+                    lambda: self.manager.service_prompt(cwd, prompt), timeout=120,
+                )
+            except ClaudeSDKError as exc:
+                raise RuntimeError(str(exc)) from exc
 
     def list_chats(self, db, running_chat_ids, running_job_ids):
         sessions = self.native_sessions()

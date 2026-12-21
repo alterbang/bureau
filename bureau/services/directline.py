@@ -235,7 +235,7 @@ class DirectLineService:
 
     def autoname(self, db, chat_id, provider, native_chat=None):
         messages = self.autoname_messages(db, chat_id, provider)
-        language = self.locale_service.instance_language(db)
+        language = self.locale_service.service_language(db)
         prompt = self.autoname_prompt(messages, language)
         runner = self._service_task_module(db, "autoname")
         title = self.parse_autoname_title(
