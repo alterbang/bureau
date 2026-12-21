@@ -21,7 +21,7 @@ class DirectLineSettingsTests(unittest.TestCase):
             db = self.backend.get_db()
             db.execute(
                 "DELETE FROM bureau_settings WHERE key IN "
-                "('autoname_runner', 'commit_message_runner')"
+                "('autoname_runner', 'commit_message_runner', 'service_language')"
             )
             db.commit()
         self.client = isolated_env.test_client(self.backend, base_url="https://localhost")
@@ -108,18 +108,25 @@ class DirectLineSettingsTests(unittest.TestCase):
         response = self.client.get("/api/autoname/settings")
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.json()["runner"])
+        providers = [
+            {"id": "copilot", "label": "GitHub Copilot"},
+            {"id": "studio", "label": "Copilot Studio"},
+            {"id": "claude", "label": "Anthropic Claude"},
+            {"id": "codex", "label": "OpenAI Codex"},
+            {"id": "antigravity", "label": "Google Antigravity"},
+        ]
         self.assertEqual(
             response.json()["tasks"],
             {
                 "autoname": {
                     "label": "Title-generation provider",
                     "provider": None,
-                    "providers": [{"id": "studio", "label": "Copilot Studio"}],
+                    "providers": providers,
                 },
                 "commit_message": {
                     "label": "Commit-message provider",
                     "provider": None,
-                    "providers": [{"id": "studio", "label": "Copilot Studio"}],
+                    "providers": providers,
                 },
             },
         )
@@ -128,7 +135,9 @@ class DirectLineSettingsTests(unittest.TestCase):
             {
                 "label": "Provider",
                 "provider": None,
-                "providers": [{"id": "studio", "label": "Copilot Studio"}],
+                "providers": providers,
+                "language": None,
+                "languages": ["en", "it"],
             },
         )
         self.assertEqual(response.headers["Cache-Control"], "private, no-store")
@@ -209,7 +218,7 @@ class DirectLineSettingsTests(unittest.TestCase):
             json={"provider": "studio", "enabled": False},
         )
         response = self.client.get("/api/autoname/settings")
-        self.assertEqual(response.json()["tasks"]["autoname"]["providers"], [])
+        self.assertNotIn("studio", [p["id"] for p in response.json()["service"]["providers"]])
         unavailable = self.client.put(
             "/api/autoname/settings",
             json={"task": "autoname", "provider": "studio"},
@@ -327,7 +336,59 @@ class DirectLineSettingsTests(unittest.TestCase):
                     ):
                         service.generate_commit_message(commit_prompt, db)
                     self.assertIn(expected_phrase, commit_prompt)
+                    self.assertIn("72", commit_prompt)
+                    self.assertGreater(commit_prompt.rindex("72"), commit_prompt.index("Diff staged"))
                     runner.prompt.assert_called_once_with(commit_prompt)
+
+    def test_service_language_independent_of_interface_and_persistent(self):
+        self.assertEqual(self.client.put("/api/language", json={"language": "it"}).status_code, 200)
+        response = self.client.put("/api/autoname/settings", json={
+            "task": "service_language", "language": "en",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/api/autoname/settings").json()["service"]["language"], "en")
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            self.assertEqual(self.backend.LOCALE_SERVICE.instance_language(db), "it")
+            service = self.backend.DIRECTLINE_SERVICE
+            runner = Mock()
+            runner.prompt.return_value = "Title"
+            with patch.object(service, "autoname_messages", return_value=[
+                {"role": "user", "content": "ciao"},
+            ]), patch.object(service, "_service_task_module", return_value=runner), patch.object(
+                service, "rename_autonamed_chat",
+            ):
+                service.autoname(db, "chat", "studio")
+            self.assertIn("in English", runner.prompt.call_args.args[0])
+            self.assertIn("in English", self.backend.build_git_commit_prompt("diff", db))
+            self.assertIn("in English", self.backend.build_git_release_prompt("v1.0.0", "", "change", db))
+            self.assertIn("in English", self.backend.build_git_commit_revision_prompt('"draft"', '"shorter"', db))
+            self.assertIn("in English", self.backend.build_git_release_revision_prompt('"draft"', '"shorter"', db))
+        self.assertEqual(self.client.put("/api/autoname/settings", json={
+            "task": "service_language", "language": "it",
+        }).status_code, 200)
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            self.assertIn("in italiano", self.backend.build_git_commit_prompt("diff", db))
+            self.assertIn("in italiano", self.backend.build_git_release_prompt("v1.0.0", "", "change", db))
+            self.assertIn("in italiano", self.backend.build_git_commit_revision_prompt('"draft"', '"shorter"', db))
+            self.assertIn("in italiano", self.backend.build_git_release_revision_prompt('"draft"', '"shorter"', db))
+            self.assertIn("Riepilogo", self.backend.build_git_commit_diff_context("diff", "summary", db))
+        self.assertEqual(self.client.put("/api/autoname/settings", json={
+            "task": "service_language", "language": "en",
+        }).status_code, 200)
+        invalid = self.client.put("/api/autoname/settings", json={
+            "task": "service_language", "language": "xx",
+        })
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(self.client.put("/api/autoname/settings", json={
+            "task": "service_language",
+        }).status_code, 400)
+        self.assertEqual(self.client.get("/api/autoname/settings").json()["service"]["language"], "en")
+        self.assertEqual(self.client.put("/api/autoname/settings", json={
+            "task": "service_language", "language": None,
+        }).status_code, 200)
+        self.assertIsNone(self.client.get("/api/autoname/settings").json()["service"]["language"])
 
 
 if __name__ == "__main__":

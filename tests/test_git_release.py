@@ -1,4 +1,5 @@
 import isolated_env
+import json
 import subprocess
 import tempfile
 import threading
@@ -49,6 +50,9 @@ class GitReleaseTests(unittest.TestCase):
                 self.release_prompts.append((tag, previous_tag, commits))
                 or f"release prompt for {tag}"
             ),
+            build_release_revision_prompt=lambda draft, user_request, _db: (
+                f"Draft: {draft}\nRequest: {user_request}"
+            ),
             generate_release_notes=lambda prompt, _db: (
                 self.generated_notes.append(prompt)
                 or "### Added\n\n- Generated release note"
@@ -60,8 +64,8 @@ class GitReleaseTests(unittest.TestCase):
             ["git", *args], cwd=self.repo, check=True, capture_output=True, text=True,
         ).stdout.strip()
 
-    def command(self, confirmation=None, version=None):
-        return release_command(self.service, self.repo, None, version, confirmation)
+    def command(self, confirmation=None, version=None, revision=None):
+        return release_command(self.service, self.repo, None, version, confirmation, revision)
 
     def test_confirmed_release_and_tag_version_selection(self):
         self.git("tag", "v1.9.0")
@@ -190,6 +194,32 @@ class GitReleaseTests(unittest.TestCase):
                 self.assertEqual(body["error"]["$bureau_message"], "api.git.releaseChanged")
                 self.git("tag", "-d", added_tag)
         self.assertFalse(any(call[1] == "release" for call in self.gh_calls))
+
+    def test_revision_requires_confirmation_and_reuses_revised_notes(self):
+        proposal = self.command()[0]["release_confirmation"]
+        self.service.generate_release_notes = lambda prompt, _db: (
+            self.generated_notes.append(prompt) or "### Changed\n\n- Revised"
+        )
+        body, status = self.command(proposal, revision="Shorten the note")
+        self.assertEqual(status, 200, body)
+        revised = body["release_confirmation"]
+        self.assertEqual(revised["message"], "### Changed\n\n- Revised")
+        self.assertIn("Shorten the note", self.generated_notes[-1])
+        revision_draft = self.generated_notes[-1].split("Draft: ", 1)[1].splitlines()[0]
+        self.assertEqual(json.loads(revision_draft), proposal["message"])
+        self.assertFalse(any(call[1] == "release" for call in self.gh_calls))
+        body, status = self.command(revised)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.gh_calls[-1][-1], revised["message"])
+
+    def test_revision_rejects_stale_or_invalid_requests_before_generation(self):
+        proposal = self.command()[0]["release_confirmation"]
+        self.assertEqual(self.command(proposal, revision="  ")[1], 400)
+        self.git("tag", "v0.1.0")
+        body, status = self.command(proposal, revision="Shorten")
+        self.assertEqual(status, 409)
+        self.assertEqual(body["error"]["$bureau_message"], "api.git.releaseChanged")
+        self.assertEqual(len(self.generated_notes), 1)
 
 
 if __name__ == "__main__":

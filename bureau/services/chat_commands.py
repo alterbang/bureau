@@ -13,7 +13,7 @@ class ChatCommandService:
     def __init__(
         self, *, provider_registry, git_service, session_state_dir,
         valid_session_id, running_chat_job, provider_supports,
-        directline_service, settings_service,
+        directline_service,
         copilot_providers, logger, cwd=None, now=None,
     ):
         self.provider_registry = provider_registry
@@ -23,7 +23,6 @@ class ChatCommandService:
         self.running_chat_job = running_chat_job
         self.provider_supports = provider_supports
         self.directline_service = directline_service
-        self.settings_service = settings_service
         self.copilot_providers = set(copilot_providers)
         self.logger = logger
         self.cwd = cwd or Path.cwd
@@ -99,10 +98,6 @@ class ChatCommandService:
                 return self._error(localized_message("api.statistics.copilotUnavailable"), 503)
             if module.is_busy(requested_chat_id):
                 return self._error(localized_message("command.autoname.sessionBusy"), 409)
-        runner = self.settings_service.get(db, "autoname_runner", "studio")
-        if runner != "studio":
-            self.logger.error("Runner autoname non supportato: %s", runner)
-            return self._error(localized_message("command.autoname.runnerUnavailable"), 503)
         try:
             directline_service = (
                 self.directline_service()

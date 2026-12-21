@@ -121,6 +121,23 @@ class ClaudeSdkManager:
             if task.done() and self.disconnect_tasks.get(job_id) is task:
                 self.disconnect_tasks.pop(job_id, None)
 
+    async def service_prompt(self, cwd, prompt):
+        from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+
+        options = ClaudeAgentOptions(
+            cli_path=self.cli_bin(), cwd=cwd, tools=[], strict_mcp_config=True,
+            max_turns=1, extra_args={"no-session-persistence": None},
+        )
+        result = None
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, ResultMessage):
+                result = message
+        if not result or not result.result:
+            raise LocalizedRuntimeError("provider.claude.error.noResponse")
+        if result.is_error or result.subtype != "success":
+            raise RuntimeError(result.result)
+        return result.result
+
     async def list_models(self):
         from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 

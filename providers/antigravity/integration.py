@@ -2,7 +2,9 @@
 
 import re
 import subprocess
+from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from bureau.core.async_host import iterate_sync
 from bureau.core.service_result import LocalizedError, LocalizedRuntimeError, localized_message
@@ -32,6 +34,7 @@ class AntigravityProvider:
         self.sse = sse
         self.chat_rows_by_ids = chat_rows_by_ids
         self.run_db = run_db
+        self.service_sessions = set()
 
         def attach(chat_id, messages):
             attach_usage(
@@ -68,6 +71,7 @@ class AntigravityProvider:
         if any(not isinstance(item, dict) or not self.valid_session(item.get("sessionId"))
                for item in sessions):
             raise ValueError("metadati sessione provider non validi")
+        sessions = [item for item in sessions if item["sessionId"] not in self.service_sessions]
         rows = self.chat_rows_by_ids(db, [item["sessionId"] for item in sessions])
         chats = []
         for item in sessions:
@@ -105,6 +109,55 @@ class AntigravityProvider:
     def create_chat(self, working_directory):
         result = self.manager.new_session(working_directory)
         return result["sessionId"]
+
+    def prompt(self, prompt):
+        with TemporaryDirectory() as cwd:
+            session_id = None
+            try:
+                with closing(self.manager.independent_reader()) as reader:
+                    session_id = reader.new_session(cwd)["sessionId"]
+                    self.service_sessions.add(session_id)
+                    request = self.create_request(session_id, "auto", "agent", cwd, ())
+                    reply = self._service_reply(reader, request, prompt)
+                    reader.call("session/close", {"sessionId": session_id})
+                    return reply
+            finally:
+                if session_id:
+                    try:
+                        self.delete_session(session_id)
+                    except subprocess.SubprocessError as exc:
+                        raise RuntimeError(str(exc)) from exc
+                    finally:
+                        self.service_sessions.discard(session_id)
+
+    @staticmethod
+    def _service_reply(reader, request, prompt):
+        parts = []
+        with closing(reader.stream(request, prompt, None)) as events:
+            for event in events:
+                method = event["method"]
+                params = event.get("params") or {}
+                if method == "session/request_permission":
+                    reader.send({"id": event["id"], "result": {
+                        "outcome": {"outcome": "cancelled"},
+                    }})
+                    raise LocalizedRuntimeError("provider.antigravity.error.turnFailed")
+                if "id" in event:
+                    raise LocalizedRuntimeError(
+                        "provider.antigravity.error.unsupportedRequest", {"method": method},
+                    )
+                if method == "bureau/result":
+                    if params.get("stopReason") != "end_turn":
+                        raise LocalizedRuntimeError("provider.antigravity.error.turnFailed")
+                    if parts:
+                        return "".join(parts)
+                elif method == "session/update":
+                    update = params.get("update") or {}
+                    content = update.get("content") or {}
+                    if (update.get("sessionUpdate") == "agent_message_chunk"
+                            and content.get("type") == "text"):
+                        parts.append(content["text"])
+        raise LocalizedRuntimeError("provider.antigravity.error.noResponse")
 
     def persist_chat(self, db, chat_id, working_directory, created_at):
         db.execute(

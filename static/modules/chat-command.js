@@ -1,10 +1,121 @@
 export function createChatCommand({
-  state, window, localStorage, AUTO_TIER_STORAGE_KEY, REASONING_EFFORT_STORAGE_KEY,
+  state, window, document, localStorage, AUTO_TIER_STORAGE_KEY, REASONING_EFFORT_STORAGE_KEY,
   jsonRequest, addMessage, loadChatList, chooseGitCommitScope, isCopilotProvider,
   chatProviders, chatAutoTiers, chatReasoningEfforts, setModelControls,
   modelStorageKey, chatModels, loadChatBranch, chatCwdNames, directoryName,
   renderChatUsage, loadInspectorGitStatus, inspectorPanel, chatUsages, showNotice,
+  currentChatJob = () => null,
 }) {
+const pendingReleases = new Map();
+const currentChatId = () => state.currentChatId || state.pendingChatId;
+
+function renderPendingRelease() {
+  const chatId = currentChatId();
+  const pending = pendingReleases.get(chatId);
+  if (!pending || pending.element?.isConnected) return;
+  const release = pending.proposal;
+  const isCommit = pending.kind === "commit";
+  const preview = isCommit ? window.bureauI18n.t("command.git.commitConfirm", {
+    message: release.message,
+  }) : window.bureauI18n.t("command.git.releaseConfirm", {
+    repository: release.repository, branch: release.branch, head: release.head,
+    tag: release.tag, message: release.message,
+  });
+  const message = addMessage(
+    `${preview}\n\n${window.bureauI18n.t(isCommit ? "command.git.commitGeneratedNotice" : "command.git.releaseGeneratedNotice")}\n\n${window.bureauI18n.t("command.git.releaseRevisionHint")}`,
+    "bot",
+  );
+  const actions = document.createElement("div");
+  actions.className = "interaction-choices";
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", window.bureauI18n.t("command.git.releaseRevisionHint"));
+  for (const [label, approve] of [
+    ["command.git.releaseApprove", true], ["command.git.releaseCancel", false],
+  ]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = window.bureauI18n.t(label);
+    button.disabled = pending.inFlight;
+    button.addEventListener("click", () => void finishRelease(chatId, pending, approve));
+    actions.append(button);
+  }
+  message.append(actions);
+  pending.element = message;
+  pending.actions = actions;
+}
+
+function hasPendingRelease() {
+  return pendingReleases.has(currentChatId());
+}
+
+function canRevisePendingRelease() {
+  const pending = pendingReleases.get(currentChatId());
+  return !!pending && !pending.inFlight;
+}
+
+async function finishRelease(chatId, pending, approve) {
+  if (pending.inFlight || state.busy || pendingReleases.get(chatId) !== pending) return;
+  if (approve && currentChatJob()) {
+    showNotice(window.bureauI18n.t("command.git.releaseJobBusy"));
+    return;
+  }
+  pending.inFlight = true;
+  pending.actions?.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+  if (!approve) {
+    pendingReleases.delete(chatId);
+    if (currentChatId() === chatId) addMessage(window.bureauI18n.t(
+      pending.kind === "commit" ? "command.git.commitPreviewCancelled" : "command.git.releaseCancelled",
+    ), "bot");
+    return;
+  }
+  try {
+    const data = await jsonRequest("/api/command", "POST", {
+      command: pending.command, chat_id: chatId,
+      [pending.kind === "commit" ? "commit_confirmation" : "release_confirmation"]: pending.proposal,
+    });
+    if (currentChatId() === chatId) {
+      if (data.notice) addMessage(data.notice, "bot status", null, null, null, [], false, null, null, window.bureauI18n.t("chat.notice.title"));
+      addMessage(data.reply || window.bureauI18n.t("command.executed"), "bot");
+      await loadChatBranch(chatId);
+    } else {
+      showNotice(data.reply || window.bureauI18n.t("command.executed"));
+    }
+  } catch (error) {
+    showNotice(error.message);
+  } finally {
+    pendingReleases.delete(chatId);
+  }
+}
+
+async function revisePendingRelease(text) {
+  const chatId = currentChatId();
+  const pending = pendingReleases.get(chatId);
+  if (!pending || pending.inFlight) return false;
+  pending.inFlight = true;
+  pending.actions?.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+  try {
+    const data = await jsonRequest("/api/command", "POST", {
+      command: pending.command, chat_id: chatId,
+      [pending.kind === "commit" ? "commit_confirmation" : "release_confirmation"]: pending.proposal,
+      [pending.kind === "commit" ? "commit_revision" : "release_revision"]: text,
+    });
+    const proposal = pending.kind === "commit" ? data.commit_confirmation : data.release_confirmation;
+    if (!proposal) throw new Error(window.bureauI18n.t("command.git.releaseRevisionFailed"));
+    pending.proposal = proposal;
+    pending.element = null;
+    return true;
+  } finally {
+    pending.inFlight = false;
+    if (currentChatId() === chatId) {
+      if (pending.element?.isConnected) {
+        pending.actions.querySelectorAll("button").forEach((button) => { button.disabled = false; });
+      } else {
+        renderPendingRelease();
+      }
+    }
+  }
+}
+
 async function sendCommand(text) {
   if (/^\/autoname(?:\s|$)/i.test(text)) {
     const chatId = state.currentChatId || state.pendingChatId;
@@ -23,22 +134,6 @@ async function sendCommand(text) {
   let data = await jsonRequest("/api/command", "POST", {
     command: text, chat_id: chatId,
   });
-  if (data.release_confirmation) {
-    const release = data.release_confirmation;
-    const preview = window.bureauI18n.t("command.git.releaseConfirm", {
-      repository: release.repository, branch: release.branch, head: release.head,
-      tag: release.tag, message: release.message,
-    });
-    const creditNotice = release.generated
-      ? `\n\n${window.bureauI18n.t("command.git.releaseGeneratedNotice")}` : "";
-    if (!window.confirm(`${preview}${creditNotice}`)) {
-      addMessage(window.bureauI18n.t("command.git.releaseCancelled"), "bot");
-      return true;
-    }
-    data = await jsonRequest("/api/command", "POST", {
-      command: text, chat_id: chatId, release_confirmation: release,
-    });
-  }
   if (data.commit_scope_required) {
     const commitScope = await chooseGitCommitScope();
     if (!commitScope) {
@@ -48,6 +143,14 @@ async function sendCommand(text) {
     data = await jsonRequest("/api/command", "POST", {
       command: text, chat_id: chatId, commit_scope: commitScope,
     });
+  }
+  if (data.release_confirmation || data.commit_confirmation) {
+    const kind = data.commit_confirmation ? "commit" : "release";
+    pendingReleases.set(chatId, {
+      command: text, kind, proposal: data.commit_confirmation || data.release_confirmation,
+    });
+    if (currentChatId() === chatId) renderPendingRelease();
+    return true;
   }
   if (data.model) {
     if (data.model !== "auto") {
@@ -100,5 +203,5 @@ async function sendCommand(text) {
 }
 
 
-  return { sendCommand };
+  return { sendCommand, hasPendingRelease, canRevisePendingRelease, revisePendingRelease, renderPendingRelease };
 }

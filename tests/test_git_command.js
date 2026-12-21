@@ -14,6 +14,12 @@ class Element {
   replaceChildren(...children) { this.children = children; }
   append(child) { this.children.push(child); }
   addEventListener(name, callback) { this.listeners[name] = callback; }
+  setAttribute(name, value) { this[name] = value; }
+  querySelectorAll(selector) {
+    if (selector !== "button") return [];
+    return this.children.flatMap((child) => child.type === "button"
+      ? [child] : child.querySelectorAll(selector));
+  }
   focus() {}
 }
 
@@ -35,6 +41,7 @@ const context = {
     "chat.notice.title": "Notifica Bureau",
     "command.executed": "Comando eseguito",
     "command.git.releaseConfirm": `Release ${parameters.tag}\nNote: ${parameters.message}`,
+    "command.git.commitConfirm": `Commit: ${parameters.message}`,
     "command.git.releaseGeneratedNotice": "Note AI: usa crediti",
   })[key] || key } },
   input,
@@ -131,6 +138,7 @@ Object.assign(context, createChatCommand({
   ...context, state: context,
   addMessage: (...args) => context.addMessage(...args),
   jsonRequest: (...args) => context.jsonRequest(...args),
+  chooseGitCommitScope: (...args) => context.chooseGitCommitScope(...args),
   loadChatBranch: (...args) => context.loadChatBranch(...args),
   showNotice: (...args) => context.showNotice(...args),
   renderChatUsage: () => context.renderChatUsage(),
@@ -148,7 +156,14 @@ Object.assign(context, createChatCommand({
   assert.equal(await context.sendCommand("/copy ../bureau-ui"), false);
   context.chatProviders.set("cli-chat", "cli");
   const messages = [];
-  context.addMessage = (...args) => messages.push(args);
+  const messageElements = [];
+  context.addMessage = (...args) => {
+    messages.push(args);
+    const element = new Element();
+    element.isConnected = true;
+    messageElements.push(element);
+    return element;
+  };
   context.loadChatBranch = async () => {};
   const notice = "Account GitHub selezionato con gh auth switch: alterbang (remoto origin).";
   context.jsonRequest = async () => ({ reply: "Push completato", notice });
@@ -168,21 +183,72 @@ Object.assign(context, createChatCommand({
     message: "### Added\n\n- Notes", generated: true,
   };
   const releaseRequests = [];
-  let releasePreview = "";
-  context.window.confirm = (text) => { releasePreview = text; return true; };
   context.jsonRequest = async (_url, _method, data) => {
     releaseRequests.push(data);
-    return releaseRequests.length === 1 ? { release_confirmation: proposal } : { reply: "Published" };
+    if (data.release_revision) {
+      return { release_confirmation: { ...proposal, message: "### Changed\n\n- Revised" } };
+    }
+    return data.release_confirmation ? { reply: "Published" } : { release_confirmation: proposal };
   };
   await context.sendCommand("/git release");
-  assert.equal(releaseRequests.length, 2);
+  assert.equal(releaseRequests.length, 1);
+  assert.match(messages.at(-1)[0], /### Added\n\n- Notes/);
+  assert.match(messages.at(-1)[0], /Note AI: usa crediti/);
+  assert.equal(context.hasPendingRelease(), true);
+  const firstPreview = messageElements.at(-1);
+  context.jsonRequest = async () => { throw new Error("revision failed"); };
+  await assert.rejects(context.revisePendingRelease("Fail"), /revision failed/);
+  assert(firstPreview.querySelectorAll("button").every((button) => !button.disabled));
+  context.jsonRequest = async (_url, _method, data) => {
+    releaseRequests.push(data);
+    if (data.release_revision) {
+      return { release_confirmation: { ...proposal, message: "### Changed\n\n- Revised" } };
+    }
+    return data.release_confirmation ? { reply: "Published" } : { release_confirmation: proposal };
+  };
+  assert.equal(await context.revisePendingRelease("Make it shorter"), true);
+  assert.equal(releaseRequests[1].release_revision, "Make it shorter");
   assert.deepEqual(releaseRequests[1].release_confirmation, proposal);
-  assert.match(releasePreview, /### Added\n\n- Notes/);
-  assert.match(releasePreview, /Note AI: usa crediti/);
-  context.window.confirm = () => false;
-  context.jsonRequest = async () => ({ release_confirmation: proposal });
+  assert.match(messages.at(-1)[0], /### Changed\n\n- Revised/);
+  assert(firstPreview.querySelectorAll("button").every((button) => button.disabled));
+  context.currentChatId = "other-chat";
+  assert.equal(context.hasPendingRelease(), false);
+  context.currentChatId = "cli-chat";
+  const revisedPreview = messageElements.at(-1);
+  revisedPreview.querySelectorAll("button")[0].listeners.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(releaseRequests.length, 3);
+  assert.equal(releaseRequests[2].release_confirmation.message, "### Changed\n\n- Revised");
+  assert.equal(context.hasPendingRelease(), false);
   await context.sendCommand("/git release");
+  messageElements.at(-1).querySelectorAll("button")[1].listeners.click();
   assert.equal(messages.at(-1)[0], "command.git.releaseCancelled");
+  assert.equal(releaseRequests.length, 4);
+  const commitRequests = [];
+  const commitProposal = { tree: "abc", message: "Initial subject" };
+  context.chooseGitCommitScope = async () => "staged";
+  context.jsonRequest = async (_url, _method, data) => {
+    commitRequests.push(data);
+    if (data.commit_revision) {
+      return { commit_confirmation: { ...commitProposal, message: "Revised subject" } };
+    }
+    if (data.commit_confirmation) return { reply: "Committed" };
+    if (!data.commit_scope) return { commit_scope_required: true };
+    return { commit_confirmation: commitProposal };
+  };
+  await context.sendCommand("/git commit");
+  assert.equal(commitRequests.length, 2);
+  assert.equal(commitRequests[1].commit_scope, "staged");
+  assert.match(messages.at(-1)[0], /Initial subject/);
+  await context.revisePendingRelease("Shorten");
+  assert.equal(commitRequests[2].commit_revision, "Shorten");
+  assert.match(messages.at(-1)[0], /Revised subject/);
+  messageElements.at(-1).querySelectorAll("button")[0].listeners.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(commitRequests[3].commit_confirmation.message, "Revised subject");
+  await context.sendCommand("/git commit");
+  messageElements.at(-1).querySelectorAll("button")[1].listeners.click();
+  assert.equal(messages.at(-1)[0], "command.git.commitPreviewCancelled");
   console.log("Suggerimenti slash e inoltro dei comandi non gestiti verificati");
 })().catch((error) => {
   console.error(error);

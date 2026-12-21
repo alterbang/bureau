@@ -205,6 +205,37 @@ class CodexProviderTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.json())
         return response.json()["chat_id"]
 
+    def test_service_tasks_use_separate_ephemeral_read_only_threads(self):
+        response = self.client.put("/api/autoname/settings", json={
+            "task": "service", "provider": "codex",
+        })
+        self.assertEqual(response.status_code, 200)
+        chat_id = self.new_chat()
+        with patch.object(self.b.PROVIDER_REGISTRY.adapter("codex"), "history",
+                          return_value=[{"role": "user", "content": "Hello"}]):
+            response = self.client.post("/api/command", json={
+                "command": "/autoname", "chat_id": chat_id,
+            })
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertEqual(response.json()["title"], "Fatto")
+        with self.b.DATABASE_SCOPE.open():
+            db = self.b.get_db()
+            self.assertEqual(self.b.generate_git_commit_message("diff", db), "Fatto")
+            with self.assertRaisesRegex(RuntimeError, "Credito esaurito"):
+                self.b.generate_git_release_notes("fail", db)
+        requests = self.b.codex_manager.call("test/requests", {})
+        starts = [r["params"] for r in requests if r["method"] == "thread/start"]
+        self.assertEqual(len(starts), 4)
+        for start in starts[1:]:
+            self.assertTrue(start["ephemeral"])
+            self.assertEqual(start["sandbox"], "read-only")
+        turns = [r["params"]["threadId"] for r in requests if r["method"] == "turn/start"]
+        self.assertNotIn(chat_id, turns)
+        self.assertEqual(len(set(turns)), 3)
+        self.assertEqual(turns, [
+            r["params"]["threadId"] for r in requests if r["method"] == "thread/unsubscribe"
+        ])
+
     def test_codex_global_account_usage(self):
         response = self.client.get("/api/statistics/codex/account")
         self.assertEqual(response.status_code, 200)

@@ -273,10 +273,18 @@ devono restare compatibili con il formato nativo.
 
 #### Titoli e directory di lavoro
 
-`/autoname` invia gli ultimi scambi testuali al runner configurato (per ora
-Copilot Studio) in una conversazione Direct Line temporanea e applica il solo
-titolo restituito alla sessione originale. Il contesto è limitato agli ultimi
-24 messaggi e 12.000 caratteri.
+In Impostazioni si può scegliere qualsiasi provider attivo per titoli,
+messaggi di commit e note di release. Ogni richiesta usa una conversazione
+separata dalla chat di origine. Claude disabilita la persistenza, Codex usa
+un thread effimero e Studio una conversazione Direct Line temporanea.
+Copilot e Antigravity eliminano la sessione nativa al termine, anche in caso
+di errore; un arresto improvviso può lasciarla nella cronologia nativa.
+La lingua dei compiti è selezionabile indipendentemente dall'interfaccia e
+vale anche per le revisioni. Senza una scelta esplicita, titoli e commit usano
+la lingua dell'interfaccia e le release l'inglese.
+
+`/autoname` invia al provider selezionato gli ultimi 24 messaggi testuali
+(massimo 12.000 caratteri) e applica solo il titolo alla sessione originale.
 
 `/cwd` imposta `working_directory` quando il provider consente il cambio.
 Senza argomenti apre un selettore limitato a Home, directory del servizio e
@@ -298,9 +306,12 @@ comandi Git o cambi di directory; l'elenco include i singoli file non tracciati.
 `/git pull` aggiorna il branch corrente solo con albero di lavoro pulito e senza
 job Bureau o sessioni CLI Copilot attivi nel repository.
 Commit chiede se includere solo lo staged quando esiste, altrimenti esegue
-`git add .`; senza messaggio genera il subject con lo stesso runner selezionato
-per `/autoname`, inviando il diff staged a una conversazione Direct Line
-temporanea. Il prompt usa riepilogo ed estratto oltre 100 kB per limitarne la
+`git add .`; senza messaggio genera il subject con il runner configurato per i
+messaggi di commit, inviandogli il diff staged. Il subject è proposto in chat
+con OK, Annulla e revisioni dal composer; ogni revisione richiama il provider.
+Le modifiche restano staged se si annulla. La proposta vive nella pagina e viene
+rifiutata se indice, HEAD o branch sono cambiati prima della conferma.
+Il prompt usa riepilogo ed estratto oltre 100 kB per limitarne la
 dimensione. Le richieste di autoname e commit non vengono aggiunte alle
 cronologie di Bureau; Copilot Studio può usare le azioni configurate e Bureau
 non misura l'eventuale consumo di token.
@@ -326,10 +337,13 @@ Bureau o sessioni CLI Copilot attivi nello stesso repository; l'eliminazione
 
 `/git release [versione]` usa la versione stabile indicata, con o senza prefisso
 `v`, oppure propone la patch successiva al tag stabile locale o remoto più alto,
-o `v0.1.0`. Genera sempre note Markdown in inglese dai messaggi dei commit
+o `v0.1.0`. Genera note Markdown nella lingua dei compiti dai messaggi dei commit
 successivi all'ultimo tag stabile usando il provider
 configurato per i messaggi di commit: la richiesta usa i crediti di quel
-provider. Mostra il testo completo prima della conferma. Prima e dopo la
+provider. Mostra il testo in chat con OK e Annulla; il composer permette di
+richiedere revisioni, ciascuna con una nuova chiamata al provider. La proposta
+resta nella sessione della pagina e richiede una nuova conferma dopo ogni
+revisione. Prima e dopo la
 conferma verifica repository, branch, commit, pulizia e tag; richiede il branch
 già presente su `origin` e credenziali di scrittura del servizio per Git e `gh`.
 Crea un tag annotato e una release stabile senza sovrascrivere tag. Errori

@@ -85,6 +85,13 @@ def fake_acp():
         elif method == "session/prompt":
             pending = message["id"]
             text = params["prompt"][0]["text"]
+            if text == "service":
+                update("agent_thought_chunk", "Thinking")
+                update("agent_message_chunk", "A ")
+                update("agent_message_chunk", "title")
+                send({"id": pending, "result": {"stopReason": "end_turn"}})
+                pending = None
+                continue
             if text.startswith("/image\n\n[Bureau /image]") or (
                 text.startswith("/image medium ") and "moderate detail" in text
             ):
@@ -180,6 +187,16 @@ class AntigravityProviderTests(unittest.TestCase):
                 return job
             time.sleep(.02)
         self.fail(f"Lavoro non nello stato {status}: {job}")
+
+    def test_service_prompt_cleans_up_on_success_and_permission_request(self):
+        with patch("providers.antigravity.integration.subprocess.run") as clean:
+            clean.return_value.stdout = "Deleted 1 conversation"
+            self.assertEqual(self.provider.prompt("service"), "A title")
+            with self.assertRaises(RuntimeError):
+                self.provider.prompt("needs permission")
+        self.assertEqual(clean.call_count, 2)
+        for call in clean.call_args_list:
+            self.assertEqual(call.args[0][1:], ["conversations", "clean", "--yes", SESSION_ID])
 
     def test_agent_permission_stream_and_history(self):
         chat_id = self.create()

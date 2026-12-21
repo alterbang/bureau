@@ -222,6 +222,8 @@ class FakeClient:
 
 fake_sdk = types.ModuleType("claude_agent_sdk")
 fake_sdk.ClaudeAgentOptions = FakeOptions
+fake_sdk.ClaudeSDKError = RuntimeError
+fake_sdk.ResultMessage = ResultMessage
 fake_sdk.ClaudeSDKClient = FakeClient
 fake_sdk.PermissionResultAllow = PermissionResultAllow
 fake_sdk.PermissionResultDeny = PermissionResultDeny
@@ -299,6 +301,18 @@ class ClaudeProviderTests(unittest.TestCase):
             db.commit()
         self.client = isolated_env.test_client(self.backend)
         isolated_env.login(self.client)
+
+    def test_service_prompt_disables_tools_and_session_persistence(self):
+        async def query(*, prompt, options):
+            self.assertEqual(prompt, "diff")
+            self.assertEqual(options.tools, [])
+            self.assertTrue(options.strict_mcp_config)
+            self.assertIn("no-session-persistence", options.extra_args)
+            yield ResultMessage("success", False, "temporary", result="Update title")
+
+        with patch.object(fake_sdk, "query", query, create=True):
+            module = self.backend.PROVIDER_REGISTRY.module("claude")
+            self.assertEqual(module.prompt("diff"), "Update title")
 
     def test_claude_transfer_validation_import_and_rollback_are_module_operations(self):
         module = self.backend.PROVIDER_REGISTRY.module("claude")

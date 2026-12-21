@@ -2680,12 +2680,31 @@ def theme_settings():
 
 @route("/api/autoname/settings", methods=["GET", "PUT"])
 def autoname_settings():
+    if request.method == "PUT":
+        data = request.get_json(silent=True)
+        if isinstance(data, dict) and data.get("task") == "service_language":
+            if "language" not in data:
+                return localized_api_error("language.unavailable", 400)
+            language = data.get("language")
+            if language is None:
+                get_db().execute("DELETE FROM bureau_settings WHERE key = 'service_language'")
+                get_db().commit()
+            elif (not isinstance(language, str)
+                  or language not in LOCALE_SERVICE.available_languages()):
+                return localized_api_error("language.unavailable", 400)
+            else:
+                SETTINGS_SERVICE.set(get_db(), "service_language", language)
+            return jsonify({"ok": True, "language": language})
     payload, status = SETTINGS_SERVICE.autoname_settings(
         get_db(), request.method,
         request.get_json(silent=True) if request.method == "PUT" else None,
     )
     if status == 200 and request.method == "GET":
         language = current_language(get_db())
+        payload["service"]["language"] = SETTINGS_SERVICE.get(get_db(), "service_language")
+        payload["service"]["languages"] = list(LOCALE_SERVICE.available_languages())
+        if payload["service"]["language"] is not None:
+            LOCALE_SERVICE.service_language(get_db())
         payload["service"]["label"] = LOCALE_SERVICE.translate(
             "settings.task.service", language,
         )
@@ -2719,9 +2738,21 @@ def generate_git_commit_message(prompt, db):
 
 
 def build_git_commit_prompt(diff, db):
-    language = LOCALE_SERVICE.instance_language(db)
+    language = LOCALE_SERVICE.service_language(db)
     return LOCALE_SERVICE.translate(
         "service.commit.prompt", language, {"diff": diff},
+    )
+
+
+def build_git_commit_diff_context(diff, summary, db):
+    language = LOCALE_SERVICE.service_language(db)
+    if summary is None:
+        return LOCALE_SERVICE.translate(
+            "service.commit.diff", language, {"diff": diff},
+        )
+    return LOCALE_SERVICE.translate(
+        "service.commit.abbreviatedDiff", language,
+        {"summary": summary, "diff": diff},
     )
 
 
@@ -2730,10 +2761,24 @@ def generate_git_release_notes(prompt, db):
 
 
 def build_git_release_prompt(tag, previous_tag, commits, db):
-    language = LOCALE_SERVICE.instance_language(db)
+    language = LOCALE_SERVICE.service_language(db, release=True)
     return LOCALE_SERVICE.translate(
         "service.release.prompt", language,
         {"tag": tag, "previous_tag": previous_tag, "commits": commits},
+    )
+
+
+def build_git_commit_revision_prompt(draft, user_request, db):
+    return LOCALE_SERVICE.translate(
+        "service.commit.revision", LOCALE_SERVICE.service_language(db),
+        {"draft": draft, "user_request": user_request},
+    )
+
+
+def build_git_release_revision_prompt(draft, user_request, db):
+    return LOCALE_SERVICE.translate(
+        "service.release.revision", LOCALE_SERVICE.service_language(db, release=True),
+        {"draft": draft, "user_request": user_request},
     )
 
 
@@ -2754,6 +2799,9 @@ def create_git_service(
             if generate_commit_message is None else generate_commit_message
         ),
         build_commit_prompt=build_git_commit_prompt,
+        build_commit_diff_context=build_git_commit_diff_context,
+        build_commit_revision_prompt=build_git_commit_revision_prompt,
+        build_release_revision_prompt=build_git_release_revision_prompt,
         generate_release_notes=(
             generate_git_release_notes
             if generate_release_notes is None else generate_release_notes
@@ -2781,7 +2829,6 @@ def chat_command_service():
             running_chat_job=running_chat_job,
             provider_supports=provider_supports,
             directline_service=lambda: DIRECTLINE_SERVICE,
-            settings_service=SETTINGS_SERVICE,
             copilot_providers=COPILOT_PROVIDERS,
             logger=LOGGER,
         )

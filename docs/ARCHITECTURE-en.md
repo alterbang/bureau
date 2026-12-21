@@ -237,9 +237,17 @@ transfer. Both versions must support protocol 3 and compatible transcripts.
 
 #### Titles and working directories
 
+Settings allows any enabled provider to generate titles, commit messages,
+and release notes. Each request uses a separate conversation. Claude disables
+persistence, Codex uses an ephemeral thread, and Studio uses a temporary
+Direct Line conversation. Copilot and Antigravity delete the native session
+after each request, even on failure; an abrupt shutdown may leave it in
+native history. The service-task language can be selected independently of the
+interface and also applies to revisions. Without an explicit selection, titles
+and commits follow the interface language and releases use English.
+
 `/autoname` sends at most the last 24 text messages and 12,000 characters
-to the configured runner (currently Copilot Studio) in a temporary Direct
-Line conversation and applies only the returned title.
+to the selected provider and applies only the returned title to the original chat.
 
 `/cwd` sets `working_directory` if the provider allows it. With no
 argument it opens a picker rooted at Home, the service directory, or the
@@ -262,7 +270,7 @@ deletion uses Git's safe delete.
 
 Commit asks whether to use only existing staged changes when present;
 otherwise it runs `git add .`. Without a subject, the `/autoname` runner
-gets the staged diff in a temporary Direct Line conversation; beyond
+gets the staged diff; beyond
 100 kB it receives a summary and excerpt. Neither titles nor commit subject
 requests enter Bureau history. Studio can use its configured actions;
 Bureau does not measure its usage for these requests.
@@ -283,10 +291,12 @@ HTTPS pushes.
 
 `/git release [version]` uses the specified stable version, with or without a
 `v` prefix, or proposes the next patch above the highest stable local or remote
-tag, or `v0.1.0`. It always generates English Markdown from commit messages
+tag, or `v0.1.0`. It generates Markdown in the service-task language from commit messages
 since the latest stable tag using the provider configured for
-commit messages; generation uses that provider's credits. The complete text is
-shown before confirmation. Repository, branch, commit, worktree, and tags are
+commit messages; generation uses that provider's credits. The text is shown
+in chat with OK and Cancel; the composer requests revisions, each requiring a
+new provider call. The proposal lasts for the page session and requires a new
+confirmation after each revision. Repository, branch, commit, worktree, and tags are
 checked before and after confirmation. The branch must already exist on
 `origin`, and the service needs Git and `gh` write credentials. It creates an
 annotated tag and stable release without overwriting tags. Failure after tag

@@ -48,6 +48,28 @@ export function createServiceTaskSettings({ document, window, fetch, readApiResp
         ));
       }
       select.value = taskData.provider || "";
+      if (!Array.isArray(taskData.languages)
+          || (taskData.language !== null && !taskData.languages.includes(taskData.language))) {
+        throw new Error(window.bureauI18n.t("settings.tasks.invalid"));
+      }
+      const languageLabel = document.createElement("label");
+      languageLabel.className = "model-select";
+      languageLabel.textContent = window.bureauI18n.t("settings.tasks.language");
+      const languageSelect = document.createElement("select");
+      languageSelect.setAttribute("aria-label", languageLabel.textContent);
+      languageSelect.add(new Option(window.bureauI18n.t("settings.tasks.languageDefault"), ""));
+      const languageNames = new Intl.DisplayNames(
+        [window.bureauI18n.language || "en"], { type: "language" },
+      );
+      for (const language of taskData.languages) {
+        languageSelect.add(new Option(languageNames.of(language), language));
+      }
+      languageSelect.value = taskData.language || "";
+      languageLabel.appendChild(languageSelect);
+      serviceTaskSettingsContainer.append(languageLabel);
+      languageSelect.addEventListener("change", () => saveServiceTaskSetting({
+        select: languageSelect, status, language: true,
+      }));
       return setting;
     } catch (error) {
       serviceTaskSettingsContainer.replaceChildren();
@@ -67,10 +89,9 @@ export function createServiceTaskSettings({ document, window, fetch, readApiResp
       const response = await fetch("/api/autoname/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json", "X-Bureau-Request": "1" },
-        body: JSON.stringify({
-          task: "service",
-          provider: setting.select.value || null,
-        }),
+        body: JSON.stringify(setting.language
+          ? { task: "service_language", language: setting.select.value || null }
+          : { task: "service", provider: setting.select.value || null }),
       });
       if (response.status === 401) {
         window.location.href = "/login.html";

@@ -1,4 +1,4 @@
-export function createChatSubmit({ state, window, document, sessionStorage, FormData = globalThis.FormData, input, modelSelect, reasoningSelect, permissionModeSelects, attachmentPicker, attachmentBtn, messagesEl, chatProviders, chatModels, chatAutoTiers, chatReasoningEfforts, chatUsages, chatPlans, showNotice, currentChatJob, submitInteractionDecision, submitGuidance, isCurrentChatBusy, ensureCwdChat, isDirectoryPickerCommand, openDirectoryPicker, modelForSelection, autoTiersAvailable, tierForSelection, reasoningControlsAvailable, selectedPermissions, canUseMcpMentions, extractMcpMentions, providerSupports, selectedMcpServerIds, renderMcpServers, updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement, sendCommand, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList, rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage, attachPlanActions, openChat, updateSlashSuggestions }) {
+export function createChatSubmit({ state, window, document, sessionStorage, FormData = globalThis.FormData, input, modelSelect, reasoningSelect, permissionModeSelects, attachmentPicker, attachmentBtn, messagesEl, chatProviders, chatModels, chatAutoTiers, chatReasoningEfforts, chatUsages, chatPlans, showNotice, currentChatJob, submitInteractionDecision, submitGuidance, isCurrentChatBusy, ensureCwdChat, isDirectoryPickerCommand, openDirectoryPicker, modelForSelection, autoTiersAvailable, tierForSelection, reasoningControlsAvailable, selectedPermissions, canUseMcpMentions, extractMcpMentions, providerSupports, selectedMcpServerIds, renderMcpServers, updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement, sendCommand, hasPendingRelease = () => false, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList, rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage, attachPlanActions, openChat, updateSlashSuggestions }) {
   async function submitChat(e) {
     e.preventDefault();
     const selectedProvider = state.currentChatId
@@ -14,6 +14,10 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
     const text = input.value.trim();
     const imageCommand = /^\/image(?:\s|$)/i.test(text);
     const activeJob = currentChatJob();
+    if (activeJob && hasPendingRelease()) {
+      showNotice(window.bureauI18n.t("command.git.releaseJobBusy"));
+      return;
+    }
     if (imageCommand && activeJob) {
       showNotice(window.bureauI18n.t("chat.image.command.busy"));
       return;
@@ -32,6 +36,32 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
       return;
     }
     if (isCurrentChatBusy()) return;
+    if (hasPendingRelease()) {
+      if (!canRevisePendingRelease()) return;
+      if (state.attachedFiles.length) {
+        showNotice(window.bureauI18n.t("command.git.releaseRevisionAttachments"));
+        return;
+      }
+      if (!text) return;
+      state.busy = true;
+      updateChatBusyState();
+      addMessage(text, "user");
+      const releaseChatId = state.currentChatId || state.pendingChatId;
+      try {
+        if (await revisePendingRelease(text)
+            && (state.currentChatId || state.pendingChatId) === releaseChatId
+            && input.value.trim() === text) {
+          input.value = "";
+          autoResize();
+        }
+      } catch (error) {
+        showNotice(error.message);
+      } finally {
+        state.busy = false;
+        updateChatBusyState();
+      }
+      return;
+    }
     if (!text && state.attachedFiles.length === 0) return;
     if (/^\/cwd(?:\s+.+)?$/i.test(text) && state.attachedFiles.length === 0
       && !state.currentChatId && !state.pendingChatId) {

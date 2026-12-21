@@ -1,5 +1,6 @@
 """Prepare and publish explicitly confirmed GitHub releases."""
 
+import json
 import re
 import subprocess
 
@@ -18,7 +19,12 @@ def normalize_release_version(version):
     return tag if _TAG.fullmatch(tag) else None
 
 
-def release_command(service, repo_root, db, version, confirmed):
+def release_command(service, repo_root, db, version, confirmed, revision=None):
+    if revision is not None and (
+        not isinstance(revision, str) or not revision.strip()
+        or len(revision) > 4000 or "\x00" in revision or confirmed is None
+    ):
+        return {"error": localized_message("api.git.releaseRevisionInvalid")}, 400
     env = {
         **service.environment, "GIT_TERMINAL_PROMPT": "0",
         "GCM_INTERACTIVE": "never", "GH_PROMPT_DISABLED": "1",
@@ -95,7 +101,21 @@ def release_command(service, repo_root, db, version, confirmed):
                         "api.git.releaseChanged" if confirmed is not None
                         else "api.git.releaseTagExists"
                     )
-            if confirmed is None:
+            if confirmed is None or revision is not None:
+                if revision is not None:
+                    if not isinstance(confirmed, dict):
+                        raise LocalizedRuntimeError("api.git.releaseChanged")
+                    old_message = confirmed.get("message")
+                    if (
+                        not isinstance(old_message, str) or not old_message.strip()
+                        or len(old_message) > 12_000 or "\x00" in old_message
+                        or confirmed != {
+                            "repository": repository, "branch": branch, "head": head,
+                            "tag": tag, "message": old_message, "generated": True,
+                            "previous_tag": previous_tag,
+                        }
+                    ):
+                        raise LocalizedRuntimeError("api.git.releaseChanged")
                 log_args = [
                     "git", "log", "--no-merges", "--format=%h %s%n%b",
                     "--max-count=100",
@@ -103,10 +123,15 @@ def release_command(service, repo_root, db, version, confirmed):
                 log_args.append(
                     f"{previous_tag}..{head}" if previous_tag else head
                 )
-                commits = run(*log_args) or "(no commit messages found)"
+                commits = run(*log_args)
                 prompt = service.build_release_prompt(
                     tag, previous_tag or "", commits[:20_000], db,
                 )
+                if revision is not None:
+                    prompt += "\n\n" + service.build_release_revision_prompt(
+                        json.dumps(old_message, ensure_ascii=False),
+                        json.dumps(revision.strip(), ensure_ascii=False), db,
+                    )
                 message = service.generate_release_notes(prompt, db)
                 if not isinstance(message, str):
                     raise LocalizedRuntimeError("api.git.releaseNotesInvalid")
@@ -119,7 +144,7 @@ def release_command(service, repo_root, db, version, confirmed):
                 not isinstance(message, str) or not message
                 or len(message) > 12_000 or "\x00" in message
             ):
-                if confirmed is not None:
+                if confirmed is not None and revision is None:
                     raise LocalizedRuntimeError("api.git.releaseChanged")
                 raise LocalizedRuntimeError("api.git.releaseNotesInvalid")
             proposal = {
@@ -127,7 +152,7 @@ def release_command(service, repo_root, db, version, confirmed):
                 "tag": tag, "message": message, "generated": True,
                 "previous_tag": previous_tag,
             }
-            if confirmed is None:
+            if confirmed is None or revision is not None:
                 return {"release_confirmation": proposal}, 200
             if not isinstance(confirmed, dict) or confirmed != proposal:
                 raise LocalizedRuntimeError("api.git.releaseChanged")
@@ -157,7 +182,7 @@ def release_command(service, repo_root, db, version, confirmed):
                 "api.git.releaseCreated",
                 {"repository": repository, "tag": tag, "head": head},
             ), "notice": auth_notice}, 200
-    except (RuntimeError, ValueError) as exc:
+    except (OSError, RuntimeError, ValueError, ImportError) as exc:
         if isinstance(exc, LocalizedError):
             return {"error": exc.message}, 409
         service.logger.exception("Git release failed")

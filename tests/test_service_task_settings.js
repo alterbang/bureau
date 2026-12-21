@@ -44,6 +44,8 @@ let settings = {
   label: "Provider",
   provider: null,
   providers: [{ id: "studio", label: "Copilot Studio" }],
+  language: null,
+  languages: ["en", "it"],
 };
 const writes = [];
 let saveError = null;
@@ -70,7 +72,8 @@ const context = {
       const body = JSON.parse(options.body);
       writes.push(body);
       if (saveError) return { status: 400, ok: false, async json() { return { error: saveError }; } };
-      settings.provider = body.provider;
+      if (body.task === "service_language") settings.language = body.language;
+      else settings.provider = body.provider;
     }
     if (options.method !== "PUT" && loadError) {
       return { status: 500, ok: false, async json() { return { error: loadError }; } };
@@ -88,17 +91,22 @@ const context = {
   const { createServiceTaskSettings } = await import("../static/modules/service-task-settings.js");
   const { loadAutonameSettings } = createServiceTaskSettings(context);
   await loadAutonameSettings();
-  assert.equal(taskContainer.children.length, 2);
+  assert.equal(taskContainer.children.length, 3);
   const autoname = taskContainer.children[0].children[0];
   assert.equal(taskContainer.children[0].textContent, "Provider");
   assert.deepEqual(autoname.options.map((option) => option.value), ["", "studio"]);
   assert.equal(autoname.value, "");
   assert.equal(taskContainer.children[1].textContent, "");
   assert.equal(taskContainer.children[1].hidden, true);
+  const language = taskContainer.children[2].children[0];
+  assert.deepEqual(language.options.map((option) => option.value), ["", "en", "it"]);
+  language.value = "en";
+  await language.listeners.change();
+  assert.deepEqual(writes[0], { task: "service_language", language: "en" });
 
   autoname.value = "studio";
   await autoname.listeners.change();
-  assert.deepEqual(writes[0], { task: "service", provider: "studio" });
+  assert.deepEqual(writes[1], { task: "service", provider: "studio" });
   assert.equal(taskContainer.children[1].hidden, true);
   assert.equal(taskContainer.children[1].textContent, "");
 
