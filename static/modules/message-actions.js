@@ -1,23 +1,30 @@
 export function createMessageActions({ window, document, messagesEl, input, showNotice }) {
-  let cancelActivePress = null;
   let openPanel = null;
   messagesEl.addEventListener("scroll", () => {
-    cancelActivePress?.();
     if (openPanel?.matches(":popover-open")) openPanel.hidePopover();
   });
 
   function attachReceivedMessageActions(message, text) {
     if (!text) return;
-    let timer = null;
-    let pointer = null;
-    let panel = null;
-
-    function cancelPress() {
-      if (timer !== null) window.clearTimeout(timer);
-      timer = null;
-      pointer = null;
-      if (cancelActivePress === cancelPress) cancelActivePress = null;
+    message.classList.add("has-message-actions");
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "message-context-trigger";
+    trigger.setAttribute("aria-label", window.bureauI18n.t("chat.message.actions"));
+    trigger.setAttribute("aria-expanded", "false");
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    for (const x of [5, 12, 19]) {
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      dot.setAttribute("cx", String(x));
+      dot.setAttribute("cy", "12");
+      dot.setAttribute("r", "1.5");
+      icon.appendChild(dot);
     }
+    trigger.appendChild(icon);
+    message.appendChild(trigger);
+    let panel = null;
 
     function openMenu(x, y) {
       if (!panel) {
@@ -26,6 +33,9 @@ export function createMessageActions({ window, document, messagesEl, input, show
         panel.setAttribute("popover", "auto");
         panel.setAttribute("role", "group");
         panel.setAttribute("aria-label", window.bureauI18n.t("chat.message.actions"));
+        panel.addEventListener("toggle", (event) => {
+          trigger.setAttribute("aria-expanded", String(event.newState === "open"));
+        });
         function createAction(label, paths) {
           const button = document.createElement("button");
           button.type = "button";
@@ -79,7 +89,10 @@ export function createMessageActions({ window, document, messagesEl, input, show
         message.appendChild(panel);
       }
       panel.children[1].disabled = input.disabled;
-      if (panel.matches(":popover-open")) panel.hidePopover();
+      if (panel.matches(":popover-open")) {
+        panel.hidePopover();
+        return;
+      }
       panel.showPopover();
       openPanel = panel;
       const bounds = panel.getBoundingClientRect();
@@ -87,35 +100,9 @@ export function createMessageActions({ window, document, messagesEl, input, show
       panel.style.top = `${Math.max(8, Math.min(y, window.innerHeight - bounds.height - 8))}px`;
     }
 
-    function isInteractive(target) {
-      return !!target.closest("a, button, input, textarea, select, summary, [popover]");
-    }
-
-    message.tabIndex = 0;
-    message.addEventListener("pointerdown", (event) => {
-      if (!event.isPrimary || event.button !== 0 || isInteractive(event.target)) return;
-      cancelActivePress?.();
-      cancelPress();
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
-      cancelActivePress = cancelPress;
-      timer = window.setTimeout(() => {
-        timer = null;
-        if (pointer && message.isConnected) openMenu(pointer.x, pointer.y);
-      }, 550);
-    });
-    message.addEventListener("pointermove", (event) => {
-      if (pointer && event.pointerId === pointer.id
-        && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 10) cancelPress();
-    });
-    message.addEventListener("pointerup", cancelPress);
-    message.addEventListener("pointercancel", cancelPress);
-    message.addEventListener("pointerleave", cancelPress);
-    message.addEventListener("contextmenu", (event) => {
-      if (isInteractive(event.target)) return;
-      event.preventDefault();
-      cancelPress();
-      const bounds = message.getBoundingClientRect();
-      openMenu(event.clientX || bounds.left, event.clientY || bounds.bottom);
+    trigger.addEventListener("click", () => {
+      const bounds = trigger.getBoundingClientRect();
+      openMenu(bounds.left, bounds.bottom);
     });
   }
   return { attachReceivedMessageActions };
