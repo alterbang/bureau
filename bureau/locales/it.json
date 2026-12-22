@@ -1240,7 +1240,7 @@
   "command.autoname.updated": "Titolo aggiornato",
   "command.git.commitCancelled": "Commit annullato.",
   "command.git.commitConfirm": "Messaggio di commit proposto:\n\n{message}",
-  "command.git.commitGeneratedNotice": "Messaggio generato con il provider configurato per i messaggi di commit; la generazione usa crediti. Le modifiche preparate restano nello staging.",
+  "command.git.commitGeneratedNotice": "Generato con crediti; le modifiche restano nello staging.",
   "command.git.commitPreviewCancelled": "Commit annullato. Le modifiche preparate restano nello staging.",
   "api.git.commitChanged": "Il branch o le modifiche staged sono cambiati; ripeti il comando.",
   "api.git.commitRevisionInvalid": "Richiesta di revisione del commit non valida.",

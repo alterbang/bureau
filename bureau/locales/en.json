@@ -1240,7 +1240,7 @@
   "command.autoname.updated": "Title updated",
   "command.git.commitCancelled": "Commit cancelled.",
   "command.git.commitConfirm": "Proposed commit message:\n\n{message}",
-  "command.git.commitGeneratedNotice": "Message generated with the configured commit-message provider; generation uses credits. Prepared changes remain staged.",
+  "command.git.commitGeneratedNotice": "Generated using credits; changes remain staged.",
   "command.git.commitPreviewCancelled": "Commit cancelled. Prepared changes remain staged.",
   "api.git.commitChanged": "The branch or staged changes changed; run the command again.",
   "api.git.commitRevisionInvalid": "Invalid commit revision request.",
