@@ -151,6 +151,7 @@
   "chat.visibility.save_error": "Visibility applied but not saved in this browser: {error}",
   "common.unavailable": "Unavailable",
   "common.cancel": "Cancel",
+  "common.replace": "Replace",
   "common.close": "Close",
   "common.loading": "Loading...",
   "common.settings": "Settings",

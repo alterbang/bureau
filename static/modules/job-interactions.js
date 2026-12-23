@@ -122,6 +122,7 @@ export function createJobInteractions({ window, document, messagesEl, interactio
     if (interaction.payload.multi_select) {
       submit = document.createElement("button");
       submit.type = "button";
+      submit.className = "primary";
       submit.dataset.multiSubmit = "true";
       submit.textContent = window.bureauI18n.t("job.interaction.submitChoices");
       submit.disabled = true;

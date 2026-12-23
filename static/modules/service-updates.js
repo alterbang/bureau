@@ -191,12 +191,19 @@ export function createServiceUpdates({ document, window, fetch, readApiResponse,
     }
     const expected = serviceUpdateInfo;
     const branch = expected.branch || window.bureauI18n.t("service.detachedHead");
-    if (!window.confirm(window.bureauI18n.t("dialog.service.update", {
-      from: expected.head.slice(0, 8),
-      to: `${expected.version} (${expected.tag})`,
-      branch,
-    }))) return;
     serviceUpdatePending = true;
+    const confirmed = await window.bureauDialog.confirm({
+      message: window.bureauI18n.t("dialog.service.update", {
+        from: expected.head.slice(0, 8),
+        to: `${expected.version} (${expected.tag})`,
+        branch,
+      }),
+      confirmLabel: window.bureauI18n.t("settings.updates.apply"),
+    });
+    if (!confirmed) {
+      serviceUpdatePending = false;
+      return;
+    }
     checkServiceUpdateBtn.disabled = applyServiceUpdateBtn.disabled = true;
     serviceUpdateStatus.textContent = window.bureauI18n.t("service.update.requesting");
     let accepted = false;

@@ -1,3 +1,4 @@
+import { createBureauDialog } from "./modules/bureau-dialog.js";
 import { createModelControls } from "./modules/model-controls.js";
 import { createMcpSettings } from "./modules/mcp-settings.js";
 import { initializeDirectlineSettings } from "./modules/directline-settings.js";
@@ -670,6 +671,9 @@ async function jsonRequest(url, method, body) {
   return data;
 }
 
+const bureauDialog = createBureauDialog({ window, document });
+window.bureauDialog = bureauDialog;
+
 const { openDirectoryPicker } = createDirectoryPicker({
   window, document, fetch, readApiResponse, showNotice, providerSupports, providerDisplayName,
   providerSelect, getCurrentChatId: () => currentChatId, getPendingChatId: () => pendingChatId,
@@ -923,7 +927,11 @@ async function setChatPinned(chatId, pinned) {
 }
 
 async function renameChat(chatId, currentTitle) {
-  const title = window.prompt(window.bureauI18n.t("dialog.chat.rename"), currentTitle);
+  const title = await bureauDialog.prompt({
+    message: window.bureauI18n.t("dialog.chat.rename"),
+    value: currentTitle,
+    confirmLabel: window.bureauI18n.t("chat.action.rename"),
+  });
   if (title === null) return;
 
   const res = await fetch(`/api/chats/${chatId}/title`, {
@@ -933,14 +941,17 @@ async function renameChat(chatId, currentTitle) {
   });
   const data = await readApiResponse(res);
   if (!res.ok) {
-    window.alert(data.error || window.bureauI18n.t("dialog.chat.renameError"));
+    showNotice(data.error || window.bureauI18n.t("dialog.chat.renameError"));
     return;
   }
   loadChatList();
 }
 
 async function deleteChat(chatId) {
-  if (!window.confirm(window.bureauI18n.t("dialog.chat.delete"))) return;
+  if (!await bureauDialog.confirm({
+    message: window.bureauI18n.t("dialog.chat.delete"),
+    confirmLabel: window.bureauI18n.t("chat.action.delete"),
+  })) return;
   const res = await fetch(`/api/chats/${chatId}`, {
     method: "DELETE", headers: { "X-Bureau-Request": "1" },
   });
@@ -1100,7 +1111,7 @@ const { showChatRewindDialog, recoverPendingRewind } = createRewindDialog({
 function attachPlanActions(element) {
   if (element.querySelector(".plan-actions")) return;
   const actions = document.createElement("div");
-  actions.className = "plan-actions";
+  actions.className = "plan-actions interaction-choices inline-choices";
   for (const [label, path] of [
     [window.bureauI18n.t("chat.plan.approve"), "/api/chat/plan/approve"],
     [window.bureauI18n.t("chat.plan.cancel"), "/api/chat/plan/cancel"],
@@ -1108,7 +1119,10 @@ function attachPlanActions(element) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = label;
-    if (path.endsWith("approve")) button.dataset.planApprove = "true";
+    if (path.endsWith("approve")) {
+      button.dataset.planApprove = "true";
+      button.className = "primary";
+    }
     button.addEventListener("click", async () => {
       if (busy || isCurrentChatBusy()) return;
       if (path.endsWith("approve")) {
@@ -1146,7 +1160,7 @@ function attachPlanActions(element) {
     });
     actions.append(button);
   }
-  element.append(actions);
+  element.insertBefore(actions, element.querySelector(".msg-metadata"));
   updateChatBusyState();
 }
 
