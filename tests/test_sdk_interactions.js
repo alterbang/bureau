@@ -1,5 +1,11 @@
 const assert = require("node:assert/strict");
 
+class FormDataMock {
+  constructor() { this.fields = []; }
+  append(name, value) { this.fields.push([name, value]); }
+}
+globalThis.FormData = FormDataMock;
+
 class Element {
   constructor(tag = "div") {
     this.tagName = tag;
@@ -115,10 +121,11 @@ const context = {
     (element) => element.dataset[`job${kind[0].toUpperCase()}${kind.slice(1)}`] === current.id,
   ) || null,
   findJobThoughtElements: () => [],
-  addMessage: (text, cls) => {
+  addMessage: (text, cls, _model, _timestamp, _usage, attachments = []) => {
     const element = new Element("div");
     element.className = `msg ${cls}`;
     element.textContent = text;
+    element.attachments = attachments;
     messages.append(element);
     return element;
   },
@@ -234,6 +241,29 @@ async function main() {
   render();
   assert.equal(calls.length, 4);
   assert.equal(buttons().length, 0);
+
+  const imageQuestion = {
+    id: "question-image", kind: "question", status: "pending",
+    payload: { question: "Invia l'immagine", choices: [], allow_freeform: true },
+  };
+  const imageFile = { name: "robot.png", type: "image/png" };
+  job.interactions.push(imageQuestion);
+  reply = {
+    ok: true, status: 200, data: { status: "resolving", delivered_at: Date.now() / 1000 },
+  };
+  await context.submitInteractionDecision(job, imageQuestion, {
+    action: "answer", answer: "Eccolo, analizza l'immagine.", freeform: true,
+  }, true, [imageFile]);
+  assert.equal(calls.length, 5);
+  assert.ok(calls[4].options.body instanceof FormDataMock);
+  assert.deepEqual(calls[4].options.body.fields, [
+    ["decision", JSON.stringify({
+      action: "answer", answer: "Eccolo, analizza l'immagine.", freeform: true,
+    })],
+    ["files", imageFile],
+  ]);
+  assert.deepEqual(calls[4].options.headers, { "X-Bureau-Request": "1" });
+  assert.deepEqual(answerMessage("question-image").attachments, [imageFile]);
 
   const nativeQuestion = new Element("div");
   nativeQuestion.className = "msg bot status status-question";

@@ -25,10 +25,34 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
     if (activeJob) {
       const interaction = activeJob.interactions?.find((item) => item.status === "pending");
       if (interaction) {
-        if (!text || state.attachedFiles.length || !interaction.payload.allow_freeform) return;
-        await submitInteractionDecision(activeJob, interaction, {
-          action: "answer", answer: text, freeform: true,
-        }, true);
+        const files = state.attachedFiles;
+        if ((!text && !files.length) || !interaction.payload.allow_freeform) return;
+        const constraints = interaction.payload.image_attachment_constraints;
+        if (files.length && (
+          !constraints
+          || files.length > constraints.max_count
+          || files.some((file) => !constraints.allowed_mime_types.includes(file.type)
+            || file.size > constraints.max_bytes_per_image)
+        )) {
+          showNotice(window.bureauI18n.t("chat.answer.attachmentsUnsupported"));
+          return;
+        }
+        const answer = files.length
+          ? text
+            ? window.bureauI18n.t("chat.prompt.analyzeAttachmentsWithPrompt", {
+              prompt: text,
+            })
+            : window.bureauI18n.t("chat.prompt.analyzeAttachmentsAlone")
+          : text;
+        const resolved = await submitInteractionDecision(activeJob, interaction, {
+          action: "answer", answer, freeform: true,
+        }, true, files);
+        if (resolved && files.length) {
+          state.attachedFiles = [];
+          renderAttachmentPreviews();
+          attachmentPicker.hidden = true;
+          attachmentBtn.setAttribute("aria-expanded", "false");
+        }
         return;
       }
       if (activeJob.runner !== "sdk" || activeJob.abort_state !== "none") return;

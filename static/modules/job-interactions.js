@@ -56,7 +56,10 @@ export function createJobInteractions({ window, document, messagesEl, interactio
             const content = element.querySelector(".msg-status-content");
             return content?.textContent.includes(answerText);
           });
-          const answer = nativeAnswer || addMessage(answerText, "user");
+          const answer = nativeAnswer || addMessage(
+            answerText, "user", null, new Date().toISOString(), null,
+            interaction.localAttachments || [],
+          );
           answer.classList.add("job-interaction");
           if (!nativeAnswer) answer.dataset.jobInteractionJob = job.id;
           answer.dataset.jobInteractionMessage = `${interaction.id}:answer`;
@@ -155,11 +158,14 @@ export function createJobInteractions({ window, document, messagesEl, interactio
     if (submit) interactionChoicesEl.append(submit);
   }
 
-  async function submitInteractionDecision(job, interaction, decision, clearComposer = false) {
-    if (interactionSubmissions.has(interaction.id) || interaction.status !== "pending") return;
+  async function submitInteractionDecision(
+    job, interaction, decision, clearComposer = false, attachments = [],
+  ) {
+    if (interactionSubmissions.has(interaction.id) || interaction.status !== "pending") return false;
     interactionSubmissions.add(interaction.id);
     interaction.status = "resolving";
     interaction.decision = decision;
+    interaction.localAttachments = attachments;
     if (clearComposer) {
       input.value = "";
       autoResize();
@@ -168,14 +174,25 @@ export function createJobInteractions({ window, document, messagesEl, interactio
     renderJobInteractions(job);
     updateChatBusyState();
     try {
+      let body = JSON.stringify(decision);
+      let headers = {
+        "Content-Type": "application/json", "X-Bureau-Request": "1",
+      };
+      if (attachments.length) {
+        const formData = new FormData();
+        formData.append("decision", JSON.stringify(decision));
+        attachments.forEach((file) => formData.append("files", file));
+        body = formData;
+        headers = { "X-Bureau-Request": "1" };
+      }
       const res = await fetch(
         `/api/chat/jobs/${job.id}/interactions/${interaction.id}/resolve`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Bureau-Request": "1" },
-          body: JSON.stringify(decision),
+          headers,
+          body,
         },
       );
-      if (res.status === 401) { window.location.href = "/login.html"; return; }
+      if (res.status === 401) { window.location.href = "/login.html"; return false; }
       const data = await readApiResponse(res);
       if (!res.ok) throw new Error(data.error || window.bureauI18n.t(
         "error.http", { status: res.status },
@@ -183,6 +200,7 @@ export function createJobInteractions({ window, document, messagesEl, interactio
       interaction.status = data.status;
       interaction.delivered_at = data.delivered_at;
       renderJobInteractions(job);
+      return true;
     } catch (error) {
       const question = Array.from(messagesEl.children).find(
         (element) => element.dataset.jobInteractionMessage === `${interaction.id}:question`,
@@ -194,6 +212,7 @@ export function createJobInteractions({ window, document, messagesEl, interactio
         );
         status.hidden = false;
       }
+      return false;
     } finally {
       interactionSubmissions.delete(interaction.id);
       setBusy(false);

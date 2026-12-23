@@ -24,6 +24,8 @@ export function createChatBusyState({ window, document, currentChatJob, isCurren
     const activeQuestion = waitingForAnswer
       ? job.interactions.find((item) => item.status === "pending") : null;
     const canTypeAnswer = !!activeQuestion?.payload.allow_freeform;
+    const canAttachImageAnswer = canTypeAnswer
+      && !!activeQuestion?.payload.image_attachment_constraints;
     const sendLabel = window.bureauI18n.t(
       waitingForAnswer ? "chat.answer" : canGuide ? "chat.queue" : "chat.send.label",
     );
@@ -45,7 +47,8 @@ export function createChatBusyState({ window, document, currentChatJob, isCurren
       : window.bureauI18n.t("chat.message.placeholder");
     steerBtn.hidden = !canGuide;
     steerBtn.disabled = getBusy() || getPermissionModeSaving() || !canGuide;
-    attachmentBtn.disabled = !providerEnabled || getBusy() || chatBusy || getPendingPlan();
+    attachmentBtn.disabled = !providerEnabled || getBusy()
+      || (chatBusy && !canAttachImageAnswer) || getPendingPlan();
     document.querySelectorAll(".plan-actions button").forEach((button) => {
       button.disabled = getBusy() || chatBusy || (!providerEnabled && button.dataset.planApprove === "true");
     });
