@@ -83,10 +83,6 @@ const directoryPickerList = document.getElementById("directoryPickerList");
 const directoryPickerStatus = document.getElementById("directoryPickerStatus");
 const directoryPickerSelect = document.getElementById("directoryPickerSelect");
 const directoryPickerCancel = document.getElementById("directoryPickerCancel");
-const gitCommitScopeDialog = document.getElementById("gitCommitScopeDialog");
-const gitCommitStagedOnly = document.getElementById("gitCommitStagedOnly");
-const gitCommitAll = document.getElementById("gitCommitAll");
-const gitCommitCancel = document.getElementById("gitCommitCancel");
 const rewindDialog = document.getElementById("rewindDialog");
 const rewindPrompt = document.getElementById("rewindPrompt");
 const rewindWarning = document.getElementById("rewindWarning");
@@ -672,34 +668,6 @@ async function jsonRequest(url, method, body) {
     ));
   }
   return data;
-}
-
-function chooseGitCommitScope() {
-  return new Promise((resolve) => {
-    const cleanup = () => {
-      gitCommitStagedOnly.removeEventListener("click", chooseStaged);
-      gitCommitAll.removeEventListener("click", chooseAll);
-      gitCommitCancel.removeEventListener("click", cancelButton);
-      gitCommitScopeDialog.removeEventListener("cancel", cancel);
-    };
-    const finish = (scope) => {
-      cleanup();
-      gitCommitScopeDialog.close();
-      resolve(scope);
-    };
-    const chooseStaged = () => finish("staged");
-    const chooseAll = () => finish("all");
-    const cancel = () => {
-      cleanup();
-      resolve(null);
-    };
-    const cancelButton = () => finish(null);
-    gitCommitStagedOnly.addEventListener("click", chooseStaged);
-    gitCommitAll.addEventListener("click", chooseAll);
-    gitCommitCancel.addEventListener("click", cancelButton);
-    gitCommitScopeDialog.addEventListener("cancel", cancel);
-    gitCommitScopeDialog.showModal();
-  });
 }
 
 const { openDirectoryPicker } = createDirectoryPicker({
@@ -1381,7 +1349,7 @@ const { sendCommand, hasPendingRelease, canRevisePendingRelease, revisePendingRe
     get busy() { return busy; },
   },
   window, document, localStorage, AUTO_TIER_STORAGE_KEY, REASONING_EFFORT_STORAGE_KEY,
-  jsonRequest, addMessage, loadChatList, chooseGitCommitScope, isCopilotProvider,
+  jsonRequest, addMessage, loadChatList, isCopilotProvider,
   chatProviders, chatAutoTiers, chatReasoningEfforts, setModelControls,
   modelStorageKey, chatModels, loadChatBranch, chatCwdNames, directoryName,
   renderChatUsage, loadInspectorGitStatus, inspectorPanel, chatUsages, showNotice, currentChatJob,
