@@ -1,6 +1,7 @@
 """Correlazione e consegna delle risposte interattive nei turni Copilot modulari."""
 
 import asyncio
+import base64
 import json
 import sqlite3
 import time
@@ -209,10 +210,59 @@ class SdkInteractionTurn:
             self.fail(LocalizedRuntimeError("provider.copilot.interaction.invalidQuestion"))
             self.raise_failure()
         try:
+            constraints = request.get("imageAttachmentConstraints")
+            if constraints is not None:
+                def value(name, camel_name):
+                    if isinstance(constraints, dict):
+                        return constraints.get(camel_name, constraints.get(name))
+                    return getattr(constraints, name, None)
+
+                allowed_mime_types = value("allowed_mime_types", "allowedMimeTypes")
+                max_bytes_per_image = value("max_bytes_per_image", "maxBytesPerImage")
+                max_count = value("max_count", "maxCount")
+                if (
+                    not isinstance(allowed_mime_types, list)
+                    or any(not isinstance(item, str) or not item for item in allowed_mime_types)
+                    or not isinstance(max_bytes_per_image, int)
+                    or isinstance(max_bytes_per_image, bool)
+                    or max_bytes_per_image < 1
+                    or not isinstance(max_count, int)
+                    or isinstance(max_count, bool)
+                    or max_count < 1
+                ):
+                    self.fail(LocalizedRuntimeError(
+                        "provider.copilot.interaction.invalidQuestion",
+                    ))
+                    self.raise_failure()
+                image_constraints = {
+                    "allowed_mime_types": allowed_mime_types,
+                    "max_bytes_per_image": max_bytes_per_image,
+                    "max_count": max_count,
+                }
+            else:
+                image_constraints = None
             decision = await self.ask("question", {
                 "question": question, "choices": choices, "allow_freeform": freeform,
+                **(
+                    {"image_attachment_constraints": image_constraints}
+                    if image_constraints else {}
+                ),
             }, await self.native_id("question", question))
-            return {"answer": decision["answer"], "wasFreeform": decision["freeform"]}
+            response = {
+                "answer": decision["answer"],
+                "wasFreeform": decision["freeform"],
+            }
+            if decision.get("attachments"):
+                response["attachments"] = [
+                    {
+                        "type": "image",
+                        "data": base64.b64encode(attachment["data"]).decode("ascii"),
+                        "mimeType": attachment["mimeType"],
+                        "displayName": attachment["displayName"],
+                    }
+                    for attachment in decision["attachments"]
+                ]
+            return response
         except Exception as exc:
             self.fail(exc if isinstance(exc, LocalizedError) else str(exc))
             raise

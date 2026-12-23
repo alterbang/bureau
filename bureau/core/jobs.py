@@ -995,11 +995,13 @@ class JobRuntimeService:
         response.no_store = True
         return response, 202
 
-    def validate_interaction_decision(self, row, data):
+    def validate_interaction_decision(self, row, data, *, has_attachments=False):
         if not isinstance(data, dict) or row["kind"] != "question":
             return None
         action = data.get("action")
         if action == "cancel":
+            if has_attachments:
+                return None
             return {"action": action}
         payload = json.loads(row["payload"])
         answer, freeform = data.get("answer"), data.get("freeform")
@@ -1011,9 +1013,14 @@ class JobRuntimeService:
             ):
                 return None
             return {"action": action, "answer": answer, "freeform": False}
-        if (action != "answer" or not isinstance(answer, str) or not answer.strip()
-                or len(answer) > self.interaction_text_limit
-                or not isinstance(freeform, bool)):
+        if (
+            action != "answer" or not isinstance(answer, str)
+            or (not answer.strip() and not has_attachments)
+            or len(answer) > self.interaction_text_limit
+            or not isinstance(freeform, bool)
+        ):
+            return None
+        if has_attachments and not freeform:
             return None
         if freeform and not payload["allow_freeform"]:
             return None
@@ -1021,14 +1028,54 @@ class JobRuntimeService:
             return None
         return {"action": action, "answer": answer, "freeform": freeform}
 
-    async def resolve_sdk_interaction(self, job_id, interaction_id, data, sdk_manager):
+    @staticmethod
+    def valid_interaction_attachments(row, attachments):
+        if not attachments:
+            return True
+        payload = json.loads(row["payload"])
+        constraints = payload.get("image_attachment_constraints")
+        if not isinstance(constraints, dict):
+            return False
+        allowed_mime_types = constraints.get("allowed_mime_types")
+        max_bytes_per_image = constraints.get("max_bytes_per_image")
+        max_count = constraints.get("max_count")
+        if (
+            not isinstance(allowed_mime_types, list)
+            or not isinstance(max_bytes_per_image, int)
+            or isinstance(max_bytes_per_image, bool)
+            or max_bytes_per_image < 1
+            or not isinstance(max_count, int)
+            or isinstance(max_count, bool)
+            or max_count < 1
+            or len(attachments) > max_count
+        ):
+            return False
+        return all(
+            isinstance(attachment, dict)
+            and attachment.get("type") == "image"
+            and attachment.get("mimeType") in allowed_mime_types
+            and isinstance(attachment.get("data"), bytes)
+            and 0 < len(attachment["data"]) <= max_bytes_per_image
+            and isinstance(attachment.get("displayName"), str)
+            for attachment in attachments
+        )
+
+    async def resolve_sdk_interaction(
+        self, job_id, interaction_id, data, sdk_manager, attachments=(),
+    ):
         turn = sdk_manager.turns.get(job_id)
         if turn is not None:
             async with turn.resolution_lock:
-                return await self._resolve_sdk_interaction(job_id, interaction_id, data, sdk_manager)
-        return await self._resolve_sdk_interaction(job_id, interaction_id, data, sdk_manager)
+                return await self._resolve_sdk_interaction(
+                    job_id, interaction_id, data, sdk_manager, attachments,
+                )
+        return await self._resolve_sdk_interaction(
+            job_id, interaction_id, data, sdk_manager, attachments,
+        )
 
-    async def _resolve_sdk_interaction(self, job_id, interaction_id, data, sdk_manager):
+    async def _resolve_sdk_interaction(
+        self, job_id, interaction_id, data, sdk_manager, attachments=(),
+    ):
         def read(db):
             row = db.execute(
                 "SELECT * FROM job_interactions WHERE id = ? AND job_id = ?",
@@ -1042,7 +1089,15 @@ class JobRuntimeService:
         row, job = await self.run_db(read)
         if not row:
             return {"error": localized_message("api.interaction.notFound")}, 404
-        decision = self.validate_interaction_decision(row, data)
+        if not self.valid_interaction_attachments(row, attachments):
+            return {
+                "error": localized_message(
+                    "api.interaction.attachmentsUnsupported",
+                ),
+            }, 400
+        decision = self.validate_interaction_decision(
+            row, data, has_attachments=bool(attachments),
+        )
         if decision is None:
             return {"error": localized_message("api.interaction.invalidDecision")}, 400
         turn = sdk_manager.turns.get(job_id)
@@ -1126,10 +1181,13 @@ class JobRuntimeService:
             }, 503
         if status == "cancelled":
             turn.fail("Domanda annullata dall'utente: elaborazione SDK interrotta")
-        waiter[0].set_result(decision)
+        waiter[0].set_result({
+            **decision,
+            **({"attachments": attachments} if attachments else {}),
+        })
         return self.interaction_payload(saved), 200
 
-    def resolve_interaction_request(self, job_id, interaction_id, data):
+    def resolve_interaction_request(self, job_id, interaction_id, data, attachments=()):
         row = self.refresh_job(self.get_db(), job_id)
         if row is None:
             return ServicePayload({
@@ -1144,7 +1202,7 @@ class JobRuntimeService:
         try:
             result, status = sdk_manager.run(
                 lambda: self.resolve_sdk_interaction(
-                    job_id, interaction_id, data, sdk_manager,
+                    job_id, interaction_id, data, sdk_manager, attachments,
                 ),
                 timeout=5,
             )

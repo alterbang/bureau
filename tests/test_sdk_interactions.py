@@ -1,5 +1,6 @@
 import isolated_env
 import asyncio
+import base64
 import json
 import os
 import threading
@@ -146,6 +147,80 @@ class SdkInteractionTests(runner.SdkRunnerTestCase):
         self.release.set()
         self.assertEqual(self.wait_job(job_id)["status"], "done")
         self.assertEqual(self.answers[-1]["answer"], "Prova")
+
+    def test_question_answer_can_include_supported_image(self):
+        self.choice_payload["imageAttachmentConstraints"] = {
+            "allowedMimeTypes": ["image/png"],
+            "maxBytesPerImage": 128,
+            "maxCount": 2,
+        }
+        job_id, _chat_id = self.start_job(provider="copilot")
+        deadline = time.monotonic() + 2
+        interaction = None
+        while time.monotonic() < deadline:
+            status = self.browser.get(f"/api/chat/jobs/{job_id}").json()
+            interaction = next(
+                (item for item in status.get("interactions", [])
+                 if item["status"] == "pending"),
+                None,
+            )
+            if interaction:
+                break
+            time.sleep(0.01)
+        self.assertIsNotNone(interaction, status)
+        self.assertEqual(
+            interaction["payload"]["image_attachment_constraints"],
+            {
+                "allowed_mime_types": ["image/png"],
+                "max_bytes_per_image": 128,
+                "max_count": 2,
+            },
+        )
+        decision = {
+            "action": "answer",
+            "answer": "Eccolo, analizza l'immagine.",
+            "freeform": True,
+        }
+        endpoint = (
+            f"/api/chat/jobs/{job_id}/interactions/{interaction['id']}/resolve"
+        )
+        oversized = self.browser.post(
+            endpoint,
+            data={"decision": json.dumps(decision)},
+            files={"files": ("large.png", b"x" * 129)},
+            headers=HEADERS,
+        )
+        self.assertEqual(oversized.status_code, 400, oversized.json())
+        unsupported = self.browser.post(
+            endpoint,
+            data={"decision": json.dumps(decision)},
+            files={"files": ("notes.txt", b"testo")},
+            headers=HEADERS,
+        )
+        self.assertEqual(unsupported.status_code, 400, unsupported.json())
+        image = b"\x89PNG\r\n\x1a\nimmagine"
+        resolved = self.browser.post(
+            endpoint,
+            data={"decision": json.dumps(decision)},
+            files={"files": ("robot.png", image)},
+            headers=HEADERS,
+        )
+        self.assertEqual(resolved.status_code, 200, resolved.json())
+        self.release.set()
+        self.assertEqual(self.wait_job(job_id)["status"], "done")
+        self.assertEqual(self.answers[-1]["attachments"], [{
+            "type": "image",
+            "data": base64.b64encode(image).decode("ascii"),
+            "mimeType": "image/png",
+            "displayName": "robot.png",
+        }])
+        with self.backend.DATABASE_SCOPE.open():
+            saved = self.backend.get_db().execute(
+                "SELECT decision FROM job_interactions WHERE id = ?",
+                (interaction["id"],),
+            ).fetchone()
+        self.assertNotIn("data", saved["decision"])
+        self.assertFalse(list(self.backend.UPLOAD_DIR.glob("*")))
 
     def test_question_confirmation_can_arrive_before_delivery_is_recorded(self):
         self.scenario = self.question

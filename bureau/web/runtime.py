@@ -1741,9 +1741,49 @@ def chat_job_events():
 
 @route("/api/chat/jobs/<job_id>/interactions/<interaction_id>/resolve", methods=["POST"])
 def resolve_interaction(job_id, interaction_id):
-    return job_runtime_service().resolve_interaction_request(
-        job_id, interaction_id, request.get_json(silent=True),
-    )
+    saved_attachments = []
+    try:
+        if request.mimetype == "multipart/form-data":
+            try:
+                decision = json.loads(request.form.get("decision", ""))
+            except json.JSONDecodeError:
+                return ServicePayload({
+                    "error": localized_message("api.invalidJson"),
+                }), 400
+            uploaded = request.files("files")
+            try:
+                saved_attachments = save_attachments(uploaded)
+                images = []
+                for uploaded_file, path in zip(uploaded, saved_attachments):
+                    mime_type = IMAGE_TYPES.get(path.suffix.lower())
+                    if mime_type is None:
+                        return ServicePayload({
+                            "error": localized_message(
+                                "api.interaction.attachmentsUnsupported",
+                            ),
+                        }), 400
+                    filename = Path(uploaded_file.filename.replace("\\", "/")).name
+                    images.append({
+                        "type": "image",
+                        "data": path.read_bytes(),
+                        "mimeType": mime_type,
+                        "displayName": filename[:255] or "image",
+                    })
+            except LocalizedValueError as error:
+                return ServicePayload({"error": error.message}), 400
+            except OSError:
+                LOGGER.exception("Impossibile leggere l'allegato della risposta")
+                return ServicePayload({
+                    "error": localized_message("api.chat.attachmentSaveFailed"),
+                }), 500
+            return job_runtime_service().resolve_interaction_request(
+                job_id, interaction_id, decision, images,
+            )
+        return job_runtime_service().resolve_interaction_request(
+            job_id, interaction_id, request.get_json(silent=True),
+        )
+    finally:
+        cleanup_job_files(saved_attachments)
 
 
 @route("/api/chat/jobs/<job_id>/abort", methods=["POST"])

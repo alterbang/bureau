@@ -193,6 +193,13 @@ async function main() {
   assert.equal(sendBtnLabel.textContent, "Rispondi");
   assert.equal(context.input.disabled, true);
   assert.equal(steerBtn.hidden, true);
+  assert.equal(attachmentBtn.disabled, true);
+  currentJob.interactions[0].payload.allow_freeform = true;
+  currentJob.interactions[0].payload.image_attachment_constraints = {
+    allowed_mime_types: ["image/png"], max_bytes_per_image: 128, max_count: 2,
+  };
+  context.updateChatBusyState();
+  assert.equal(attachmentBtn.disabled, false);
   currentJob = null;
   context.chatContexts.set("chat-1", { current_tokens: 4200, token_limit: 10000 });
   context.renderChatUsage();
