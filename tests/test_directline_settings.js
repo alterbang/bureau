@@ -10,7 +10,7 @@ const assert = require("node:assert/strict");
   }]));
   const requests = [];
   const window = {
-    location: { protocol: "http:" }, bureauI18n: { t: (key) => key }, confirm: () => true,
+    location: { protocol: "http:" }, bureauI18n: { t: (key) => key }, bureauDialog: { confirm: async () => true },
   };
   initializeDirectlineSettings({
     document: { getElementById: (id) => elements[id] }, window,

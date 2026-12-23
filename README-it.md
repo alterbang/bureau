@@ -138,6 +138,11 @@ Servono `curl`, systemd e accesso a `sudo`. Esegui lo script **senza**
 all’accensione. Se `apt-get` non è disponibile, installa prima Git,
 Python 3.11 o successivo con `venv` e `iproute2`.
 
+Scegli la porta HTTPS (Invio mantiene quella salvata o usa `7891` per una
+nuova installazione) e la cartella: la predefinita `~/.local/share/bureau`,
+la sottocartella `bureau` della directory corrente oppure un percorso
+personalizzato. Se riconfiguri un checkout esistente, viene usato quel checkout.
+
 ```bash
 curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/linux/install.sh -o bureau-install.sh && bash ./bureau-install.sh
 ```
@@ -170,7 +175,7 @@ Puoi anche includere esplicitamente gli SDK per CLI non ancora installate. Gli a
 | Claude Agent SDK | `--providers claude` | `-Providers claude` |
 | Entrambi gli SDK | `--providers all` | `-Providers all` |
 | Disattivare la selezione automatica degli SDK | `--providers none` | `-Providers none` |
-| Porta HTTPS (predefinita `7891`) | `--port 8443` | Richiesta interattiva |
+| Porta HTTPS (predefinita `7891`) | Richiesta interattiva o `--port 8443` | Richiesta interattiva |
 
 **Linux:** aggiungi le opzioni dopo `./bureau-install.sh` nel comando rapido.
 

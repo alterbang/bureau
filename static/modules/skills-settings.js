@@ -72,7 +72,10 @@ export function createSkillsSettings({ document, window, skillsList, fetch, read
       removeButton.title = window.bureauI18n.t("skills.deleteTitle");
       removeButton.textContent = "🗑";
       removeButton.addEventListener("click", async () => {
-        if (!window.confirm(window.bureauI18n.t("dialog.skill.remove", { name: entry.name }))) {
+        if (!await window.bureauDialog.confirm({
+          message: window.bureauI18n.t("dialog.skill.remove", { name: entry.name }),
+          confirmLabel: window.bureauI18n.t("skills.deleteTitle"),
+        })) {
           return;
         }
         removeButton.disabled = true;

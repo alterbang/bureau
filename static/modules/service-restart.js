@@ -9,7 +9,10 @@ export function initializeServiceRestart({
       showNotice(window.bureauI18n.t("notice.jobs.wait.restart"));
       return;
     }
-    if (!window.confirm(window.bureauI18n.t("dialog.service.restart"))) return;
+    if (!await window.bureauDialog.confirm({
+      message: window.bureauI18n.t("dialog.service.restart"),
+      confirmLabel: window.bureauI18n.t("settings.restart.button"),
+    })) return;
     restartServiceBtn.disabled = true;
     restartServiceStatus.hidden = false;
     restartServiceStatus.textContent = window.bureauI18n.t("service.restart.requesting");

@@ -12,7 +12,7 @@ Usage: bash deploy/linux/install.sh [options]
 
 Options:
   --providers LIST   Additional SDKs: copilot, claude, all; none disables auto-detection
-  --port PORT        HTTPS port (1 to 65535; otherwise reuse the saved port or use 7891)
+  --port PORT        HTTPS port (1 to 65535; otherwise prompt)
   -h, --help         Show this help message
 EOF
 }
@@ -59,6 +59,62 @@ done
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 REPO_DIR=$(cd "$SCRIPT_DIR/../.." && pwd -P)
 
+if [[ -z $PORT ]]; then
+    saved_port=7891
+    port_file="$HOME/.bureau/bureau_tls_port"
+    if [[ -e $port_file || -L $port_file ]]; then
+        [[ -f $port_file ]] && saved_port=$(cat -- "$port_file") ||
+            error "Could not read $port_file."
+        saved_port=${saved_port%$'\r'}
+        [[ $saved_port =~ ^[0-9]{1,5}$ ]] && (( 10#$saved_port >= 1 && 10#$saved_port <= 65535 )) ||
+            error "Invalid HTTPS port in $port_file (expected 1 to 65535)."
+        saved_port=$((10#$saved_port))
+    fi
+    while true; do
+        printf 'HTTPS port (Enter for %s): ' "$saved_port"
+        IFS= read -r answer || error "HTTPS port input was closed."
+        if [[ -z $answer ]]; then
+            PORT=$saved_port
+            break
+        fi
+        if [[ $answer =~ ^[0-9]{1,5}$ ]] && (( 10#$answer >= 1 && 10#$answer <= 65535 )); then
+            PORT=$((10#$answer))
+            break
+        fi
+        echo "Enter an integer from 1 to 65535."
+    done
+    prompted_port=1
+else
+    prompted_port=0
+fi
+
+if [[ ! -f "$REPO_DIR/app.py" ]]; then
+    current_directory=$(pwd -L)
+    default_directory=${BUREAU_INSTALL_DIR:-"$HOME/.local/share/bureau"}
+    while true; do
+        printf 'Installation directory:\n  1. %s (default)\n  2. %s/bureau\n  3. Choose a directory\n' \
+            "$default_directory" "${current_directory%/}"
+        printf 'Choose 1, 2, or 3 (Enter for 1): '
+        IFS= read -r choice || error "Installation directory input was closed."
+        case "$choice" in
+            ''|1) target=$default_directory; break ;;
+            2) target="${current_directory%/}/bureau"; break ;;
+            3)
+                printf 'Installation directory path: '
+                IFS= read -r target || error "Installation directory input was closed."
+                if [[ -z ${target//[[:space:]]/} ]]; then
+                    echo "Enter a directory path."
+                    continue
+                fi
+                break
+                ;;
+            *) echo "Choose 1, 2, or 3." ;;
+        esac
+    done
+    [[ $target == /* ]] || target="$current_directory/$target"
+    target=$(realpath -ms -- "$target") || error "Invalid installation directory."
+fi
+
 command -v systemctl >/dev/null || error "systemd is required to install Bureau."
 command -v sudo >/dev/null || error "sudo is required to install system packages and the service."
 PYTHON_BIN=${PYTHON_BIN:-python3}
@@ -83,7 +139,6 @@ if [[ ! -f "$REPO_DIR/app.py" ]]; then
     repository=${BUREAU_REPOSITORY:-alterbang/bureau}
     [[ $repository =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
         error "BUREAU_REPOSITORY must be an owner/name GitHub repository."
-    target=${BUREAU_INSTALL_DIR:-"$HOME/.local/share/bureau"}
     install_options=()
     if [[ -n $PROVIDERS ]]; then install_options+=(--providers "$PROVIDERS"); fi
     if [[ -n $PORT ]]; then install_options+=(--port "$PORT"); fi
@@ -265,7 +320,7 @@ if [[ $unit_load == not-found ]]; then
 fi
 require_bureau_owner
 sudo systemctl enable "$BUREAU_UNIT"
-if [[ -n $PORT && ( $PORT != "$BUREAU_PORT" || ! -f $BUREAU_PORT_FILE ) ]]; then
+if [[ $PORT != "$BUREAU_PORT" || ( $prompted_port == 0 && ! -f $BUREAU_PORT_FILE ) ]]; then
     port_temp=$(mktemp "${BUREAU_PORT_FILE}.XXXXXX")
     if ! printf '%s\n' "$https_port" > "$port_temp" || ! mv -fT -- "$port_temp" "$BUREAU_PORT_FILE"; then
         rm -f -- "$port_temp"

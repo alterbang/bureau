@@ -186,9 +186,10 @@ export function createRewindDialog({ window, document, sessionStorage, fetch, re
         const changed = rewindDialogState?.chatId === operation.chat_id
           ? hasChangedComposer(rewindDialogState)
           : Boolean(input.value.trim() || getAttachedFiles().length);
-        if (!changed || window.confirm(
-          window.bureauI18n.t("dialog.rewind.restorePrompt"),
-        )) {
+        if (!changed || await window.bureauDialog.confirm({
+          message: window.bureauI18n.t("dialog.rewind.restorePrompt"),
+          confirmLabel: window.bureauI18n.t("common.replace"),
+        })) {
           input.value = prompt;
           setAttachedFiles([]);
           renderAttachmentPreviews();
@@ -291,7 +292,10 @@ export function createRewindDialog({ window, document, sessionStorage, fetch, re
     const state = rewindDialogState;
     if (!state?.preview || state.inFlight) return;
     if ((input.value.trim() || getAttachedFiles().length)
-      && !window.confirm(window.bureauI18n.t("dialog.rewind.replaceDraft"))) {
+      && !await window.bureauDialog.confirm({
+        message: window.bureauI18n.t("dialog.rewind.replaceDraft"),
+        confirmLabel: window.bureauI18n.t("common.replace"),
+      })) {
       return;
     }
     state.prompt = state.preview.prompt;

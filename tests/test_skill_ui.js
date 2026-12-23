@@ -83,9 +83,11 @@ const context = {
         "skills.added": "Skill aggiunta al profilo personale Copilot",
       })[key] || key,
     },
-    confirm: (message) => {
-      confirmMessage = message;
-      return confirmResult;
+    bureauDialog: {
+      confirm: async ({ message }) => {
+        confirmMessage = message;
+        return confirmResult;
+      },
     },
   },
 };
