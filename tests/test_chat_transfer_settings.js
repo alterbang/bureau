@@ -49,9 +49,11 @@ const context = {
       "settings.transfer.testFailed": `Test non riuscito: ${parameters.error}`,
     })[key] || key },
     crypto: { getRandomValues(bytes) { bytes.forEach((_value, index) => { bytes[index] = index; }); } },
-    prompt(key) {
-      assert.equal(key, "dialog.transfer.recipient");
-      return promptRecipient;
+    bureauDialog: {
+      async prompt({ message }) {
+        assert.equal(message, "dialog.transfer.recipient");
+        return promptRecipient;
+      },
     },
   },
   async jsonRequest(url, method, data) {
@@ -74,9 +76,9 @@ const context = {
 (async () => {
   const { promptChatTransferRecipient } = await import("../static/modules/chat-transfer-actions.js");
   const { createChatTransferSettings } = await import("../static/modules/chat-transfer-settings.js");
-  assert.deepEqual(promptChatTransferRecipient(context.window), { host: "bureau.example" });
+  assert.deepEqual(await promptChatTransferRecipient(context.window), { host: "bureau.example" });
   promptRecipient = "[2001:db8::1]:8443";
-  assert.deepEqual(promptChatTransferRecipient(context.window), { host: "2001:db8::1", port: "8443" });
+  assert.deepEqual(await promptChatTransferRecipient(context.window), { host: "2001:db8::1", port: "8443" });
   promptRecipient = " bureau.example ";
   const { loadChatTransferSettings } = createChatTransferSettings(context);
   await loadChatTransferSettings();

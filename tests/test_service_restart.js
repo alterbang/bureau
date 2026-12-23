@@ -16,7 +16,7 @@ async function scenario(responses, busy = false, confirm = true, runningJob = fa
     isBusy: () => busy || runningJob,
     document: { getElementById: (id) => id === "restartServiceBtn" ? button : status },
     window: {
-      confirm: () => confirm,
+      bureauDialog: { confirm: async () => confirm },
       bureauI18n: { t: (key) => ({
         "dialog.service.restart": "Riavviare il servizio? La pagina si ricaricherà automaticamente quando sarà di nuovo disponibile.",
         "notice.jobs.wait.restart": "Attendi che i lavori di Bureau terminino prima di riavviare.",

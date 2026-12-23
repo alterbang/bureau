@@ -142,7 +142,7 @@ const context = {
   assert.equal(noticeClasses.has("is-success"), true);
 
   const recipient = " [2001:db8::1]:8443 ";
-  context.window.prompt = () => recipient;
+  context.window.bureauDialog = { prompt: async () => recipient };
   await context.sendChatToBureau("source");
   assert.deepEqual(requests.at(-1).data, { host: "2001:db8::1", port: "8443" });
 

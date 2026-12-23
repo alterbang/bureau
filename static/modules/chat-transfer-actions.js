@@ -1,5 +1,9 @@
-export function promptChatTransferRecipient(window) {
-  const recipient = window.prompt(window.bureauI18n.t("dialog.transfer.recipient"))?.trim();
+export async function promptChatTransferRecipient(window) {
+  const entered = await window.bureauDialog.prompt({
+    message: window.bureauI18n.t("dialog.transfer.recipient"),
+    confirmLabel: window.bureauI18n.t("chat.send"),
+  });
+  const recipient = entered?.trim();
   if (recipient === undefined) return null;
   if (!recipient) throw new Error(window.bureauI18n.t("settings.transfer.hostnameRequired"));
 
@@ -43,7 +47,7 @@ export function createChatTransferActions({ window, getCurrentChatId, openChat, 
   }
 
   async function sendChatToBureau(chatId, host = null) {
-    const recipient = host === null ? promptChatTransferRecipient(window) : { host: host.trim() };
+    const recipient = host === null ? await promptChatTransferRecipient(window) : { host: host.trim() };
     if (!recipient) return;
     if (!recipient.host) {
       throw new Error(window.bureauI18n.t("settings.transfer.hostnameRequired"));

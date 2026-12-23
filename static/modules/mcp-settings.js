@@ -43,12 +43,18 @@ function renderMcpServers() {
     edit.type = "button";
     edit.textContent = window.bureauI18n.t("mcp.edit");
     edit.addEventListener("click", async () => {
-      const name = window.prompt(window.bureauI18n.t("dialog.mcp.name"), server.name);
+      const name = await window.bureauDialog.prompt({
+        message: window.bureauI18n.t("dialog.mcp.name"),
+        value: server.name,
+        confirmLabel: window.bureauI18n.t("common.save"),
+      });
       if (name === null) return;
-      const configText = window.prompt(
-        window.bureauI18n.t("dialog.mcp.config"),
-        JSON.stringify(server.config),
-      );
+      const configText = await window.bureauDialog.prompt({
+        message: window.bureauI18n.t("dialog.mcp.config"),
+        value: JSON.stringify(server.config),
+        confirmLabel: window.bureauI18n.t("common.save"),
+        multiline: true,
+      });
       if (configText === null) return;
       try {
         const config = parseMcpConfig(configText);
@@ -79,7 +85,10 @@ function renderMcpServers() {
     remove.type = "button";
     remove.textContent = window.bureauI18n.t("mcp.delete");
     remove.addEventListener("click", async () => {
-      if (!window.confirm(window.bureauI18n.t("dialog.mcp.remove", { name: server.name }))) return;
+      if (!await window.bureauDialog.confirm({
+        message: window.bureauI18n.t("dialog.mcp.remove", { name: server.name }),
+        confirmLabel: window.bureauI18n.t("mcp.delete"),
+      })) return;
       try {
         await jsonRequest(`/api/mcp-servers/${server.id}`, "DELETE");
         await loadMcpServers();
