@@ -1,15 +1,31 @@
 export function promptChatTransferRecipient(window) {
-  const host = window.prompt(window.bureauI18n.t("dialog.transfer.host"))?.trim();
-  if (host === undefined) return null;
+  const recipient = window.prompt(window.bureauI18n.t("dialog.transfer.recipient"))?.trim();
+  if (recipient === undefined) return null;
+  if (!recipient) throw new Error(window.bureauI18n.t("settings.transfer.hostnameRequired"));
+
+  let host = recipient;
+  let port;
+  const bracketedIpv6 = /^\[([^\]]+)\](?::(.*))?$/.exec(recipient);
+  if (bracketedIpv6) {
+    [, host] = bracketedIpv6;
+    port = bracketedIpv6[2];
+  } else {
+    const colon = recipient.indexOf(":");
+    if (colon >= 0 && colon === recipient.lastIndexOf(":")) {
+      host = recipient.slice(0, colon);
+      port = recipient.slice(colon + 1);
+    }
+  }
   if (!host) throw new Error(window.bureauI18n.t("settings.transfer.hostnameRequired"));
-  const port = window.prompt(window.bureauI18n.t("dialog.transfer.port"))?.trim();
-  if (port === undefined) return null;
-  return port ? { host, port } : { host };
+  return port === undefined ? { host } : { host, port };
 }
 
-export function createChatTransferActions({ window, getCurrentChatId, openChat, openDirectoryPicker, jsonRequest, loadChatList, showNotice }) {
+export function createChatTransferActions({ window, getCurrentChatId, openChat, openDirectoryPicker, pickCopyDestination, jsonRequest, loadChatList, showNotice }) {
   async function copyChat(chatId, targetDirectory = null) {
     if (targetDirectory === null) {
+      const destination = await pickCopyDestination();
+      if (!destination) return;
+      if (!destination.other) return copyChat(chatId, destination.cwd);
       if (getCurrentChatId() !== chatId && !await openChat(chatId)) {
         showNotice(window.bureauI18n.t("chat.copy.openFailed"));
         return;

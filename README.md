@@ -133,6 +133,11 @@ You need `curl`, systemd and access to `sudo`. Run the script **without**
 `sudo`. It registers `bureau.service` to start at boot. If `apt-get` is
 unavailable, install Git, Python 3.11+ with `venv` and `iproute2` first.
 
+Choose the HTTPS port (Enter keeps the saved port, or uses `7891` on a fresh
+install) and the installation folder: the default `~/.local/share/bureau`,
+a `bureau` subfolder of the current directory, or a custom path.
+Reconfiguring an existing checkout uses that checkout.
+
 ```bash
 curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/linux/install.sh -o bureau-install.sh && bash ./bureau-install.sh
 ```
@@ -170,7 +175,7 @@ uninstall SDKs already present.
 | Claude Agent SDK | `--providers claude` | `-Providers claude` |
 | Both SDKs | `--providers all` | `-Providers all` |
 | Disable automatic SDK selection | `--providers none` | `-Providers none` |
-| HTTPS port (default `7891`) | `--port 8443` | Interactive prompt |
+| HTTPS port (default `7891`) | Interactive prompt or `--port 8443` | Interactive prompt |
 
 **Linux:** append options after `./bureau-install.sh` in the one-liner.
 

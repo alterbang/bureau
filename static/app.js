@@ -872,7 +872,7 @@ for (const option of chatListViewOptions) {
 }
 
 let chatActions = null;
-const { setChatListView, renderChatList } = createChatList({
+const { setChatListView, renderChatList, pickCopyDestination } = createChatList({
   chatListEl, chatListViewOptions, localStorage, showNotice, window, document,
   getChatListView: () => chatListView, setChatListViewValue: (view) => { chatListView = view; },
   getListedChats: () => listedChats, getCurrentChatId: () => currentChatId,
@@ -946,7 +946,7 @@ function populateChatActionsMenu(panel, c) {
 
 const { copyChat, sendChatToBureau } = createChatTransferActions({
   window, getCurrentChatId: () => currentChatId, openChat, openDirectoryPicker,
-  jsonRequest, loadChatList, showNotice,
+  pickCopyDestination, jsonRequest, loadChatList, showNotice,
 });
 
 async function setChatPinned(chatId, pinned) {

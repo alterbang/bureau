@@ -28,8 +28,7 @@ const elements = new Map(ids.map((id) => [id, element()]));
 const requests = [];
 let revealResponse = { token: "saved-token" };
 let testResponse = { ok: true };
-let promptHost = " bureau.example ";
-let promptPort = "";
+let promptRecipient = " bureau.example ";
 const context = {
   document: { getElementById: (id) => elements.get(id) },
   window: {
@@ -50,7 +49,10 @@ const context = {
       "settings.transfer.testFailed": `Test non riuscito: ${parameters.error}`,
     })[key] || key },
     crypto: { getRandomValues(bytes) { bytes.forEach((_value, index) => { bytes[index] = index; }); } },
-    prompt(key) { return key === "dialog.transfer.host" ? promptHost : promptPort; },
+    prompt(key) {
+      assert.equal(key, "dialog.transfer.recipient");
+      return promptRecipient;
+    },
   },
   async jsonRequest(url, method, data) {
     requests.push({ url, method, data });
@@ -70,7 +72,12 @@ const context = {
 };
 
 (async () => {
+  const { promptChatTransferRecipient } = await import("../static/modules/chat-transfer-actions.js");
   const { createChatTransferSettings } = await import("../static/modules/chat-transfer-settings.js");
+  assert.deepEqual(promptChatTransferRecipient(context.window), { host: "bureau.example" });
+  promptRecipient = "[2001:db8::1]:8443";
+  assert.deepEqual(promptChatTransferRecipient(context.window), { host: "2001:db8::1", port: "8443" });
+  promptRecipient = " bureau.example ";
   const { loadChatTransferSettings } = createChatTransferSettings(context);
   await loadChatTransferSettings();
   assert.equal(elements.get("saveChatTransferSettings").disabled, false);
@@ -124,7 +131,7 @@ const context = {
   });
   assert.match(elements.get("chatTransferSettingsStatus").textContent, /Controlla la lista chat/);
   assert.match(elements.get("chatTransferSettingsStatus").textContent, /certificato del destinatario non è verificato/);
-  promptPort = " 8443 ";
+  promptRecipient = " bureau.example:8443 ";
   await testButton.listeners.click({ currentTarget: testButton });
   assert.deepEqual(requests.at(-1).data, { host: "bureau.example", port: "8443" });
   testResponse = new Error("token rifiutato");
@@ -132,7 +139,7 @@ const context = {
   assert.match(elements.get("chatTransferSettingsStatus").textContent, /token rifiutato/);
   assert.equal(testButton.disabled, false);
   const count = requests.length;
-  promptPort = null;
+  promptRecipient = null;
   await testButton.listeners.click({ currentTarget: testButton });
   assert.equal(requests.length, count);
 

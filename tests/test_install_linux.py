@@ -71,7 +71,7 @@ class InstallLinuxTests(unittest.TestCase):
         self.bin = self.base / "bin"
         self.bin.mkdir()
         self.bash = shutil.which("bash")
-        for tool in ("bash", "cat", "chmod", "cp", "dirname", "id", "mkdir", "mktemp", "mv", "rm"):
+        for tool in ("bash", "cat", "chmod", "cp", "dirname", "id", "mkdir", "mktemp", "mv", "realpath", "rm"):
             (self.bin / tool).symlink_to(shutil.which(tool))
         self.write_command("git", 'echo "Unexpected Git call: $*" >&2; exit 88\n')
         self.write_command("python3", 'test "$1" = "-c"\n')
@@ -123,6 +123,7 @@ class InstallLinuxTests(unittest.TestCase):
             cwd=self.base,
             env=self.env,
             text=True,
+            input="\n",
             capture_output=True,
             check=False,
             timeout=10,
@@ -142,6 +143,8 @@ class InstallLinuxTests(unittest.TestCase):
         self.assertNotIn("claude.txt", log)
         self.assertIn("Bureau installation complete.", result.stdout)
         self.assertIn("Service management:", result.stdout)
+        self.assertIn("HTTPS port (Enter for 7891): ", result.stdout)
+        self.assertNotIn("Installation directory:", result.stdout)
         self.assertEqual(
             (self.fake_home / ".bureau/bureau_auth").read_text(encoding="utf-8"),
             "existing-hash\n",
@@ -237,6 +240,88 @@ class InstallLinuxTests(unittest.TestCase):
                     self.assertIn("https://localhost:8443", result.stdout)
         self.assertEqual(self.port_file.read_text().strip(), "8443")
         self.assertEqual(set(self.port_checks.read_text().splitlines()), {"sport = :8443"})
+
+    def test_interactive_port_reprompts_and_uses_saved_default(self):
+        self.port_file.write_text("8444\n")
+        result = subprocess.run(
+            [self.bash, str(self.repo / "deploy/linux/install.sh")],
+            cwd=self.base, env=self.env, input="0\n65536\n8443.5\n\n",
+            text=True, capture_output=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count("HTTPS port (Enter for 8444): "), 4)
+        self.assertEqual(result.stdout.count("Enter an integer from 1 to 65535."), 3)
+        self.assertIn("https://localhost:8444", result.stdout)
+        self.assertEqual(self.port_file.read_text(), "8444\n")
+
+    def test_closed_port_input_does_not_install(self):
+        result = subprocess.run(
+            [self.bash, str(self.repo / "deploy/linux/install.sh")],
+            cwd=self.base, env=self.env, input="", text=True, capture_output=True, timeout=10,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HTTPS port input was closed.", result.stderr)
+        self.assertFalse(self.privileged_calls.exists())
+
+    def test_invalid_saved_port_is_rejected_before_prompt(self):
+        self.port_file.write_text("invalid\n")
+        result = self.run_installer()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Invalid HTTPS port", result.stderr)
+        self.assertNotIn("HTTPS port (Enter", result.stdout)
+        self.assertFalse(self.privileged_calls.exists())
+
+    def test_standalone_directory_choices_and_closed_input(self):
+        download = self.base / "downloads/session/install.sh"
+        download.parent.mkdir(parents=True)
+        shutil.copy2(SCRIPTS / "install.sh", download)
+        default = self.base / "default"
+        current = self.base / "bureau"
+        custom = self.base / "custom directory"
+        for path in (default, current, custom):
+            path.mkdir()
+        self.env["BUREAU_INSTALL_DIR"] = str(default)
+        for answers, target in (
+            ("\n\n", default),
+            ("\n2\n", current),
+            ("\ninvalid\n3\n   \n3\ncustom directory\n", custom),
+            (f"\n3\n{custom}\n", custom),
+        ):
+            with self.subTest(answers=answers):
+                result = subprocess.run(
+                    [self.bash, str(download)], cwd=self.base, env=self.env,
+                    input=answers, text=True, capture_output=True, timeout=10,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"Install directory already exists and is not Bureau: {target}", result.stderr)
+                self.assertIn(f"  1. {default} (default)", result.stdout)
+                self.assertIn(f"  2. {current}", result.stdout)
+                self.assertIn("  3. Choose a directory", result.stdout)
+                self.assertIn("Choose 1, 2, or 3 (Enter for 1): ", result.stdout)
+                if "invalid" in answers:
+                    self.assertIn("Choose 1, 2, or 3.", result.stdout)
+                    self.assertIn("Enter a directory path.", result.stdout)
+        result = subprocess.run(
+            [self.bash, str(download)], cwd=self.base, env=self.env,
+            input="\n3\n", text=True, capture_output=True, timeout=10,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Installation directory input was closed.", result.stderr)
+        self.assertFalse(self.privileged_calls.exists())
+
+    def test_standalone_offers_linux_default_directory(self):
+        download = self.base / "downloads/session/install.sh"
+        download.parent.mkdir(parents=True)
+        shutil.copy2(SCRIPTS / "install.sh", download)
+        default = self.fake_home / ".local/share/bureau"
+        default.mkdir(parents=True)
+        result = subprocess.run(
+            [self.bash, str(download)], cwd=self.base, env=self.env,
+            input="\n\n", text=True, capture_output=True, timeout=10,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"  1. {default} (default)", result.stdout)
+        self.assertIn(f"Install directory already exists and is not Bureau: {default}", result.stderr)
 
     def test_rejects_invalid_occupied_or_active_port_changes_without_writing(self):
         self.port_file.write_text("8443\n")
@@ -336,10 +421,11 @@ class InstallLinuxTests(unittest.TestCase):
             '*) exit 88;; esac\n',
         )
         result = subprocess.run(
-            [self.bash, str(download), "--providers", "claude", "--port=8443"],
-            cwd=self.base, env=self.env, text=True, capture_output=True, timeout=10,
+            [self.bash, str(download), "--providers", "claude"],
+            cwd=self.base, env=self.env, input="8443\n\n", text=True, capture_output=True, timeout=10,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count("HTTPS port (Enter for 7891): "), 1)
         self.assertIn("fetch --no-tags origin refs/tags/v1.2.3:refs/tags/v1.2.3", git_log.read_text())
         self.assertIn(f"{target}/requirements/claude.txt", self.pip_log.read_text())
         self.assertIn("https://localhost:8443", result.stdout)

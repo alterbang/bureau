@@ -11,8 +11,12 @@ class Element {
     this.title = "";
     this.open = false;
     this.dataset = {};
+    this.listeners = {};
+    this.classList = { names: new Set(), add(n) { this.names.add(n); }, has(n) { return this.names.has(n); } };
   }
   appendChild(child) { this.children.push(child); }
+  append(...children) { this.children.push(...children); }
+  addEventListener(name, callback) { this.listeners[name] = callback; }
 }
 
 const chatListEl = {
@@ -20,6 +24,7 @@ const chatListEl = {
   scrollTop: 0,
   set innerHTML(_value) { this.children = []; this.scrollTop = 0; },
   appendChild(child) { this.children.push(child); },
+  querySelector() { return null; },
   querySelectorAll(selector) {
     const className = selector.slice(1);
     const descendants = (children) => children.flatMap((child) => [
@@ -204,6 +209,79 @@ assert.deepEqual(chatListEl.children.slice(0, 4).map((item) => item.chatId),
   ["uno-20", "due-1", "uno-pinned", "uno-0"]);
 assert.deepEqual(chatListEl.children[23].children.slice(1).map((item) => item.chatId),
   ["due-0"]);
+
+context.listedChats = [
+  { id: "a", cwd: "/progetti/uno" },
+  { id: "b", cwd: "/PROGETTI/UNO" },
+  { id: "c", cwd: "/progetti/due" },
+  { id: "d" },
+  { id: "e", provider: "studio", cwd: "/studio" },
+];
+context.setChatListView("folders");
+chatListEl.classList = {
+  names: new Set(),
+  add(name) { this.names.add(name); },
+  remove(name) { this.names.delete(name); },
+};
+const picks = [];
+const pick = () => context.pickCopyDestination().then((result) => picks.push(result));
+const banner = () => chatListEl.children[0];
+const folders = () => chatListEl.children.slice(1);
+const selectable = () => folders().filter(
+  (folder) => folder.children[0].classList?.has("chat-destination-option"));
+const click = (summary, offsetX = 40) => {
+  let prevented = false;
+  summary.listeners.click({ offsetX, preventDefault() { prevented = true; } });
+  return prevented;
+};
+let pending = pick();
+assert.equal(chatListEl.classList.names.has("is-picking-destination"), true);
+assert.equal(banner().className, "chat-destination-banner");
+assert.deepEqual(folders().map((folder) => folder.className), Array(4).fill("chat-folder"));
+assert.deepEqual(selectable().map((folder) => folder.children[0].title), [
+  "/progetti/uno", "/progetti/due",
+]);
+context.renderChatList(true);
+assert.equal(banner().className, "chat-destination-banner");
+const summary = selectable()[1].children[0];
+assert.equal(click(summary, 5), false);
+assert.equal(click(summary), true);
+await pending;
+assert.deepEqual(picks.pop(), { cwd: "/progetti/due" });
+assert.equal(chatListEl.children[0].className, "chat-folder");
+assert.equal(chatListEl.classList.names.has("is-picking-destination"), false);
+
+pending = pick();
+banner().children[1].listeners.click();
+await pending;
+assert.deepEqual(picks.pop(), { other: true });
+
+pending = pick();
+banner().children[2].listeners.click();
+await pending;
+assert.equal(picks.pop(), null);
+
+pending = pick();
+banner().listeners.keydown({ key: "Escape" });
+await pending;
+assert.equal(picks.pop(), null);
+
+pending = pick();
+let keyPrevented = false;
+selectable()[0].children[0].listeners.keydown({ key: "Enter", preventDefault() { keyPrevented = true; } });
+await pending;
+assert.equal(keyPrevented, true);
+assert.deepEqual(picks.pop(), { cwd: "/progetti/uno" });
+
+context.setChatListView("history");
+const first = context.pickCopyDestination();
+assert.equal(chatListEl.children[0].className, "chat-destination-banner");
+assert.equal(chatListEl.children[1].className, "chat-folder");
+const second = pick();
+assert.equal(await first, null);
+banner().children[2].listeners.click();
+await second;
+assert.equal(picks.pop(), null);
 
 console.log("Sidebar: cronologia, raggruppamento per cwd e chat fissate");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
