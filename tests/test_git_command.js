@@ -13,6 +13,11 @@ class Element {
   }
   replaceChildren(...children) { this.children = children; }
   append(child) { this.children.push(child); }
+  querySelector() { return null; }
+  insertBefore(child, reference) {
+    const index = reference ? this.children.indexOf(reference) : -1;
+    if (index < 0) this.children.push(child); else this.children.splice(index, 0, child);
+  }
   addEventListener(name, callback) { this.listeners[name] = callback; }
   setAttribute(name, value) { this[name] = value; }
   querySelectorAll(selector) {
@@ -226,7 +231,6 @@ Object.assign(context, createChatCommand({
   assert.equal(releaseRequests.length, 4);
   const commitRequests = [];
   const commitProposal = { tree: "abc", message: "Initial subject" };
-  context.chooseGitCommitScope = async () => "staged";
   context.jsonRequest = async (_url, _method, data) => {
     commitRequests.push(data);
     if (data.commit_revision) {
@@ -237,16 +241,28 @@ Object.assign(context, createChatCommand({
     return { commit_confirmation: commitProposal };
   };
   await context.sendCommand("/git commit");
+  assert.equal(commitRequests.length, 1);
+  assert.equal(context.canRevisePendingRelease(), false);
+  assert.equal(await context.revisePendingRelease("ignored"), false);
+  messageElements.at(-1).querySelectorAll("button")[2].listeners.click();
+  assert.equal(messages.at(-1)[0], "command.git.commitCancelled");
+  assert.equal(context.hasPendingRelease(), false);
+  await context.sendCommand("/git commit");
   assert.equal(commitRequests.length, 2);
-  assert.equal(commitRequests[1].commit_scope, "staged");
+  messageElements.at(-1).querySelectorAll("button")[0].listeners.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(commitRequests.length, 3);
+  assert.equal(commitRequests[2].commit_scope, "staged");
   assert.match(messages.at(-1)[0], /Initial subject/);
   await context.revisePendingRelease("Shorten");
-  assert.equal(commitRequests[2].commit_revision, "Shorten");
+  assert.equal(commitRequests[3].commit_revision, "Shorten");
   assert.match(messages.at(-1)[0], /Revised subject/);
   messageElements.at(-1).querySelectorAll("button")[0].listeners.click();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(commitRequests[3].commit_confirmation.message, "Revised subject");
+  assert.equal(commitRequests[4].commit_confirmation.message, "Revised subject");
   await context.sendCommand("/git commit");
+  messageElements.at(-1).querySelectorAll("button")[0].listeners.click();
+  await new Promise((resolve) => setImmediate(resolve));
   messageElements.at(-1).querySelectorAll("button")[1].listeners.click();
   assert.equal(messages.at(-1)[0], "command.git.commitPreviewCancelled");
   console.log("Suggerimenti slash e inoltro dei comandi non gestiti verificati");

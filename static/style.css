@@ -52,6 +52,32 @@
   cursor: pointer;
 }
 .interaction-choices button:disabled { opacity: .6; cursor: wait; }
+.interaction-choices.inline-choices {
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.inline-choices button {
+  min-width: 84px;
+  padding: 8px 16px;
+  border-color: var(--border);
+  font: inherit;
+  transition: background-color .15s, border-color .15s;
+}
+.inline-choices button:hover:not(:disabled) { border-color: var(--accent-border, var(--accent)); }
+.inline-choices button.primary {
+  background: var(--bubble-user-bg, var(--button-accent, var(--accent)));
+  color: var(--bubble-user-text, #ffffff);
+  border-color: var(--accent-border, var(--accent));
+}
+.inline-choices button.primary:hover:not(:disabled) { filter: brightness(1.1); }
+.inline-choices button:focus-visible {
+  outline: 2px solid var(--accent-border, var(--accent));
+  outline-offset: 2px;
+}
 .interaction-message-status {
   display: block;
   margin-top: 8px;
