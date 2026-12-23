@@ -1,3 +1,4 @@
+import { createBureauDialog } from "./modules/bureau-dialog.js";
 import { createModelControls } from "./modules/model-controls.js";
 import { createMcpSettings } from "./modules/mcp-settings.js";
 import { initializeDirectlineSettings } from "./modules/directline-settings.js";
@@ -83,10 +84,6 @@ const directoryPickerList = document.getElementById("directoryPickerList");
 const directoryPickerStatus = document.getElementById("directoryPickerStatus");
 const directoryPickerSelect = document.getElementById("directoryPickerSelect");
 const directoryPickerCancel = document.getElementById("directoryPickerCancel");
-const gitCommitScopeDialog = document.getElementById("gitCommitScopeDialog");
-const gitCommitStagedOnly = document.getElementById("gitCommitStagedOnly");
-const gitCommitAll = document.getElementById("gitCommitAll");
-const gitCommitCancel = document.getElementById("gitCommitCancel");
 const rewindDialog = document.getElementById("rewindDialog");
 const rewindPrompt = document.getElementById("rewindPrompt");
 const rewindWarning = document.getElementById("rewindWarning");
@@ -674,33 +671,8 @@ async function jsonRequest(url, method, body) {
   return data;
 }
 
-function chooseGitCommitScope() {
-  return new Promise((resolve) => {
-    const cleanup = () => {
-      gitCommitStagedOnly.removeEventListener("click", chooseStaged);
-      gitCommitAll.removeEventListener("click", chooseAll);
-      gitCommitCancel.removeEventListener("click", cancelButton);
-      gitCommitScopeDialog.removeEventListener("cancel", cancel);
-    };
-    const finish = (scope) => {
-      cleanup();
-      gitCommitScopeDialog.close();
-      resolve(scope);
-    };
-    const chooseStaged = () => finish("staged");
-    const chooseAll = () => finish("all");
-    const cancel = () => {
-      cleanup();
-      resolve(null);
-    };
-    const cancelButton = () => finish(null);
-    gitCommitStagedOnly.addEventListener("click", chooseStaged);
-    gitCommitAll.addEventListener("click", chooseAll);
-    gitCommitCancel.addEventListener("click", cancelButton);
-    gitCommitScopeDialog.addEventListener("cancel", cancel);
-    gitCommitScopeDialog.showModal();
-  });
-}
+const bureauDialog = createBureauDialog({ window, document });
+window.bureauDialog = bureauDialog;
 
 const { openDirectoryPicker } = createDirectoryPicker({
   window, document, fetch, readApiResponse, showNotice, providerSupports, providerDisplayName,
@@ -872,7 +844,7 @@ for (const option of chatListViewOptions) {
 }
 
 let chatActions = null;
-const { setChatListView, renderChatList } = createChatList({
+const { setChatListView, renderChatList, pickCopyDestination } = createChatList({
   chatListEl, chatListViewOptions, localStorage, showNotice, window, document,
   getChatListView: () => chatListView, setChatListViewValue: (view) => { chatListView = view; },
   getListedChats: () => listedChats, getCurrentChatId: () => currentChatId,
@@ -946,7 +918,7 @@ function populateChatActionsMenu(panel, c) {
 
 const { copyChat, sendChatToBureau } = createChatTransferActions({
   window, getCurrentChatId: () => currentChatId, openChat, openDirectoryPicker,
-  jsonRequest, loadChatList, showNotice,
+  pickCopyDestination, jsonRequest, loadChatList, showNotice,
 });
 
 async function setChatPinned(chatId, pinned) {
@@ -955,7 +927,11 @@ async function setChatPinned(chatId, pinned) {
 }
 
 async function renameChat(chatId, currentTitle) {
-  const title = window.prompt(window.bureauI18n.t("dialog.chat.rename"), currentTitle);
+  const title = await bureauDialog.prompt({
+    message: window.bureauI18n.t("dialog.chat.rename"),
+    value: currentTitle,
+    confirmLabel: window.bureauI18n.t("chat.action.rename"),
+  });
   if (title === null) return;
 
   const res = await fetch(`/api/chats/${chatId}/title`, {
@@ -965,14 +941,17 @@ async function renameChat(chatId, currentTitle) {
   });
   const data = await readApiResponse(res);
   if (!res.ok) {
-    window.alert(data.error || window.bureauI18n.t("dialog.chat.renameError"));
+    showNotice(data.error || window.bureauI18n.t("dialog.chat.renameError"));
     return;
   }
   loadChatList();
 }
 
 async function deleteChat(chatId) {
-  if (!window.confirm(window.bureauI18n.t("dialog.chat.delete"))) return;
+  if (!await bureauDialog.confirm({
+    message: window.bureauI18n.t("dialog.chat.delete"),
+    confirmLabel: window.bureauI18n.t("chat.action.delete"),
+  })) return;
   const res = await fetch(`/api/chats/${chatId}`, {
     method: "DELETE", headers: { "X-Bureau-Request": "1" },
   });
@@ -1132,7 +1111,7 @@ const { showChatRewindDialog, recoverPendingRewind } = createRewindDialog({
 function attachPlanActions(element) {
   if (element.querySelector(".plan-actions")) return;
   const actions = document.createElement("div");
-  actions.className = "plan-actions";
+  actions.className = "plan-actions interaction-choices inline-choices";
   for (const [label, path] of [
     [window.bureauI18n.t("chat.plan.approve"), "/api/chat/plan/approve"],
     [window.bureauI18n.t("chat.plan.cancel"), "/api/chat/plan/cancel"],
@@ -1140,7 +1119,10 @@ function attachPlanActions(element) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = label;
-    if (path.endsWith("approve")) button.dataset.planApprove = "true";
+    if (path.endsWith("approve")) {
+      button.dataset.planApprove = "true";
+      button.className = "primary";
+    }
     button.addEventListener("click", async () => {
       if (busy || isCurrentChatBusy()) return;
       if (path.endsWith("approve")) {
@@ -1178,7 +1160,7 @@ function attachPlanActions(element) {
     });
     actions.append(button);
   }
-  element.append(actions);
+  element.insertBefore(actions, element.querySelector(".msg-metadata"));
   updateChatBusyState();
 }
 
@@ -1381,7 +1363,7 @@ const { sendCommand, hasPendingRelease, canRevisePendingRelease, revisePendingRe
     get busy() { return busy; },
   },
   window, document, localStorage, AUTO_TIER_STORAGE_KEY, REASONING_EFFORT_STORAGE_KEY,
-  jsonRequest, addMessage, loadChatList, chooseGitCommitScope, isCopilotProvider,
+  jsonRequest, addMessage, loadChatList, isCopilotProvider,
   chatProviders, chatAutoTiers, chatReasoningEfforts, setModelControls,
   modelStorageKey, chatModels, loadChatBranch, chatCwdNames, directoryName,
   renderChatUsage, loadInspectorGitStatus, inspectorPanel, chatUsages, showNotice, currentChatJob,

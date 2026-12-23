@@ -56,7 +56,7 @@ function setup(createServiceUpdates, responses = [], options = {}) {
     showSettings: () => { settingsOpened = true; },
     showNotice: (message) => { element("serviceUpdateStatus").textContent = message; },
     window: {
-      confirm: () => options.confirm !== false,
+      bureauDialog: { confirm: async () => options.confirm !== false },
       bureauI18n: { language: "it", t: (key, parameters = {}) => ({
         "notice.jobs.wait.update": "Attendi che i lavori di Bureau terminino prima di aggiornare Bureau.",
         "service.revisionUnavailable": "non disponibile",

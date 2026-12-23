@@ -1,6 +1,6 @@
 export function createChatCommand({
   state, window, document, localStorage, AUTO_TIER_STORAGE_KEY, REASONING_EFFORT_STORAGE_KEY,
-  jsonRequest, addMessage, loadChatList, chooseGitCommitScope, isCopilotProvider,
+  jsonRequest, addMessage, loadChatList, isCopilotProvider,
   chatProviders, chatAutoTiers, chatReasoningEfforts, setModelControls,
   modelStorageKey, chatModels, loadChatBranch, chatCwdNames, directoryName,
   renderChatUsage, loadInspectorGitStatus, inspectorPanel, chatUsages, showNotice,
@@ -13,6 +13,10 @@ function renderPendingRelease() {
   const chatId = currentChatId();
   const pending = pendingReleases.get(chatId);
   if (!pending || pending.element?.isConnected) return;
+  if (pending.kind === "commit-scope") {
+    renderCommitScopeChoices(chatId, pending);
+    return;
+  }
   const release = pending.proposal;
   const isCommit = pending.kind === "commit";
   const preview = isCommit ? window.bureauI18n.t("command.git.commitConfirm", {
@@ -22,11 +26,11 @@ function renderPendingRelease() {
     tag: release.tag, message: release.message,
   });
   const message = addMessage(
-    `${preview}\n\n${window.bureauI18n.t(isCommit ? "command.git.commitGeneratedNotice" : "command.git.releaseGeneratedNotice")}\n\n${window.bureauI18n.t("command.git.releaseRevisionHint")}`,
+    `${window.bureauI18n.t(isCommit ? "command.git.commitGeneratedNotice" : "command.git.releaseGeneratedNotice")}\n\n${preview}`,
     "bot",
   );
   const actions = document.createElement("div");
-  actions.className = "interaction-choices";
+  actions.className = "interaction-choices inline-choices";
   actions.setAttribute("role", "group");
   actions.setAttribute("aria-label", window.bureauI18n.t("command.git.releaseRevisionHint"));
   for (const [label, approve] of [
@@ -34,14 +38,65 @@ function renderPendingRelease() {
   ]) {
     const button = document.createElement("button");
     button.type = "button";
+    if (approve) button.className = "primary";
     button.textContent = window.bureauI18n.t(label);
     button.disabled = pending.inFlight;
     button.addEventListener("click", () => void finishRelease(chatId, pending, approve));
     actions.append(button);
   }
-  message.append(actions);
+  message.insertBefore(actions, message.querySelector(".msg-metadata"));
   pending.element = message;
   pending.actions = actions;
+}
+
+function renderCommitScopeChoices(chatId, pending) {
+  const message = addMessage(window.bureauI18n.t("git.commit_scope.description"), "bot");
+  const actions = document.createElement("div");
+  actions.className = "interaction-choices inline-choices";
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", window.bureauI18n.t("git.commit_scope.description"));
+  for (const [label, scope] of [
+    ["git.commit_scope.staged", "staged"], ["git.commit_scope.all", "all"], ["common.cancel", null],
+  ]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = window.bureauI18n.t(label);
+    button.disabled = pending.inFlight;
+    button.addEventListener("click", () => void chooseCommitScope(chatId, pending, scope));
+    actions.append(button);
+  }
+  message.insertBefore(actions, message.querySelector(".msg-metadata"));
+  pending.element = message;
+  pending.actions = actions;
+}
+
+async function chooseCommitScope(chatId, pending, scope) {
+  if (pending.inFlight || state.busy || pendingReleases.get(chatId) !== pending) return;
+  if (scope && currentChatJob()) {
+    showNotice(window.bureauI18n.t("command.git.releaseJobBusy"));
+    return;
+  }
+  if (!scope) {
+    pendingReleases.delete(chatId);
+    if (currentChatId() === chatId) addMessage(window.bureauI18n.t("command.git.commitCancelled"), "bot");
+    return;
+  }
+  pending.inFlight = true;
+  pending.actions?.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+  try {
+    const data = await jsonRequest("/api/command", "POST", {
+      command: pending.command, chat_id: chatId, commit_scope: scope,
+    });
+    if (!data.commit_confirmation) throw new Error(window.bureauI18n.t("command.git.releaseRevisionFailed"));
+    pendingReleases.set(chatId, {
+      command: pending.command, kind: "commit", proposal: data.commit_confirmation,
+    });
+    if (currentChatId() === chatId) renderPendingRelease();
+  } catch (error) {
+    pending.inFlight = false;
+    pending.actions?.querySelectorAll("button").forEach((button) => { button.disabled = false; });
+    showNotice(error.message);
+  }
 }
 
 function hasPendingRelease() {
@@ -50,7 +105,7 @@ function hasPendingRelease() {
 
 function canRevisePendingRelease() {
   const pending = pendingReleases.get(currentChatId());
-  return !!pending && !pending.inFlight;
+  return !!pending && !pending.inFlight && pending.kind !== "commit-scope";
 }
 
 async function finishRelease(chatId, pending, approve) {
@@ -90,7 +145,7 @@ async function finishRelease(chatId, pending, approve) {
 async function revisePendingRelease(text) {
   const chatId = currentChatId();
   const pending = pendingReleases.get(chatId);
-  if (!pending || pending.inFlight) return false;
+  if (!pending || pending.inFlight || pending.kind === "commit-scope") return false;
   pending.inFlight = true;
   pending.actions?.querySelectorAll("button").forEach((button) => { button.disabled = true; });
   try {
@@ -131,18 +186,13 @@ async function sendCommand(text) {
     || text.match(/^\/git(?:\s|$)/i);
   if (!command) return false;
   const chatId = state.currentChatId || state.pendingChatId;
-  let data = await jsonRequest("/api/command", "POST", {
+  const data = await jsonRequest("/api/command", "POST", {
     command: text, chat_id: chatId,
   });
   if (data.commit_scope_required) {
-    const commitScope = await chooseGitCommitScope();
-    if (!commitScope) {
-      addMessage(window.bureauI18n.t("command.git.commitCancelled"), "bot");
-      return true;
-    }
-    data = await jsonRequest("/api/command", "POST", {
-      command: text, chat_id: chatId, commit_scope: commitScope,
-    });
+    pendingReleases.set(chatId, { command: text, kind: "commit-scope" });
+    if (currentChatId() === chatId) renderPendingRelease();
+    return true;
   }
   if (data.release_confirmation || data.commit_confirmation) {
     const kind = data.commit_confirmation ? "commit" : "release";

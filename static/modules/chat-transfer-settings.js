@@ -104,7 +104,7 @@ export function createChatTransferSettings({ document, window, jsonRequest }) {
   document.getElementById("testChatTransfer").addEventListener("click", async (event) => {
     const button = event.currentTarget;
     try {
-      const recipient = promptChatTransferRecipient(window);
+      const recipient = await promptChatTransferRecipient(window);
       if (!recipient) return;
       button.disabled = true;
       chatTransferSettingsStatus.textContent = window.bureauI18n.t("settings.transfer.testing");

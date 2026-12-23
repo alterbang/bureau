@@ -523,7 +523,7 @@
                 <input id="attachmentInput" type="file" name="files" multiple hidden>
               </div>
               <div id="slashSuggestions" class="slash-suggestions" hidden></div>
-              <div id="interactionChoices" class="interaction-choices" role="group"
+              <div id="interactionChoices" class="interaction-choices inline-choices" role="group"
                 aria-label="Risposte rapide" hidden
                 data-i18n-attr="aria-label=chat.quick_replies"></div>
               <form id="chatForm" class="input-bar">
@@ -656,13 +656,12 @@
     </div>
   </dialog>
 
-  <dialog id="gitCommitScopeDialog" class="rewind-dialog" aria-labelledby="gitCommitScopeTitle">
-    <h2 id="gitCommitScopeTitle" data-i18n="git.commit_scope.title">Quali modifiche committare?</h2>
-    <p data-i18n="git.commit_scope.description">Ci sono modifiche già staged. Puoi includere solo quelle selezionate oppure tutte le modifiche della directory della chat.</p>
+  <dialog id="bureauDialog" class="rewind-dialog bureau-dialog" aria-describedby="bureauDialogMessage">
+    <p id="bureauDialogMessage"></p>
+    <textarea id="bureauDialogField" class="bureau-dialog-field" rows="1" hidden aria-labelledby="bureauDialogMessage"></textarea>
     <div class="rewind-dialog-actions">
-      <button id="gitCommitStagedOnly" type="button" data-i18n="git.commit_scope.staged">Solo staged</button>
-      <button id="gitCommitAll" type="button" data-i18n="git.commit_scope.all">Tutte le modifiche</button>
-      <button id="gitCommitCancel" type="button" data-i18n="common.cancel">Annulla</button>
+      <button id="bureauDialogCancel" type="button" data-i18n="common.cancel">Annulla</button>
+      <button id="bureauDialogConfirm" type="button" class="primary">OK</button>
     </div>
   </dialog>
 

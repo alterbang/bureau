@@ -55,7 +55,10 @@ directlineForm.addEventListener("submit", async (event) => {
 });
 
 removeDirectlineSecret.addEventListener("click", async () => {
-  if (!window.confirm(window.bureauI18n.t("dialog.directline.remove"))) return;
+  if (!await window.bureauDialog.confirm({
+    message: window.bureauI18n.t("dialog.directline.remove"),
+    confirmLabel: window.bureauI18n.t("settings.directline.remove"),
+  })) return;
   if (window.location.protocol !== "https:") {
     directlineStatus.textContent =
       window.bureauI18n.t("settings.directline.httpsRemove");
