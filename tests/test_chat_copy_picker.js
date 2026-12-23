@@ -96,8 +96,10 @@ const context = {
     copyChat: (...args) => context.copyChat(...args),
     refreshInspector() {},
   }));
+  let destination = { other: true };
   Object.assign(context, createChatTransferActions({
     ...context, getCurrentChatId: () => context.currentChatId,
+    pickCopyDestination: async () => destination,
   }));
   await context.copyChat("source");
   assert.equal(picker.open, true);
@@ -139,8 +141,8 @@ const context = {
   assert.equal(notice.hidden, false);
   assert.equal(noticeClasses.has("is-success"), true);
 
-  const recipient = [" 2001:db8::1 ", "8443"];
-  context.window.prompt = () => recipient.shift();
+  const recipient = " [2001:db8::1]:8443 ";
+  context.window.prompt = () => recipient;
   await context.sendChatToBureau("source");
   assert.deepEqual(requests.at(-1).data, { host: "2001:db8::1", port: "8443" });
 
@@ -202,6 +204,19 @@ const context = {
   current.listeners.input();
   await select.listeners.click();
   assert.equal(requests.at(-1).data.cwd, "/accessibile");
+  assert.equal(picker.open, false);
+
+  const countBefore = requests.length;
+  destination = null;
+  await context.copyChat("source");
+  assert.equal(requests.length, countBefore);
+  assert.equal(picker.open, false);
+
+  destination = { cwd: "/projects/known" };
+  await context.copyChat("source");
+  assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1))), {
+    url: "/api/chats/source/copy", method: "POST", data: { cwd: "/projects/known" },
+  });
   assert.equal(picker.open, false);
 
   console.log("Selettore /cwd, copia e invio chat: flussi ed errori verificati");

@@ -31,6 +31,66 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
   }
 
 
+  let destinationPick = null;
+
+  function finishDestinationPick(result) {
+    const pick = destinationPick;
+    if (!pick) return;
+    destinationPick = null;
+    chatListEl.classList.remove("is-picking-destination");
+    renderChatList(true);
+    pick.resolve(result);
+  }
+
+  // Keeps the folder tree visible and makes each working directory selectable.
+  function pickCopyDestination() {
+    finishDestinationPick(null);
+    return new Promise((resolve) => {
+      destinationPick = { resolve };
+      chatListEl.classList.add("is-picking-destination");
+      renderChatList(true);
+      chatListEl.querySelector(".chat-destination-banner button")?.focus();
+    });
+  }
+
+  function createDestinationBanner() {
+    const banner = document.createElement("div");
+    banner.className = "chat-destination-banner";
+    banner.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") finishDestinationPick(null);
+    });
+    const heading = document.createElement("p");
+    heading.className = "chat-destination-title";
+    heading.textContent = window.bureauI18n.t("chat.copy.pickDestination");
+    const other = document.createElement("button");
+    other.type = "button";
+    other.className = "chat-destination-other";
+    other.textContent = window.bureauI18n.t("chat.copy.otherFolder");
+    other.addEventListener("click", () => finishDestinationPick({ other: true }));
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = window.bureauI18n.t("common.cancel");
+    cancel.addEventListener("click", () => finishDestinationPick(null));
+    banner.append(heading, other, cancel);
+    return banner;
+  }
+
+  function makeDestinationFolder(summary, cwd) {
+    summary.classList.add("chat-destination-option");
+    summary.tabIndex = 0;
+    summary.addEventListener("click", (event) => {
+      // The chevron area keeps toggling the folder; the rest selects it.
+      if (event.offsetX < 18) return;
+      event.preventDefault();
+      finishDestinationPick({ cwd });
+    });
+    summary.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      finishDestinationPick({ cwd });
+    });
+  }
+
   function renderChatList(preserveFolders = false) {
     renderChatHeaderTitle();
     const scrollTop = chatListEl.scrollTop;
@@ -41,7 +101,8 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
     const olderState = new Map([...chatListEl.querySelectorAll(".chat-older")]
       .map((group) => [group.dataset.groupKey, group.open]));
     chatListEl.innerHTML = "";
-    if (getChatListView() !== "folders") {
+    if (destinationPick) chatListEl.appendChild(createDestinationBanner());
+    if (getChatListView() !== "folders" && !destinationPick) {
       appendChatListItems(chatListEl, getListedChats(), "history", olderState);
       if (preserveFolders) chatListEl.scrollTop = scrollTop;
       return;
@@ -71,6 +132,7 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
           provider: providerDisplayName(chats[0].provider),
         })
         : cwd || window.bureauI18n.t("chat.folder.noDirectoryTitle");
+      if (destinationPick && !noWorkingDirectory && cwd) makeDestinationFolder(summary, cwd);
       folder.appendChild(summary);
       appendChatListItems(folder, chats, key, olderState);
       chatListEl.appendChild(folder);
@@ -98,5 +160,5 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
     for (const chat of olderChats) group.appendChild(createChatListItem(chat));
     container.appendChild(group);
   }
-  return { setChatListView, renderChatList };
+  return { setChatListView, renderChatList, pickCopyDestination };
 }
