@@ -400,6 +400,15 @@ text-only result without a generated `tool.image`. Only Copilot declares
 checks the result. Codex and Antigravity translate the level into prompt
 guidance, not confirmed native quality metadata.
 
+### Local images
+
+The renderer converts `file:///` Markdown images to the authenticated
+`/api/local-image` endpoint. It reads local raster images up to 32 MiB with
+matching extensions and signatures, rejecting symlinks, UNC paths, SVG
+and active content. Responses use `private, no-store`, `nosniff` and a sandbox
+CSP. Authenticated users can read images accessible to the service; files must
+remain at their original path and no temporary copy is created.
+
 ### web_fetch previews
 
 [`WebFetchImages`](../web_fetch_images.py) correlates start and successful

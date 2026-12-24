@@ -52,6 +52,81 @@ class ImageResponseTests(unittest.TestCase):
         self.assertEqual(response.headers["Cache-Control"], "private, no-store")
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
 
+    def test_local_image_file_url_is_private_and_works_outside_session(self):
+        image = Path(self.home.name) / "immagine locale.png"
+        image.write_bytes(self.png)
+        params = {"source": image.as_uri()}
+        anonymous = isolated_env.test_client(self.backend)
+        self.assertEqual(anonymous.get("/api/local-image", params=params).status_code, 401)
+        response = self.client.get("/api/local-image", params=params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, self.png)
+        self.assertEqual(response.headers["Content-Type"].split(";", 1)[0], "image/png")
+        self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(response.headers["Content-Security-Policy"], "default-src 'none'; sandbox")
+
+    def test_local_image_markdown_survives_history_reload(self):
+        image = Path(self.home.name) / "edited.png"
+        image.write_bytes(self.png)
+        content = f"![Edited]({image.as_uri()})"
+        events = [
+            {"type": "user.message", "data": {"content": "Edit image"}},
+            {"type": "assistant.message", "data": {"content": content}},
+        ]
+        (self.directory.parent / "events.jsonl").write_text(
+            "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8",
+        )
+        history = self.client.get(f"/api/chats/{self.chat_id}").json()
+        self.assertIn(content, [message["content"] for message in history])
+        self.assertEqual(
+            self.client.get("/api/local-image", params={"source": image.as_uri()}).content,
+            self.png,
+        )
+
+    def test_local_images_reject_remote_paths_active_content_and_bad_data(self):
+        invalid = Path(self.home.name) / "invalid.png"
+        invalid.write_text("<svg><script>alert(1)</script></svg>")
+        svg = Path(self.home.name) / "active.svg"
+        svg.write_text("<svg/>")
+        for source in (
+            "file://remote/image.png", "https://example.com/image.png",
+            "file:relative.png", "file:////server/share/image.png",
+            invalid.as_uri(), svg.as_uri(), invalid.as_uri() + "?x=1",
+            invalid.as_uri() + "#fragment", (invalid.parent / "missing.png").as_uri(),
+        ):
+            with self.subTest(source=source):
+                response = self.client.get("/api/local-image", params={"source": source})
+                self.assertIn(response.status_code, (404, 415))
+                self.assertIn("error", response.json())
+
+    def test_local_images_support_gif_and_enforce_size_limit(self):
+        image = Path(self.home.name) / "animation.gif"
+        image.write_bytes(base64.b64decode(
+            "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+        ))
+        params = {"source": image.as_uri()}
+        response = self.client.get("/api/local-image", params=params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Content-Type"].split(";", 1)[0], "image/gif")
+        with patch("bureau.services.chat_images.MAX_BYTES", 8):
+            self.assertEqual(self.client.get("/api/local-image", params=params).status_code, 415)
+
+    def test_local_image_rejects_symlink(self):
+        image = Path(self.home.name) / "target-local.png"
+        image.write_bytes(self.png)
+        link = Path(self.home.name) / "link-local.png"
+        try:
+            link.symlink_to(image)
+        except OSError as error:
+            if os.name == "nt" and getattr(error, "winerror", None) == 1314:
+                self.skipTest("Creazione dei symlink non autorizzata da Windows")
+            raise
+        self.assertEqual(
+            self.client.get("/api/local-image", params={"source": link.as_uri()}).status_code,
+            404,
+        )
+
     def test_nested_paths_and_encoded_filenames(self):
         nested = self.directory / "sotto"
         nested.mkdir()

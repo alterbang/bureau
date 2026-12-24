@@ -470,6 +470,16 @@ Per Codex e Antigravity il livello si traduce in una richiesta di dettaglio
 visivo nel prompt: non è una qualità nativa confermata e non viene mostrato
 come tale nei metadati.
 
+### Immagini locali
+
+Il renderer converte i riferimenti Markdown `file:///` in richieste alla rotta
+autenticata `/api/local-image`. Questa legge direttamente immagini raster locali
+fino a 32 MiB con estensione e firma coerenti, senza seguire link simbolici o
+percorsi UNC; SVG e altri contenuti attivi sono esclusi. Le risposte usano
+`private, no-store`, `nosniff` e CSP sandbox. Gli utenti autenticati possono
+leggere immagini accessibili al servizio: i file devono rimanere nel percorso
+originale e non viene creata una copia temporanea.
+
 ### Anteprime web_fetch
 
 [`WebFetchImages`](../web_fetch_images.py) correla avvio e completamento

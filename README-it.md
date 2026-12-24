@@ -314,6 +314,11 @@ Apri l’anteprima o scegli **Scarica immagine**
 per salvare l’originale. La scheda mostra i dettagli disponibili, come prompt,
 modello, dimensioni, qualità e crediti. Gli allegati sono una funzione distinta.
 
+Le immagini collegate come `file:///` nella chat possono essere visualizzate
+dal computer su cui gira Bureau (PNG, JPEG, GIF, WebP o AVIF; fino a 32 MiB).
+Restano locali e devono essere ancora presenti nel percorso originale. Gli utenti
+autenticati possono accedere alle immagini locali leggibili dal servizio Bureau.
+
 ### Copiare una chat o tornare a un messaggio precedente
 
 Per Copilot e Claude, **Copia** crea una chat indipendente in una cartella

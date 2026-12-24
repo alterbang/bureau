@@ -2268,6 +2268,18 @@ def chat_image(chat_id, filename):
     return response
 
 
+@route("/api/local-image")
+def local_image():
+    result, status = chat_image_service().get_local_image(request.args.get("source"))
+    if status != 200:
+        return jsonify(result), status
+    response = Response(result["content"], media_type=result["mimetype"])
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return response
+
+
 @route("/")
 @route("/index.html")
 def index():

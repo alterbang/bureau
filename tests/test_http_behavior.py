@@ -72,6 +72,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/directline/settings [DELETE,GET,POST]",
     "/api/directories [GET]",
     "/api/github/settings [GET,PUT]",
+    "/api/local-image [GET]",
     "/api/logging/settings [GET,PUT]",
     "/api/login [POST]",
     "/api/locales [GET]",
