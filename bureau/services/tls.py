@@ -10,6 +10,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -320,8 +321,12 @@ def build_https_server(app, tls_dir, port, cert_file=None, key_file=None):
     ca_cert, server_cert, server_key = resolve_server_certificate(
         tls_dir, collect_tls_subject_alt_names(), cert_file, key_file,
     )
+    loop = (
+        "bureau.services.windows_loop:new_event_loop"
+        if sys.platform == "win32" else "asyncio"
+    )
     server = uvicorn.Server(uvicorn.Config(
-        app, host="0.0.0.0", port=port, loop="asyncio", http="h11",
+        app, host="0.0.0.0", port=port, loop=loop, http="h11",
         lifespan="on", workers=1, reload=False, proxy_headers=False,
         ws="none", access_log=False, log_config=None, timeout_graceful_shutdown=30,
         ssl_certfile=str(server_cert), ssl_keyfile=str(server_key),

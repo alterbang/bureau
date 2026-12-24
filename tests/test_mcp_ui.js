@@ -91,6 +91,13 @@ const stdioConfig = context.parseMcpConfig(JSON.stringify({
   env: {},
 }));
 assert.equal(stdioConfig.command, "/usr/bin/node");
+const windowsCommand = "C:\\Program Files\\nodejs\\npx.cmd";
+assert.equal(context.parseMcpConfig(JSON.stringify({
+  command: windowsCommand, args: [], env: {},
+})).command, windowsCommand);
+assert.throws(() => context.parseMcpConfig(JSON.stringify({
+  command: "npx", args: [], env: {},
+})));
 
 for (const config of [
   { type: "http", url: "http://example.com/mcp" },

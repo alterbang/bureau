@@ -2219,7 +2219,8 @@ def validate_mcp_config(config):
     command = config.get("command")
     args = config.get("args", [])
     env = config.get("env", {})
-    if (not isinstance(command, str) or not command.startswith("/")
+    if (not isinstance(command, str)
+            or not (command.startswith("/") or os.path.isabs(command))
             or len(command) > 256 or "\x00" in command
             or not isinstance(args, list) or len(args) > 30
             or any(not isinstance(arg, str) or len(arg) > 1024 or "\x00" in arg for arg in args)
