@@ -46,7 +46,7 @@ export function createMcpHelpers({ window, getMcpServers, getCurrentChatId, getP
       };
     }
     if (!config || typeof config !== "object" || Array.isArray(config)
-      || typeof config.command !== "string" || !config.command.startsWith("/")
+      || typeof config.command !== "string" || !/^(\/|[A-Za-z]:[\\/])/.test(config.command)
       || !Array.isArray(config.args) || !config.args.every((arg) => typeof arg === "string")
       || !config.env || typeof config.env !== "object" || Array.isArray(config.env)
       || !Object.values(config.env).every((value) => typeof value === "string")

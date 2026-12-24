@@ -956,6 +956,12 @@ l'access log Uvicorn è disattivato per evitare duplicati e `bureau.access`
 registra richieste e status. `SessionMiddleware` usa `bureau_secret` e cookie
 firmati Secure, HttpOnly e SameSite=Lax.
 
+Su Windows Uvicorn usa il loop di `bureau/services/windows_loop.py`: il
+proactor di asyncio chiude il socket in ascolto se una connessione cade mentre
+viene accettata (`WinError 64`), lasciando il processo attivo ma
+irraggiungibile e quindi non riavviato dal supervisore. Il loop ripete solo
+quell'accettazione; gli altri errori mantengono il comportamento standard.
+
 Il certificato server viene da `BUREAU_TLS_CERT`/`BUREAU_TLS_KEY`, se entrambi
 impostati (un solo percorso è un errore esplicito), altrimenti da una CA locale
 generata e rinnovata in `bureau_tls/`. Con un certificato fornito non viene

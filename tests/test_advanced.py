@@ -1,6 +1,7 @@
 import isolated_env
 from contextlib import closing
 import json
+import sys
 import os
 import sqlite3
 import tempfile
@@ -161,6 +162,14 @@ class ChatFeatureTests(unittest.TestCase):
             "name": "test", "config": {"command": "sh -c echo fail"}
         })
         self.assertEqual(invalid.status_code, 400)
+        native = self.client.post("/api/mcp-servers", json={
+            "name": "native", "config": {
+                "command": sys.executable, "args": [], "env": {}
+            }
+        })
+        self.assertEqual(native.status_code, 201)
+        self.assertEqual(self.client.delete(
+            f"/api/mcp-servers/{native.json()['id']}").status_code, 200)
         invalid_http = self.client.post("/api/mcp-servers", json={
             "name": "invalid-http", "config": {
                 "type": "http", "url": "http://example.com/api/mcp"
