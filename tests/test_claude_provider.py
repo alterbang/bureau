@@ -797,6 +797,9 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertEqual(approve.extra_args, {"replay-user-messages": None})
         self.assertNotIn("tools", approve.__dict__)
         for mode_options in (ask, agent, plan, approve):
+            self.assertEqual(
+                mode_options.system_prompt, {"type": "preset", "preset": "claude_code"},
+            )
             self.assertTrue(mode_options.include_hook_events)
             self.assertTrue(mode_options.enable_file_checkpointing)
 

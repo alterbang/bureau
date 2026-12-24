@@ -10,6 +10,8 @@ def claude_options(request, *, cli_bin):
         "include_hook_events": True,
         "enable_file_checkpointing": True,
         "setting_sources": ["user", "project", "local"],
+        # Without a preset the SDK runs the CLI with an empty system prompt.
+        "system_prompt": {"type": "preset", "preset": "claude_code"},
         "thinking": {"type": "adaptive", "display": "summarized"},
         "cli_path": cli_bin,
     }

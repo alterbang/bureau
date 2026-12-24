@@ -167,9 +167,25 @@ function renderProviderCatalog(providers) {
   ) || [...state.providerAliases.keys()].some((alias) => state.providerDefinitions.has(alias))) {
     throw new Error(window.bureauI18n.t("providers.error.duplicateAlias"));
   }
-  providerSelect.replaceChildren(...providers.map(
-    (provider) => new Option(providerDisplayName(provider.id), provider.id),
-  ));
+  // Browsers without a customizable select keep the plain text list.
+  const richSelect = Boolean(window.CSS?.supports("appearance", "base-select"));
+  const options = providers.map((provider) => {
+    const option = new Option(providerDisplayName(provider.id), provider.id);
+    if (richSelect && provider.mono_icon) {
+      const icon = document.createElement("span");
+      icon.className = "chat-provider-icon";
+      icon.style.setProperty("--provider-icon", `url("${provider.mono_icon}")`);
+      icon.setAttribute("aria-hidden", "true");
+      option.prepend(icon);
+    }
+    return option;
+  });
+  if (richSelect) {
+    const button = document.createElement("button");
+    button.append(document.createElement("selectedcontent"));
+    options.unshift(button);
+  }
+  providerSelect.replaceChildren(...options);
   const statisticsButtons = document.getElementById("providerStatisticsButtons");
   statisticsButtons.replaceChildren();
   for (const provider of providers) {

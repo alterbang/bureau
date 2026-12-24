@@ -137,6 +137,12 @@ assert.equal(hidPopover, 1);
 assert.ok(clearedPanel >= 2);
 assert.equal(headerContext.document.title, "Bureau @host-di-prova");
 
+headerContext.currentChatId = "chat-1";
+renderChatHeaderTitle({ ...headerContext, sectionTitle: "Impostazioni" });
+assert.equal(chatHeaderTitle.textContent, "Impostazioni");
+assert.equal(headerTitleClasses.has("is-placeholder"), false);
+assert.equal(chatHeaderActionsBtn.hidden, true);
+
 console.log("Logo Bureau: apertura, chiusura, asset compatti e ingranditi, posizionamento in sidebar e titolo sessione in intestazione.");
 }
 
