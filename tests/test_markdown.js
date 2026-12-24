@@ -15,7 +15,13 @@ const local = "/api/chats/12345678-1234-1234-1234-123456789abc/images/uno%20due.
 assert.ok(render(`![Diagramma](${local})`).includes(`src="http://bureau.test${local}"`));
 assert.ok(!render(`![X](${local.replace("uno%20due.png", "../privata.png")})`).includes("<img "));
 assert.equal((render("![A](https://e.test/a.png)\n![B](https://e.test/b.png)").match(/<img /g) || []).length, 2);
-for (const url of ["javascript:alert%281%29", "data:image/png;base64,abc", "file:///tmp/x.png",
+const localFile = "file:///C:/Users/Test/image%20one.png";
+assert.ok(render(`![X](${localFile})`).includes(
+  `src="http://bureau.test/api/local-image?source=${encodeURIComponent(localFile)}"`,
+));
+assert.ok(render("![X](file:///tmp/example.png)").includes("/api/local-image?source="));
+for (const url of ["javascript:alert%281%29", "data:image/png;base64,abc", "file://remote/tmp/x.png",
+  "file:///tmp/x.png?secret=x", "file:///tmp/x.png#fragment",
   "//example.com/x.png", "/etc/passwd", "https://user:secret@example.com/x.png"]) {
   assert.ok(!render(`![X](${url})`).includes("<img "), url);
 }

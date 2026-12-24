@@ -6,6 +6,17 @@ function escapeHtml(text) {
 }
 
 function imageUrl(source, baseUrl) {
+  if (source.startsWith("file:///")) {
+    try {
+      const file = new URL(source);
+      if (file.protocol !== "file:" || file.host || file.search || file.hash) return null;
+      const url = new URL("/api/local-image", baseUrl);
+      url.searchParams.set("source", source);
+      return url.href;
+    } catch (_error) {
+      return null;
+    }
+  }
   const local = source.match(/^\/api\/chats\/[a-f0-9-]+\/images\/[^?#]+$/i);
   if (!/^https?:\/\//i.test(source) && !local) return null;
   try {

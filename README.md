@@ -303,6 +303,11 @@ Open the preview or select **Download image** to save the
 original. The image card shows available details such as the prompt, model,
 dimensions, quality and credits. Image attachments are a separate capability.
 
+Images linked as `file:///` in chat can be previewed from the machine running
+Bureau (PNG, JPEG, GIF, WebP or AVIF; up to 32 MiB). They remain local and
+must still exist at their original path. Authenticated users can access local
+images readable by the Bureau service.
+
 ### Copy or rewind a chat
 
 For Copilot and Claude, **Copy** creates an independent chat in an existing

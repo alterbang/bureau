@@ -2,9 +2,10 @@
 
 import re
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from bureau.core.service_result import localized_message
-from bureau.services.generated_images import GENERATED_NAME
+from bureau.services.generated_images import GENERATED_NAME, MAX_BYTES, image_format
 from web_fetch_images import WebFetchImages
 
 
@@ -40,6 +41,50 @@ class ChatImageService:
             }:
                 images.observe(event.type.value, event.data.to_dict())
         return images.assets.get(digest)
+
+    def get_local_image(self, source):
+        if not isinstance(source, str) or not source.startswith("file:///"):
+            return self._error(localized_message("api.image.notFound"), 404)
+        try:
+            url = urlsplit(source)
+            if url.scheme != "file" or url.netloc or url.query or url.fragment:
+                return self._error(localized_message("api.image.notFound"), 404)
+            name = unquote(url.path, errors="strict")
+            if "\x00" in name or name.startswith(("//", "/\\")):
+                return self._error(localized_message("api.image.notFound"), 404)
+            if re.match(r"^/[A-Za-z]:/", name):
+                name = name[1:]
+            path = Path(name)
+            if (
+                not path.is_absolute()
+                or path.resolve(strict=True) != path.absolute()
+                or not path.is_file()
+                or path.suffix.lower() not in self.image_types
+            ):
+                return self._error(localized_message("api.image.notFound"), 404)
+            with path.open("rb") as stream:
+                data = stream.read(MAX_BYTES + 1)
+            if len(data) > MAX_BYTES:
+                return self._error(localized_message("api.image.unsupported"), 415)
+            suffix = path.suffix.lower()
+            if suffix == ".gif":
+                valid = data.startswith((b"GIF87a", b"GIF89a")) and data.endswith(b";")
+            elif suffix == ".avif":
+                valid = len(data) >= 16 and data[4:8] == b"ftyp" and (
+                    data[8:12] in (b"avif", b"avis")
+                )
+            else:
+                valid = image_format(data) == {".jpg": "jpg", ".jpeg": "jpg"}.get(
+                    suffix, suffix.removeprefix("."),
+                )
+            if not valid:
+                return self._error(localized_message("api.image.unsupported"), 415)
+            return {"content": data, "mimetype": self.image_types[suffix]}, 200
+        except (ValueError, UnicodeDecodeError, FileNotFoundError, NotADirectoryError):
+            return self._error(localized_message("api.image.notFound"), 404)
+        except OSError as exc:
+            self.logger.error("Impossibile leggere l'immagine locale: %s", exc)
+            return self._error(localized_message("api.image.readFailed"), 500)
 
     def get_image(self, chat_id, filename):
         if not self.valid_session_id(chat_id):
