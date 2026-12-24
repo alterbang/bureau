@@ -28,6 +28,13 @@
         <span class="bureau-hostname">@{{hostname}}</span>
       </div>
       <div class="sidebar-actions">
+        <button id="newChatBtn" class="new-chat-btn sidebar-primary-btn" type="button" disabled>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          <span data-i18n="chat.new">Nuova chat</span>
+        </button>
         <button id="settingsBtn" class="new-chat-btn sidebar-icon-btn" type="button"
                 aria-controls="settingsView" aria-expanded="false"
                 aria-label="Impostazioni" title="Impostazioni"
@@ -39,8 +46,6 @@
           </svg>
           <span data-i18n="common.settings">Impostazioni</span>
         </button>
-        <button id="newChatBtn" class="new-chat-btn sidebar-primary-btn" type="button" disabled
-                data-i18n="chat.new">+ Nuova chat</button>
       </div>
       <button id="serviceUpdateIndicator" class="new-chat-btn" type="button" hidden
               data-i18n="service.update.available">Aggiornamento disponibile</button>
