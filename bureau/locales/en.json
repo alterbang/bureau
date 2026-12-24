@@ -126,7 +126,7 @@
   "chat.message.placeholder": "Write a message...",
   "chat.mode.bureau": "Bureau mode",
   "chat.model.new": "New chat model",
-  "chat.new": "+ New chat",
+  "chat.new": "New chat",
   "chat.quick_replies": "Quick replies",
   "chat.queue": "Queue",
   "chat.queue_aria": "Queue message",
