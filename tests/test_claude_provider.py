@@ -195,7 +195,8 @@ class FakeClient:
 
     async def get_server_info(self):
         return {"models": [
-            {"value": "default"}, {"value": "opus"}, {"value": "sonnet"},
+            {"value": "default"}, {"value": "opus", "displayName": "Opus Test"},
+            {"value": "sonnet"},
             {"value": "opus[1m]"}, {"value": "haiku"},
         ]}
 
@@ -1451,6 +1452,9 @@ class ClaudeProviderTests(unittest.TestCase):
         response = self.client.post("/api/command", json={"command": "/model", "provider": "claude"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["models"], ["auto", "opus", "sonnet", "haiku"])
+        options = response.json()["model_options"]
+        self.assertEqual(options["opus"]["label"], "Opus Test")
+        self.assertNotIn("label", options["sonnet"])
         chat_id = self.create_chat()
         FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
         job_id, response = self.send(chat_id, files={"files": ("foto.png", b"\x89PNG")})

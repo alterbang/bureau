@@ -509,7 +509,8 @@ class ClaudeProvider:
         ).fetchone()
         return 202, {"status": updated["status"], "abort_state": updated["abort_state"]}
 
-    def list_models(self):
+    def _model_entries(self):
+        """Selectable model ids mapped to the display names reported by Claude."""
         error = self.status()[1]
         if error:
             raise RuntimeError(error)
@@ -518,25 +519,33 @@ class ClaudeProvider:
         except Exception as exc:
             self.logger.exception("Impossibile leggere i modelli Claude")
             raise RuntimeError("impossibile caricare i modelli Claude") from exc
-        model_ids = list(dict.fromkeys(
-            item["value"] for item in catalog
+        entries = {
+            item["value"]: item.get("displayName") for item in catalog
             if isinstance(item.get("value"), str) and item["value"] != "default"
             and re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", item["value"])
-        ))
-        if not model_ids:
+        }
+        if not entries:
             raise RuntimeError("elenco modelli Claude vuoto")
-        return ["auto", *model_ids]
+        return entries
+
+    def list_models(self):
+        return ["auto", *self._model_entries()]
 
     def model_catalog(self):
-        models = self.list_models()
+        entries = self._model_entries()
+        models = ["auto", *entries]
+        options = {
+            model: {"supported_reasoning_efforts": list(CLAUDE_REASONING_EFFORTS)}
+            for model in models
+        }
+        for model, label in entries.items():
+            if isinstance(label, str) and label.strip():
+                options[model]["label"] = label.strip()[:80]
         return {
             "reply": localized_message("command.model.loaded"),
             "models": models,
             "reasoning_available": True,
-            "model_options": {
-                model: {"supported_reasoning_efforts": list(CLAUDE_REASONING_EFFORTS)}
-                for model in models
-            },
+            "model_options": options,
         }
 
     def validate_reasoning_effort(self, effort):
