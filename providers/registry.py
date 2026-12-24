@@ -31,6 +31,7 @@ class ProviderDefinition:
     routes: tuple[ProviderRoute, ...] = ()
     legacy_ids: tuple[str, ...] = ()
     statistics: tuple[str, ...] = ()
+    mono_icon: str = ""
 
     def public_data(self):
         data = asdict(self)
@@ -181,6 +182,7 @@ BUILTIN_PROVIDERS = (
         legacy_ids=("cli",),
         model_storage_key="copilot-model",
         statistics=("copilot_account", "local", "model_prices"),
+        mono_icon="/api/providers/copilot/mono-icon",
         label_key="provider.copilot.label",
         labels=(
             ("provider.copilot.label", "provider.copilot.label"),
@@ -217,6 +219,7 @@ BUILTIN_PROVIDERS = (
         ("agent",), frozenset({
             "rename", "submission", *SERVICE_TASK_CAPABILITIES,
         }),
+        mono_icon="/api/providers/studio/mono-icon",
         label_key="provider.studio.label",
         labels=(
             ("provider.studio.label", "provider.studio.label"),
@@ -247,6 +250,7 @@ BUILTIN_PROVIDERS = (
             *SERVICE_TASK_CAPABILITIES,
         }),
         mode_labels=(("approve", "provider.claude.approve_mode"),),
+        mono_icon="/api/providers/claude/mono-icon",
         model_storage_key="claude-model",
         short_label="Claude",
         label_key="provider.claude.label",
@@ -314,6 +318,7 @@ BUILTIN_PROVIDERS = (
             *SERVICE_TASK_CAPABILITIES,
         }),
         mode_labels=(("ask", "provider.codex.ask_mode"),),
+        mono_icon="/api/providers/codex/mono-icon",
         model_storage_key="codex-model",
         statistics=("codex_account",),
         auto_model_label="provider.codex.auto_model",
@@ -352,6 +357,7 @@ BUILTIN_PROVIDERS = (
         model_storage_key="antigravity-model",
         auto_model_label="provider.antigravity.auto_model",
         short_label="Antigravity",
+        mono_icon="/api/providers/antigravity/mono-icon",
         label_key="provider.antigravity.label",
         labels=(
             ("provider.antigravity.label", "provider.antigravity.label"),

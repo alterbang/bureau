@@ -729,7 +729,7 @@ function formatChatTimestamp(timestamp) {
   return date.toLocaleString(window.bureauI18n.language, {
     day: "2-digit",
     month: "2-digit",
-    year: "2-digit",
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : "2-digit",
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -901,7 +901,7 @@ function getChatActions() {
   if (!chatActions) {
     chatActions = createChatActions({
       document, window, getCurrentChatId: () => currentChatId, formatChatTimestamp,
-      formatChatUsage, providerDisplayName, providerSupports, openChat, renameChat,
+      formatChatUsage, providerDisplayName, providerDefinition, providerSupports, openChat, renameChat,
       setChatPinned, deleteChat, copyChat, sendChatToBureau, showNotice,
     });
   }

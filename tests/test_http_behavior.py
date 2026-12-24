@@ -83,6 +83,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/new-chat [POST]",
     "/api/providers [GET]",
     "/api/providers/<provider_id>/icon [GET]",
+    "/api/providers/<provider_id>/mono-icon [GET]",
     "/api/providers/settings [GET,PUT]",
     "/api/push/key [GET]",
     "/api/push/subscriptions [DELETE,POST]",
