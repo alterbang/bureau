@@ -54,9 +54,10 @@ export function bindHeaderPopover(trigger, panel, window) {
 
 export function renderChatHeaderTitle({
   heading, actionsBtn, actionsPanel, currentChatId, listedChats, document,
-  basePageTitle, i18n, populateChatActionsMenu,
+  basePageTitle, i18n, populateChatActionsMenu, sectionTitle,
 }) {
-  const activeChat = currentChatId
+  // A section such as Settings replaces the chat in the top bar.
+  const activeChat = !sectionTitle && currentChatId
     ? listedChats.find((chat) => chat.id === currentChatId)
     : null;
   const activeTitle = activeChat ? (activeChat.title || i18n.t("chat.title.untitled")) : "";
@@ -64,6 +65,10 @@ export function renderChatHeaderTitle({
     if (activeChat) {
       heading.textContent = activeTitle;
       heading.title = activeTitle;
+      heading.classList.remove("is-placeholder");
+    } else if (sectionTitle) {
+      heading.textContent = sectionTitle;
+      heading.title = "";
       heading.classList.remove("is-placeholder");
     } else {
       heading.textContent = i18n.t("chat.newHeading");

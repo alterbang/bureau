@@ -2679,15 +2679,17 @@ def provider_catalog():
     return response
 
 
-def _provider_icon_response(provider_id, filename):
+def _provider_icon_response(provider_id, *filenames):
     if PROVIDER_REGISTRY.definition(provider_id) is None:
         return localized_api_error("providers.notFound", 404)
-    icon_path = (
-        Path(__file__).resolve().parents[2] / "providers" / provider_id / filename
+    folder = Path(__file__).resolve().parents[2] / "providers" / provider_id
+    icon_path = next(
+        (folder / name for name in filenames if (folder / name).is_file()), None,
     )
-    if not icon_path.is_file():
+    if icon_path is None:
         return localized_api_error("providers.iconUnavailable", 404)
-    response = send_file(icon_path, media_type="image/svg+xml", conditional=True)
+    media_type = "image/svg+xml" if icon_path.suffix == ".svg" else "image/x-icon"
+    response = send_file(icon_path, media_type=media_type, conditional=True)
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
@@ -2696,7 +2698,7 @@ def _provider_icon_response(provider_id, filename):
 
 @route("/api/providers/<provider_id>/icon")
 def provider_icon(provider_id):
-    return _provider_icon_response(provider_id, "icon.svg")
+    return _provider_icon_response(provider_id, "icon.svg", "icon.ico")
 
 
 @route("/api/providers/<provider_id>/mono-icon")

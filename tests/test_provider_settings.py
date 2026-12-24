@@ -104,10 +104,12 @@ class ProviderSettingsTests(unittest.TestCase):
                 self.assertEqual(icon_url, f"/api/providers/{provider['id']}/icon")
                 response = self.client.get(icon_url)
                 self.assertEqual(response.status_code, 200)
-                self.assertEqual(
-                    response.headers["Content-Type"].split(";", 1)[0], "image/svg+xml",
-                )
-                self.assertIn(b"<svg", response.content)
+                content_type = response.headers["Content-Type"].split(";", 1)[0]
+                if content_type == "image/svg+xml":
+                    self.assertIn(b"<svg", response.content)
+                else:
+                    self.assertEqual(content_type, "image/x-icon")
+                    self.assertTrue(response.content.startswith(b"\x00\x00\x01\x00"))
                 response.close()
                 anonymous_response = anonymous.get(icon_url)
                 self.assertEqual(anonymous_response.status_code, 401)

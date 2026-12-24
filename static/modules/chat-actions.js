@@ -25,7 +25,7 @@ export function createChatActions({ document, window, getCurrentChatId, formatCh
     }
     titleWrap.appendChild(title);
     const timestamp = formatChatTimestamp(c.last_message_at);
-    const usage = formatChatUsage(c.usage);
+    const usage = formatChatUsage(c.usage, true);
     const providerLabel = providerDisplayName(c.provider || "copilot");
     const iconUrl = providerDefinition(c.provider || "copilot")?.mono_icon;
     const metadata = document.createElement("span");

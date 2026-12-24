@@ -155,7 +155,7 @@ async function run(result, viaEvents = false) {
     currentChatId: "chat-1", pendingChatId: null,
     settingsView: { hidden: true }, statisticsView: { hidden: true },
     renderJobProgress() {}, removeJobProgress() {}, updateChatBusyState() {},
-    reconcileJob: async () => {}, terminalJobResults: new Map(),
+    reconcileJob: async () => {}, terminalJobResults: new Map(), staleChats: new Set(),
     waitForJob: async () => ({ type: "cancelled", chat_id: "chat-1" }),
     loadChatList: async () => true, openChat: async () => true,
   };

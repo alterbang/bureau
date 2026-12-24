@@ -297,6 +297,7 @@ export function createMessageRenderer({ window, document, messagesEl, renderMark
       // Costo stimato da Claude in dollari, distinto dai crediti AI di Copilot.
       const usdFormat = new Intl.NumberFormat(window.bureauI18n.language, {
         style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4,
+        currencyDisplay: compact ? "narrowSymbol" : "symbol",
       });
       return compact ? usdFormat.format(usage.cost_usd)
         : `${usdFormat.format(usage.cost_usd)} (stima Claude)`;

@@ -152,6 +152,7 @@ const chatQueues = new Map();
 const jobControllers = new Map();
 const jobEventWaiters = new Map();
 const terminalJobResults = new Map();
+const staleChats = new Set();
 const jobReconciliations = new Map();
 const jobEventVersions = new WeakMap();
 const completedJobIds = new Set();
@@ -422,6 +423,7 @@ function showSettings(open) {
   statisticsView.hidden = true;
   settingsView.hidden = !open;
   chatView.hidden = open;
+  renderChatHeaderTitle();
   settingsBtn.classList.toggle("active", open);
   settingsBtn.setAttribute("aria-expanded", String(open));
   if (open) {
@@ -449,8 +451,28 @@ const { openStatistics } = createStatistics({
   settingsView, statisticsView, chatView, settingsBtn, sidebar,
 });
 
+// Leaving Settings keeps the chat as it was, unless a job ended while it was hidden.
+function closeSettings() {
+  showSettings(false);
+  const chatId = currentChatId;
+  if (chatId && staleChats.delete(chatId)) {
+    refreshChatMessages(chatId).catch((error) => showNotice(error.message));
+  }
+}
+
 settingsBtn.addEventListener("click", () => {
-  showSettings(true);
+  if (settingsView.hidden) showSettings(true);
+  else closeSettings();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.defaultPrevented || event.repeat) return;
+  // An open dialog or popover consumes Escape first.
+  if (document.querySelector("dialog[open], :popover-open")) return;
+  if (!statisticsView.hidden) showSettings(true);
+  else if (!settingsView.hidden) closeSettings();
+  else return;
+  event.preventDefault();
 });
 
 const { loadGithubSettings } = createGithubSettings({ document, window, jsonRequest });
@@ -732,7 +754,7 @@ function formatChatTimestamp(timestamp) {
     year: date.getFullYear() === new Date().getFullYear() ? undefined : "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-  });
+  }).replace(",", "");
 }
 
 const { renderChatUsage, renderChatQueue } = createChatStatus({
@@ -816,7 +838,7 @@ const { loadSkills } = createSkillsSettings({
 });
 
 const { adoptRunningJob, persistActiveJobs, rememberJob, clearJob, restorePendingJob } = createJobState({
-  window, sessionStorage, activeJobs, chatContexts, terminalJobResults,
+  window, sessionStorage, activeJobs, chatContexts, terminalJobResults, staleChats,
   getCurrentChatId: () => currentChatId, getPendingChatId: () => pendingChatId,
   settingsView, statisticsView, renderJobProgress: (job) => renderJobProgress(job),
   removeJobProgress: (job) => removeJobProgress(job), updateChatBusyState: () => updateChatBusyState(),
@@ -894,6 +916,7 @@ function renderChatHeaderTitle() {
     heading: chatHeaderTitle, actionsBtn: chatHeaderActionsBtn,
     actionsPanel: chatHeaderActionsPanel, currentChatId, listedChats, document,
     basePageTitle, i18n: window.bureauI18n, populateChatActionsMenu,
+    sectionTitle: chatView.hidden ? window.bureauI18n.t("common.settings") : "",
   });
 }
 
@@ -1050,6 +1073,7 @@ async function openChat(chatId, refresh = false) {
   }
   if (request !== chatOpenRequest) return false;
   renderChatMessages(msgs, pendingPlan, rewindPointIds);
+  staleChats.delete(chatId);
   renderPendingRelease();
   renderActiveJobProgress(chatId);
   await loadChatQueue(chatId);
@@ -1347,6 +1371,8 @@ async function approvePlanAsync() {
     await loadChatList();
     if (currentChatId === chatId && settingsView.hidden && statisticsView.hidden) {
       await openChat(chatId, true);
+    } else {
+      staleChats.add(chatId);
     }
   } catch (err) {
     showNotice(err.message);

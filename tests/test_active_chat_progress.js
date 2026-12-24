@@ -109,6 +109,7 @@ const context = {
   abortSubmissions: new Set(),
   activeJobs: new Map(),
   terminalJobResults: new Map(),
+  staleChats: new Set(),
   getCurrentChatJob,
   createJobInteractions,
   interactionSubmissions: new Set(),

@@ -90,7 +90,7 @@ assert.equal(automatic.children[0].children[0].textContent, "gpt-6-luna (Auto)")
 assert.equal(metadata.children[1].textContent, "✦ 1,25");
 assert.equal(context.formatChatUsage({ ai_credits: 19.01 }, true), "✦ 19,01");
 assert.equal(context.formatChatUsage({ ai_credits: 19.01 }), "19,01 crediti AI");
-assert.equal(context.formatChatUsage({ cost_usd: 0.0123 }, true).replace(/\s/g, " "), "0,0123 USD");
+assert.equal(context.formatChatUsage({ cost_usd: 0.0123 }, true).replace(/\s/g, " "), "0,0123 $");
 assert.equal(context.formatChatUsage({ cost_usd: 1.5 }).replace(/\s/g, " "), "1,50 USD (stima Claude)");
 const user = context.addMessage("Ciao", "user", null, "2026-10-07T10:00:00Z");
 assert.equal(user.actionText, undefined);
