@@ -46,12 +46,15 @@ async function loadModels(provider = activeChatProvider()) {
         }
       } else {
         modelSelect.append(new Option(
-          id === "auto" ? providerDefinition(provider)?.auto_model_label || "Auto" : id, id,
+          id === "auto" ? providerDefinition(provider)?.auto_model_label || "Auto"
+            : state.modelCatalogMetadata[id]?.label || id, id,
         ));
       }
     }
     if (!data.models.includes(selectedModel)) {
-      modelSelect.append(new Option(selectedModel, selectedModel));
+      modelSelect.append(new Option(
+        state.modelCatalogMetadata[selectedModel]?.label || selectedModel, selectedModel,
+      ));
     }
     modelSelect.value = modelSelectionForChat(selectedModel, selectedTier);
     state.modelCatalogReadyProvider = provider;

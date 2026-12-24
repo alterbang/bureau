@@ -86,6 +86,24 @@ const path = require("node:path");
   await loadModels("antigravity");
   assert.equal(selectedTier, "");
 
+  const rendered = [];
+  const { loadModels: loadLabelledModels } = createModelCatalog({
+    state, window, Option, providerDefinition,
+    isCopilotProvider: () => false, savedProviderModel: () => "sonnet",
+    jsonRequest: async () => ({
+      models: ["auto", "sonnet", "plain"],
+      model_options: { sonnet: { label: "Sonnet Test" } },
+    }),
+    localStorage: { getItem: () => null }, AUTO_TIER_STORAGE_KEY: "tier",
+    modelSelect: { replaceChildren() {}, append: (option) => rendered.push(option) },
+    autoTiersAvailable: () => false, modelSelectionForChat: (model) => model,
+    setModelControls() {}, syncReasoningControls() {}, showNotice() {},
+    chatModels: new Map(), chatAutoTiers: new Map(),
+  });
+  await loadLabelledModels("claude");
+  assert.deepEqual(rendered.slice(1).map((option) => [option.value, option.text]),
+    [["sonnet", "Sonnet Test"], ["plain", "plain"]]);
+
   let fetch = async () => ({
     ok: true, status: 200, data: { available: true, version: "codex-cli test", auth_method: "chatgpt" },
   });

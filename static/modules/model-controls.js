@@ -52,7 +52,7 @@ function setModelControls(model, isChat = Boolean(state.currentChatId), tierOver
   if (![...modelSelect.options].some((option) => option.value === selection)) {
     const option = document.createElement("option");
     option.value = selection;
-    option.textContent = selection;
+    option.textContent = state.modelCatalogMetadata?.[selection]?.label || selection;
     modelSelect.append(option);
   }
   modelSelect.value = selection;
