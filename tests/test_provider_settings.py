@@ -112,6 +112,15 @@ class ProviderSettingsTests(unittest.TestCase):
                 anonymous_response = anonymous.get(icon_url)
                 self.assertEqual(anonymous_response.status_code, 401)
                 anonymous_response.close()
+                mono_url = provider["mono_icon"]
+                self.assertEqual(mono_url, f"/api/providers/{provider['id']}/mono-icon")
+                response = self.client.get(mono_url)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(b"<svg", response.content)
+                response.close()
+                anonymous_response = anonymous.get(mono_url)
+                self.assertEqual(anonymous_response.status_code, 401)
+                anonymous_response.close()
         self.assertEqual(
             self.client.get("/api/providers/unknown/icon").status_code, 404,
         )

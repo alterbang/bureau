@@ -2679,12 +2679,11 @@ def provider_catalog():
     return response
 
 
-@route("/api/providers/<provider_id>/icon")
-def provider_icon(provider_id):
+def _provider_icon_response(provider_id, filename):
     if PROVIDER_REGISTRY.definition(provider_id) is None:
         return localized_api_error("providers.notFound", 404)
     icon_path = (
-        Path(__file__).resolve().parents[2] / "providers" / provider_id / "icon.svg"
+        Path(__file__).resolve().parents[2] / "providers" / provider_id / filename
     )
     if not icon_path.is_file():
         return localized_api_error("providers.iconUnavailable", 404)
@@ -2693,6 +2692,16 @@ def provider_icon(provider_id):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
+
+
+@route("/api/providers/<provider_id>/icon")
+def provider_icon(provider_id):
+    return _provider_icon_response(provider_id, "icon.svg")
+
+
+@route("/api/providers/<provider_id>/mono-icon")
+def provider_mono_icon(provider_id):
+    return _provider_icon_response(provider_id, "icon-mono.svg")
 
 
 THEME_SETTINGS_SERVICE = ThemeSettingsService()

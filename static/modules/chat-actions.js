@@ -1,4 +1,4 @@
-export function createChatActions({ document, window, getCurrentChatId, formatChatTimestamp, formatChatUsage, providerDisplayName, providerSupports, openChat, renameChat, setChatPinned, deleteChat, copyChat, sendChatToBureau, showNotice }) {
+export function createChatActions({ document, window, getCurrentChatId, formatChatTimestamp, formatChatUsage, providerDisplayName, providerDefinition, providerSupports, openChat, renameChat, setChatPinned, deleteChat, copyChat, sendChatToBureau, showNotice }) {
   function createChatListItem(c) {
     // Icona piena: lo stile la riempie invece di tracciarne il contorno.
     const pinIcon = ["M17 4a2 2 0 0 0-2-2H9c-1.1 0-2 .9-2 2v7l-2 3v2h6v5l1 1 1-1v-5h6v-2l-2-3z"];
@@ -27,13 +27,22 @@ export function createChatActions({ document, window, getCurrentChatId, formatCh
     const timestamp = formatChatTimestamp(c.last_message_at);
     const usage = formatChatUsage(c.usage);
     const providerLabel = providerDisplayName(c.provider || "copilot");
-    const metadataText = [providerLabel, timestamp, usage].filter(Boolean).join(" · ");
-    if (metadataText) {
-      const metadata = document.createElement("span");
-      metadata.className = "chat-metadata";
-      metadata.textContent = metadataText;
-      titleWrap.appendChild(metadata);
+    const iconUrl = providerDefinition(c.provider || "copilot")?.mono_icon;
+    const metadata = document.createElement("span");
+    metadata.className = "chat-metadata";
+    // Providers without a monochrome icon keep their name as text.
+    metadata.textContent = [iconUrl ? null : providerLabel, timestamp, usage]
+      .filter(Boolean).join(" · ");
+    if (iconUrl) {
+      const icon = document.createElement("span");
+      icon.className = "chat-provider-icon";
+      icon.style.setProperty("--provider-icon", `url("${iconUrl}")`);
+      icon.title = providerLabel;
+      icon.setAttribute("role", "img");
+      icon.setAttribute("aria-label", providerLabel);
+      metadata.prepend(icon);
     }
+    titleWrap.appendChild(metadata);
     item.append(titleWrap);
     const trigger = document.createElement("button");
     trigger.type = "button";
