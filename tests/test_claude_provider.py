@@ -1182,6 +1182,23 @@ class ClaudeProviderTests(unittest.TestCase):
             self.assertIsNone(self.backend.get_db().execute(
                 "SELECT 1 FROM chats WHERE id = ?", (chat_id,)).fetchone())
 
+    def test_directory_is_read_from_transcript_when_sdk_misses_it(self):
+        chat_id = str(uuid.uuid4())
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Immagine", 1_700_000_000_000)
+        project = self.projects / "project-key"
+        project.mkdir(parents=True, exist_ok=True)
+        (project / f"{chat_id}.jsonl").write_text("\n".join((
+            json.dumps({"type": "queue-operation"}),
+            json.dumps({"type": "user", "message": {"content": "x" * 70_000}, "cwd": "/tmp"}),
+        )) + "\n", encoding="utf-8")
+        with patch.object(self.backend, "native_sessions", return_value=[]):
+            chats = self.client.get("/api/chats").json()
+        self.assertEqual(next(item for item in chats if item["id"] == chat_id)["cwd"], "/tmp")
+        module = self.backend.PROVIDER_REGISTRY.module("claude")
+        self.assertEqual(module.notification_metadata(chat_id)["cwd"], "/tmp")
+        self.assertEqual(module.copy_details(chat_id, None)[0], "/tmp")
+        self.assertEqual(self.backend.read_claude_chat(chat_id)["cwd"], "/tmp")
+
     def test_untitled_native_session_leaves_display_fallback_to_ui(self):
         chat_id = str(uuid.uuid4())
         fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "", 1_700_000_000_000)
