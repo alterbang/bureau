@@ -154,7 +154,13 @@
         </div>
       </header>
 
-      <div id="chatNotice" class="chat-notice" role="status" aria-live="polite" hidden></div>
+      <div class="chat-notice">
+        <div id="chatNotice" class="chat-notice-text" role="status" aria-live="polite" hidden></div>
+        <button id="chatNoticeClose" type="button" class="chat-notice-close" aria-label="Chiudi"
+                data-i18n-attr="aria-label=common.close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
       <section id="settingsView" class="settings-view" aria-labelledby="settingsTitle" hidden>
         <h2 id="settingsTitle" tabindex="-1" data-i18n="common.settings">Impostazioni</h2>
         <div class="settings-tabs" role="tablist" aria-label="Sezioni impostazioni" data-i18n-attr="aria-label=settings.sections">

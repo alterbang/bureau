@@ -106,7 +106,8 @@ export function createJobController({ window, jobFetch, showNotice, clearJob, re
       try {
         await reconcileJob(job);
       } catch (error) {
-        showNotice(error.message);
+        showNotice(error.recoverable
+          ? window.bureauI18n.t("job.request.connectionSuspended") : error.message);
       }
     }));
   }
