@@ -17,7 +17,7 @@ from bureau.core.service_result import (
     LocalizedProviderError, LocalizedRuntimeError, ServicePayload, localized_message,
 )
 
-from .history import fork_to_directory
+from .history import fork_to_directory, session_directory
 from .models import (
     CLAUDE_DOCUMENT_TYPES, CLAUDE_REASONING_EFFORTS, ClaudeChatRequest, ClaudeFilePreview,
     claude_session_title,
@@ -573,7 +573,7 @@ class ClaudeProvider:
             raise RuntimeError("sessione Claude non disponibile")
         return {
             "title": claude_session_title(info),
-            "cwd": str(info.cwd) if info.cwd else None,
+            "cwd": session_directory(info, self.session_file),
         }
 
     def delete_session(self, chat_id):
@@ -610,7 +610,7 @@ class ClaudeProvider:
             raise LocalizedProviderError("api.chat.copy.readFailed", status_code=503) from exc
         if info is None:
             raise LocalizedProviderError("api.chat.notFound", status_code=404)
-        return info.cwd or fallback_cwd, info.custom_title or info.summary
+        return session_directory(info, self.session_file) or fallback_cwd, info.custom_title or info.summary
 
     def copy_session(self, chat_id, source_directory, target_directory, title):
         return fork_to_directory(

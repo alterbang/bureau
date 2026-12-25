@@ -2128,7 +2128,7 @@ def read_claude_chat(chat_id):
 
 
 def claude_native_sessions():
-    return claude_list_sessions(valid_session_id)
+    return claude_list_sessions(valid_session_id, claude_session_file)
 
 def selected_mcp_servers(db, chat_id):
     row = db.execute("SELECT mcp_servers FROM chats WHERE id = ?", (chat_id,)).fetchone()

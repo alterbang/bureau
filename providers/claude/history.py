@@ -16,6 +16,34 @@ def session_file(chat_id, projects_dir, valid_session):
     return None
 
 
+def session_directory(info, session_file):
+    """Return the session cwd even when it lies beyond the SDK head window.
+
+    The SDK only searches the first 64 KiB of the transcript: an image attached
+    to the first prompt pushes the first cwd past it.
+    """
+    if info.cwd:
+        return str(info.cwd)
+    path = session_file(info.session_id)
+    if path is None:
+        return None
+    try:
+        with path.open("rb") as transcript:
+            for line in transcript:
+                if b'"cwd"' not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                directory = entry.get("cwd") if isinstance(entry, dict) else None
+                if isinstance(directory, str) and directory:
+                    return directory
+    except OSError:
+        return None
+    return None
+
+
 def read_chat(chat_id, session_file, *, translate, logger):
     """Project the native Claude transcript into Bureau history format."""
     from claude_agent_sdk import (
@@ -46,9 +74,9 @@ def read_chat(chat_id, session_file, *, translate, logger):
                     "origin_kind": origin.get("kind") if isinstance(origin, dict) else None,
                 }
     session_messages = get_session_messages(chat_id)
+    directory = session_directory(info, session_file)
     subagents_by_tool = {}
     try:
-        directory = str(info.cwd) if info.cwd else None
         for agent_id in list_subagents(chat_id, directory=directory):
             for item in get_subagent_messages(
                 chat_id, agent_id, directory=directory,
@@ -115,14 +143,14 @@ def read_chat(chat_id, session_file, *, translate, logger):
         "title": claude_session_title(info),
         "created_at": created_at,
         "last_message_at": claude_iso_from_ms(info.last_modified) or created_at,
-        "cwd": info.cwd,
+        "cwd": directory,
         "messages": messages,
         "first_model": next((message["model"] for message in messages
                              if message["role"] == "bot" and message["model"]), None),
     }
 
 
-def native_sessions(valid_session):
+def native_sessions(valid_session, session_file):
     from claude_agent_sdk import list_sessions
 
     sessions = []
@@ -135,7 +163,7 @@ def native_sessions(valid_session):
             "title": claude_session_title(info),
             "created_at": created_at,
             "last_message_at": claude_iso_from_ms(info.last_modified) or created_at,
-            "cwd": str(info.cwd) if info.cwd else None,
+            "cwd": session_directory(info, session_file),
         })
     return sessions
 
