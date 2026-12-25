@@ -3652,6 +3652,7 @@ def chat_submission_service():
             logger=LOGGER,
             current_directory=lambda: str(Path.cwd()),
             create_chat_id=lambda: str(uuid.uuid4()),
+            awareness_file=SERVICE_DIRECTORY / "docs" / "awareness.md",
         )
         COMPONENTS["bureau.chat_submission"] = service
     return service

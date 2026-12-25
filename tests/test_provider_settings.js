@@ -18,6 +18,7 @@ const providers = ids.map((id, index) => ({
     : id === "codex" ? ["codex_account"] : [],
   capabilities: id === "studio" ? ["rename"]
     : ["permissions", "images", "text_files", "model_catalog",
+      "working_directory",
       ...(id === "claude" ? [] : ["image_generation"]),
       ...(id === "copilot" ? ["image_generation_quality", "copilot_sdk_runner"] : []),
       ...(id === "copilot" || id === "claude" ? ["plan"] : []),
@@ -289,6 +290,9 @@ context = {
   }
   selector.value = "claude";
   assert.deepEqual(slashOptions("/im"), []);
+  assert.deepEqual(slashOptions("/ba"), ["/badge"]);
+  selector.value = "studio";
+  assert.deepEqual(slashOptions("/ba"), []);
 
   const { createChatSubmit } = await import("../static/modules/chat-submit.js");
   const submitContext = {

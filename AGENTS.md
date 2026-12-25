@@ -64,7 +64,8 @@ Installation, configuration, and usage: [README](README.md).
 - Language: code, identifiers, comments, and docstrings in English.
   Public user guides (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `CHANGELOG.md`) in English, with `README-it.md` kept in sync in Italian;
-  internal development docs (`docs/`) in Italian. Every new Bureau UI text
+  internal development docs (`docs/`) in Italian, except
+  `docs/awareness.md`, which agents read after `/badge`, in English. Every new Bureau UI text
   uses a catalog key with translations in at least Italian and English; do not
   translate external outputs and diagnostics.
 - Backend in `app.py`, side modules, `providers/`, and `bureau/`; UI in

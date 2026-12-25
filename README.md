@@ -287,6 +287,14 @@ Claude’s **Approve** mode asks before each write, shell, MCP or otherwise
 unclassified tool invocation; recognized read tools run without approval.
 Each approval applies to one invocation.
 
+### Tell the agent about Bureau
+
+Agents do not know they are running in Bureau. Type `/badge [request]` to
+send a short introduction with your request and point the agent to
+[docs/awareness.md](docs/awareness.md). Once per chat is enough. The added text
+stays visible in the history. In Ask mode, some agents cannot read the file.
+Not available for Copilot Studio.
+
 ### Generate images
 
 In Agent mode, use `/image [low|medium|high] [description]` to request an

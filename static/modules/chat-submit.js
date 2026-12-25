@@ -123,11 +123,14 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
       || (mcpSelection.explicit
         ? window.bureauI18n.t("chat.prompt.useSelectedMcp")
         : "");
+    // Keep the command first when the attachment prompt wraps the request.
+    const badgePrefix = /^\/badge(?:\s+|$)/i.exec(promptText)?.[0] || "";
+    const requestText = promptText.slice(badgePrefix.length);
     const imageFiles = submittedFiles.filter((file) => file.type.startsWith("image/"));
     const prompt = imageFiles.length && !imageCommand
-      ? `${promptText
+      ? `${badgePrefix && "/badge "}${requestText
         ? window.bureauI18n.t("chat.prompt.analyzeAttachmentsWithPrompt", {
-          prompt: promptText,
+          prompt: requestText,
         })
         : window.bureauI18n.t("chat.prompt.analyzeAttachmentsAlone")}${providerSupports(activeProvider, "image_prompt_marker") ? "\n🖼️" : ""}`
       : promptText;

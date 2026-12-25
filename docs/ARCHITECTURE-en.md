@@ -393,6 +393,12 @@ The authenticated `images/generated-<sha256>.<ext>` route also accepts
 `?download=1`. Native history can rebuild the cache; deleting the chat
 from Bureau removes the copies.
 
+`/badge` uses the chat route. The native message holds the request followed by
+a short introduction and the path of `docs/awareness.md`, unfiltered in
+history. It avoids the system prompt, which would weigh on every session and
+stay recorded when resuming from the CLI. It requires the `working_directory`
+capability, meaning an agent on this host.
+
 `/image` uses the chat route, not `/api/command`. It adds generation
 instructions to the native prompt, hides them in history, and rejects a
 text-only result without a generated `tool.image`. Only Copilot declares

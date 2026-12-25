@@ -461,6 +461,12 @@ derivate degli originali (PNG, JPEG o WebP, massimo 32 MiB) in
 cronologia nativa permette di ricostruire la cache; eliminando la chat da
 Bureau vengono rimosse le copie.
 
+`/badge` passa dalla normale rotta chat: il messaggio nativo contiene la
+richiesta seguita da una breve introduzione e dal percorso di
+`docs/awareness.md`, senza filtri nella cronologia. Non usa il system prompt,
+che peserebbe su ogni sessione e resterebbe registrato riprendendola da CLI.
+Richiede la capability `working_directory`, cioè un agente su questo host.
+
 `/image` passa dalla normale rotta chat, non da `/api/command`: aggiunge
 istruzioni di generazione al prompt nativo e rifiuta l'esito testuale senza
 un `tool.image` generato. La cronologia nasconde le istruzioni aggiunte.
