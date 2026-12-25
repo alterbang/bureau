@@ -1394,6 +1394,25 @@ class SdkRunnerTests(SdkRunnerTestCase):
         self.assertEqual(sdk_history[4]["status_title"], "User response error")
         self.assertTrue(all(item["event_id"] is None for item in sdk_history[1:]))
 
+    def test_badge_command_sends_request_before_bureau_context(self):
+        prompts = []
+
+        async def reply(request, prompt, job_id=None):
+            prompts.append(prompt)
+            yield {"type": "sdk.message", "content": "ok", "model": "gpt-test", "ts": TIMESTAMP}
+
+        awareness = ROOT / "docs" / "awareness.md"
+        self.assertTrue(awareness.is_file())
+        with patch.object(self.manager, "stream_events", side_effect=reply):
+            for message in ("/badge apri il report", "/BADGE", "/badges"):
+                job_id, _ = self.start_job(message=message)
+                self.assertEqual(self.wait_job(job_id)["status"], "done")
+        self.assertTrue(prompts[0].startswith("apri il report\n\nI'm using you through Bureau"))
+        self.assertTrue(prompts[1].startswith("I'm using you through Bureau"))
+        for prompt in prompts[:2]:
+            self.assertIn(str(awareness), prompt)
+        self.assertEqual(prompts[2], "/badges")
+
     def test_image_command_passes_quality_to_sdk_and_requires_confirmation(self):
         async def generate(request, prompt, job_id=None):
             self.assertEqual(request.image_quality, "medium")

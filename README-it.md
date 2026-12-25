@@ -297,6 +297,14 @@ La modalità **Approve** di Claude chiede conferma per ogni scrittura, comando
 shell, tool MCP o strumento non classificato; i tool di lettura riconosciuti
 non la richiedono. Ogni approvazione vale per una sola operazione.
 
+### Far conoscere Bureau all’agente
+
+Gli agenti non sanno di essere usati da Bureau. Scrivi `/badge [richiesta]`
+per inviare una breve introduzione insieme alla richiesta e indicare all’agente
+[docs/awareness.md](docs/awareness.md). Basta una volta per chat. Il testo
+aggiunto resta visibile nella cronologia. In modalità Ask alcuni agenti non
+possono leggere il file. Non disponibile per Copilot Studio.
+
 ### Generare immagini
 
 In modalità Agent usa `/image [low|medium|high] [descrizione]` per chiedere
