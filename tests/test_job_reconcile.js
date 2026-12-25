@@ -49,6 +49,37 @@ async function main() {
   pending[3].resolve({ res: { ok: true, status: 200 }, data: { status: "done" } });
   await terminal;
   assert.equal(applied.length, 2);
+
+  // Returning from the background: the first read was aborted by its timeout.
+  const abortError = () => new DOMException("signal is aborted without reason", "AbortError");
+  const { createJobController } = await import("../static/modules/job-controller.js");
+  const activeJobs = new Map([["c", { id: "c", chat_id: "chat", accepted: true }]]);
+  const notices = [];
+  let replies;
+  let reads = 0;
+  const controller = createJobController({
+    window: { location: {}, bureauI18n: { t: (key) => key } },
+    jobFetch: async () => { reads += 1; return replies.shift()(); },
+    showNotice: (message) => notices.push(message), activeJobs,
+    clearJob() {}, rememberJob() {}, restorePendingJob() {},
+    getCurrentChatId: () => "chat", getPendingChatId: () => null, setPendingChatId() {},
+    jobEventWaiters: new Map(), terminalJobResults: new Map(), jobReconciliations: new Map(),
+    jobEventVersions: new WeakMap(), completedJobIds: new Set(), completedJobOrder: [],
+    toolActivityName: (item) => item, chatQueues: new Map(), findJobProgressElement: () => null,
+    setThinkingMessage() {}, renderJobProgress() {}, renderChatQueue() {}, loadChatList() {},
+    loadChatQueue() {}, loadChatBranch() {},
+  });
+  const fail = () => { throw abortError(); };
+  replies = [fail, () => ({
+    res: { ok: true, status: 200 }, data: { job_id: "c", chat_id: "chat", status: "running" },
+  })];
+  await controller.recoverKnownJobs();
+  assert.equal(reads, 2);
+  assert.deepEqual(notices.filter(Boolean), []);
+  replies = [fail, fail];
+  await controller.recoverKnownJobs();
+  assert.equal(reads, 4, "An aborted read is repeated only once");
+  assert.deepEqual(notices.filter(Boolean), ["job.request.connectionSuspended"]);
 }
 
 main().catch((error) => {

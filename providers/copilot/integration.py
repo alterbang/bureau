@@ -601,6 +601,9 @@ class CopilotBureauAdapter:
         )
 
     def transfer_session(self, chat_id, directory, title):
+        # Copilot cannot resume the staging copy in a missing directory.
+        if not directory.is_dir():
+            directory = Path(self.session_state()).resolve()
         return self.copy_session(chat_id, directory, directory, title)
 
     def transfer_transcript_path(self, chat_id):

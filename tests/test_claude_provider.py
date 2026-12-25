@@ -1219,10 +1219,17 @@ class ClaudeProviderTests(unittest.TestCase):
         )
 
     def test_copy_forks_claude_chat_into_another_working_directory(self):
+        self.check_copy_into_another_directory()
+
+    def test_copy_works_after_source_directory_was_moved(self):
+        self.check_copy_into_another_directory(source_exists=False)
+
+    def check_copy_into_another_directory(self, source_exists=True):
         # Non "bureau": su filesystem case-insensitive coincide con la cartella dati Bureau.
         source = Path(self.home.name) / "origine-copia"
         target = Path(self.home.name) / "origine-copia-ui"
-        source.mkdir()
+        if source_exists:
+            source.mkdir()
         target.mkdir()
         chat_id = self.create_chat()
         fake_sdk.sessions[chat_id] = SessionInfo(
@@ -1261,7 +1268,8 @@ class ClaudeProviderTests(unittest.TestCase):
                 patch.object(fake_sdk, "project_key_for_directory",
                              side_effect=lambda _directory: "-bureau-ui", create=True):
             response = self.client.post(
-                f"/api/chats/{chat_id}/copy", json={"cwd": "../origine-copia-ui"},
+                f"/api/chats/{chat_id}/copy",
+                json={"cwd": "../origine-copia-ui" if source_exists else str(target)},
             )
         self.assertEqual(response.status_code, 200, response.json())
         self.assertEqual((response.json()["chat_id"], response.json()["cwd"]),
@@ -1391,8 +1399,13 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertEqual(tuple(row), ("claude", target_directory, "agent"))
 
     def test_send_claude_chat_transfers_fork_and_removes_temporary_source_copy(self):
+        self.check_send_from_directory(Path(self.home.name).resolve())
+
+    def test_send_claude_chat_works_after_source_directory_was_moved(self):
+        self.check_send_from_directory(Path(self.home.name).resolve() / "spostata")
+
+    def check_send_from_directory(self, source_directory):
         chat_id = self.create_chat()
-        source_directory = Path(self.home.name).resolve()
         project = self.projects / "-progetto"
         project.mkdir(exist_ok=True)
         original_path = project / f"{chat_id}.jsonl"

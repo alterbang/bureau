@@ -77,7 +77,8 @@ class ChatCopyService:
                 getattr(exc, "status_code", None) or 503,
             )
         try:
-            source_directory = Path(source_cwd).expanduser().resolve(strict=True)
+            # The source may have been moved or deleted: only the target must exist.
+            source_directory = Path(source_cwd).expanduser().resolve()
             target_path = Path(requested_directory.strip()).expanduser()
             if not target_path.is_absolute():
                 target_path = source_directory / target_path
@@ -86,7 +87,7 @@ class ChatCopyService:
             return self._error(
                 localized_message("api.chat.copy.directoryInaccessible"), 400,
             )
-        if not source_directory.is_dir() or not target_directory.is_dir():
+        if not target_directory.is_dir():
             return self._error(
                 localized_message("command.cwd.notDirectory"), 400,
             )

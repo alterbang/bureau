@@ -519,12 +519,9 @@ class ChatTransferService:
                 ),
             }, getattr(exc, "status_code", None) or 503
         try:
-            source_directory = Path(source_cwd).expanduser().resolve(strict=True)
+            # Only the history is sent: the source may have been moved or deleted.
+            source_directory = Path(source_cwd).expanduser().resolve()
         except (OSError, RuntimeError, ValueError):
-            return {
-                "error": localized_message("api.transfer.chatDirectoryUnavailable"),
-            }, 409
-        if not source_directory.is_dir():
             return {
                 "error": localized_message("api.transfer.chatDirectoryUnavailable"),
             }, 409

@@ -244,6 +244,14 @@ if ("serviceWorker" in navigator) {
 function showNotice(message, success = false) {
   showChatNotice(chatNotice, message, success);
 }
+document.getElementById("chatNoticeClose").addEventListener("click", () => showNotice(""));
+
+// The branch error belongs to one chat: it must not outlive a switch to another.
+let branchNotice = "";
+function clearBranchNotice() {
+  if (branchNotice && chatNotice.textContent === branchNotice) showNotice("");
+  branchNotice = "";
+}
 
 function syncChatFeatures() {
   if (pendingPlan && currentChatId
@@ -776,6 +784,7 @@ async function loadChatBranch(chatId) {
       chat_id: chatId,
     });
     if (currentChatId !== chatId) return;
+    clearBranchNotice();
     chatBranches.set(chatId, result.branch || null);
     chatBranchDirty.set(chatId, result.dirty === true);
     chatCwdNames.set(chatId, result.cwd_name || null);
@@ -786,9 +795,10 @@ async function loadChatBranch(chatId) {
       chatBranchDirty.delete(chatId);
       chatCwdNames.delete(chatId);
       renderChatUsage();
-      showNotice(window.bureauI18n.t("inspector.git.branchUnavailable", {
+      branchNotice = window.bureauI18n.t("inspector.git.branchUnavailable", {
         error: error.message,
-      }));
+      });
+      showNotice(branchNotice);
     }
   }
 }
@@ -986,6 +996,7 @@ async function deleteChat(chatId) {
   if (currentChatId === chatId) {
     clearTransientClaudeUsage(chatId);
     currentChatId = null;
+    clearBranchNotice();
     currentChatProvider = null;
     renderChatHeaderTitle();
     pendingChatProvider = providerToggles.find(
@@ -1033,6 +1044,7 @@ async function openChat(chatId, refresh = false) {
   }
   pendingChatId = null;
   currentChatId = chatId;
+  clearBranchNotice();
   renderChatHeaderTitle();
   if (sessionStorage.getItem("copilot-notification-chat") === chatId) {
     sessionStorage.removeItem("copilot-notification-chat");

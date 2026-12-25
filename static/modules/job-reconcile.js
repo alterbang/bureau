@@ -12,13 +12,19 @@ export function createJobReconciler({
   async function reconcileJob(job) {
     if (jobReconciliations.has(job.id)) return jobReconciliations.get(job.id);
     const reconciliation = (async () => {
+      let retriedAbort = false;
       for (let attempt = 0; attempt < 5; attempt += 1) {
         let response;
         const eventVersion = getEventVersion(job);
         try {
           response = await jobFetch(job, `/api/chat/jobs/${job.id}`);
         } catch (error) {
-          throw Object.assign(error, { recoverable: true });
+          // A suspended page expires the request timeout: this read is safe to repeat.
+          if (error.name === "AbortError" && !retriedAbort && attempt < 4) {
+            retriedAbort = true;
+            continue;
+          }
+          throw Object.assign(new Error(error.message, { cause: error }), { recoverable: true });
         }
         const { res, data } = response;
         if (res.status === 401) {

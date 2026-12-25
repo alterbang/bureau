@@ -2056,6 +2056,16 @@ class BureauTests(unittest.TestCase):
             self.assertEqual(oversized.status_code, 413)
             self.assertIn("5 B", oversized.json()["error"])
             self.assertEqual(send.call_count, 1)
+            fork_session = self.backend.sdk_manager.fork_session
+            self.assertEqual(fork_session.call_args.args[1], str(source_dir.resolve()))
+            source_dir.rmdir()
+            moved = self.client.post(
+                f"/api/chats/{chat_id}/send", json={"host": "2001:db8::1", "port": 8443},
+            )
+            self.assertEqual(moved.status_code, 200, moved.json())
+            self.assertEqual(
+                fork_session.call_args.args[1], str(self.backend.SESSION_STATE_DIR.resolve()),
+            )
         self.assertEqual(response.status_code, 200, response.json())
         self.assertEqual(response.json()["chat_id"], staging_id)
         sent_host, payload, transcript = send.call_args.args
