@@ -38,7 +38,7 @@ import { createPushNotifications } from "./modules/push-notifications.js";
 import { createChatPermissions } from "./modules/chat-permissions.js";
 import { createChatActions, installChatActionsScroll } from "./modules/chat-actions.js";
 import { createChatList, restoreChatListView } from "./modules/chat-list.js";
-import { createChatListLoader, watchChatTransfers } from "./modules/chat-list-loader.js";
+import { createChatListLoader } from "./modules/chat-list-loader.js";
 import { createDirectoryPicker, createEnsureCwdChat, directoryName, isDirectoryPickerCommand } from "./modules/directory-picker.js";
 import { createChatTransferActions } from "./modules/chat-transfer-actions.js";
 import { showChatNotice } from "./modules/chat-notice.js";
@@ -65,6 +65,7 @@ const visibilityBtn = document.getElementById("visibilityBtn");
 const visibilityPanel = document.getElementById("visibilityPanel");
 const form = document.getElementById("chatForm");
 const input = document.getElementById("input");
+const badgeStartBtn = document.getElementById("badgeStartBtn");
 const sendBtn = document.getElementById("sendBtn");
 const sendBtnLabel = document.getElementById("sendBtnLabel");
 const steerBtn = document.getElementById("steerBtn");
@@ -173,6 +174,7 @@ const chatBranches = new Map();
 const chatBranchDirty = new Map();
 const chatGitStatuses = new Map();
 const chatCwdNames = new Map();
+const chatsInBureauDirectory = new Map();
 const chatPlans = new Map();
 const chatModels = new Map();
 const chatAutoTiers = new Map();
@@ -241,8 +243,8 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-function showNotice(message, success = false) {
-  showChatNotice(chatNotice, message, success);
+function showNotice(message, success = false, pending = false) {
+  showChatNotice(chatNotice, message, success, pending);
 }
 document.getElementById("chatNoticeClose").addEventListener("click", () => showNotice(""));
 
@@ -251,6 +253,11 @@ let branchNotice = "";
 function clearBranchNotice() {
   if (branchNotice && chatNotice.textContent === branchNotice) showNotice("");
   branchNotice = "";
+}
+
+function setInBureauDirectory(chatId, value) {
+  chatsInBureauDirectory.set(chatId, value);
+  updateChatBusyState();
 }
 
 function syncChatFeatures() {
@@ -500,8 +507,9 @@ const { loadClaudeSettings, loadCodexSettings, loadVersions } = createProviderSt
   document, window, fetch, readApiResponse,
 });
 
-initializeServiceRestart({
+const { isServiceRestarting } = initializeServiceRestart({
   document, window, fetch, readApiResponse, showNotice,
+  getNotice: () => chatNotice.textContent,
   isBusy: () => busy || activeJobs.size > 0,
 });
 
@@ -621,6 +629,7 @@ async function createNewChat(provider, mode) {
     currentChatProvider = provider;
     chatProviders.set(data.chat_id, provider);
     chatCwdNames.set(data.chat_id, directoryName(data.cwd));
+    chatsInBureauDirectory.set(data.chat_id, data.in_bureau);
     if (currentChatId) clearTransientClaudeUsage(currentChatId);
     currentChatId = null;
     renderChatHeaderTitle();
@@ -710,7 +719,7 @@ const { openDirectoryPicker } = createDirectoryPicker({
   getCurrentChatProvider: () => currentChatProvider, getPendingChatProvider: () => pendingChatProvider,
   directoryPicker, directoryPickerSelect, directoryPickerCancel, directoryPickerStatus,
   directoryPickerCurrent, directoryPickerRoots, directoryPickerParent, directoryPickerList,
-  copyChat: (...args) => copyChat(...args), jsonRequest, chatCwdNames, directoryName,
+  copyChat: (...args) => copyChat(...args), jsonRequest, chatCwdNames, directoryName, setInBureauDirectory,
   renderChatUsage: () => renderChatUsage(), refreshInspector: () => {
     if (typeof loadInspectorGitStatus === "function" && !inspectorPanel.hidden) void loadInspectorGitStatus();
   },
@@ -856,8 +865,8 @@ const { adoptRunningJob, persistActiveJobs, rememberJob, clearJob, restorePendin
   loadChatList: (...args) => loadChatList(...args), openChat, showNotice,
 });
 
-const { loadChatList, checkChatTransferUpdates } = createChatListLoader({
-  fetch, window, document, console, readApiResponse, showNotice, chatNotice,
+const { loadChatList, syncChatRevision } = createChatListLoader({
+  fetch, window, readApiResponse, showNotice,
   nextChatListRequest: () => ++chatListRequest, getChatListRequest: () => chatListRequest,
   getChatListLoad: () => chatListLoad, setChatListLoad: (load) => { chatListLoad = load; },
   getCurrentChatId: () => currentChatId,
@@ -869,7 +878,6 @@ const { loadChatList, checkChatTransferUpdates } = createChatListLoader({
   setModelControls, modelSelect, renderChatUsage, adoptRunningJob,
   renderChatList: (preserveFolders) => renderChatList(preserveFolders),
 });
-watchChatTransfers({ checkChatTransferUpdates, document, window });
 
 for (const option of chatListViewOptions) {
   option.addEventListener("click", () => setChatListView(option.dataset.chatListView));
@@ -1262,7 +1270,9 @@ const { updateChatBusyState } = createChatBusyState({
   window, document, currentChatJob, isCurrentChatBusy, getCurrentChatId: () => currentChatId,
   getPendingChatProvider: () => pendingChatProvider, getProviderAvailability: () => providerAvailability,
   getPermissionModeSaving: () => permissionModeSaving, getPendingPlan: () => pendingPlan,
-  getBusy: () => busy, chatProviders, input, sendBtn, sendBtnLabel, steerBtn, attachmentBtn, providerSupports,
+  getBusy: () => busy, chatProviders, input, sendBtn, sendBtnLabel, steerBtn, attachmentBtn, badgeStartBtn, providerSupports,
+  isInBureauDirectory: () => pendingChatId ? !!chatsInBureauDirectory.get(pendingChatId)
+    : document.body.dataset.inBureau === "true",
   renderJobControls, renderInteractionChoices, renderInspector,
 });
 
@@ -1288,6 +1298,17 @@ function handleJobSnapshot(snapshot, event) {
   if (!acceptJobEvent(event, { allowCurrent: true })
     || !Array.isArray(snapshot?.jobs)) return;
   for (const data of snapshot.jobs) applyIncomingJobState(data, true);
+  refreshReceivedChats(snapshot.chat_revision);
+}
+
+function handleChatsEvent(data, event) {
+  if (acceptJobEvent(event)) refreshReceivedChats(data.revision);
+}
+
+function refreshReceivedChats(revision) {
+  syncChatRevision(revision).catch((error) => {
+    showNotice(`${window.bureauI18n.t("chat.transfer.listUnavailable")}: ${error.message}`);
+  });
 }
 
 function handleJobEvent(data, event) {
@@ -1309,6 +1330,7 @@ function handleJobResync() {
 
 const jobConnectionStatus = createJobConnectionStatus({
   window, navigator, fetch, showNotice, getNotice: () => chatNotice.textContent,
+  isServiceRestarting,
 });
 
 function initializeJobEventStream() {
@@ -1316,6 +1338,7 @@ function initializeJobEventStream() {
   jobEventStream = openJobEventStream({
     onSnapshot: handleJobSnapshot,
     onJob: handleJobEvent,
+    onChats: handleChatsEvent,
     onResync: handleJobResync,
     onOpen: jobConnectionStatus.onOpen,
     onError: jobConnectionStatus.onError,
@@ -1403,7 +1426,7 @@ const { sendCommand, hasPendingRelease, canRevisePendingRelease, revisePendingRe
   window, document, localStorage, AUTO_TIER_STORAGE_KEY, REASONING_EFFORT_STORAGE_KEY,
   jsonRequest, addMessage, loadChatList, isCopilotProvider,
   chatProviders, chatAutoTiers, chatReasoningEfforts, setModelControls,
-  modelStorageKey, chatModels, loadChatBranch, chatCwdNames, directoryName,
+  modelStorageKey, chatModels, loadChatBranch, chatCwdNames, directoryName, setInBureauDirectory,
   renderChatUsage, loadInspectorGitStatus, inspectorPanel, chatUsages, showNotice, currentChatJob,
 });
 
@@ -1433,6 +1456,14 @@ const { submitChat } = createChatSubmit({
   attachPlanActions, openChat, updateSlashSuggestions,
 });
 form.addEventListener("submit", submitChat);
+badgeStartBtn.addEventListener("click", () => {
+  // submitChat reads the input synchronously, so an unsent draft can be restored.
+  const draft = input.value;
+  input.value = "/badge";
+  form.requestSubmit();
+  input.value = draft;
+  autoResize();
+});
 
 input.addEventListener("keydown", (e) => {
   const isTouchOrMobile = mobileLayout.matches || window.matchMedia("(pointer: coarse)").matches;

@@ -95,6 +95,7 @@ const context = {
     getPendingChatProvider: () => context.pendingChatProvider,
     copyChat: (...args) => context.copyChat(...args),
     refreshInspector() {},
+    setInBureauDirectory() {},
   }));
   let destination = { other: true };
   Object.assign(context, createChatTransferActions({

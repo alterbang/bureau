@@ -45,7 +45,7 @@ export function createSlashSuggestions({ input, slashSuggestions, document, auto
       ...(providerSupports(provider, "image_generation") ? ["/image "] : []),
       ...(providerSupports(provider, "working_directory") ? ["/cwd"] : []),
       ...(providerSupports(provider, "git_commands") ? ["/git"] : []),
-      ...(providerSupports(provider, "working_directory") ? ["/badge "] : []),
+      ...(providerSupports(provider, "working_directory") ? ["/badge", "/bureau"] : []),
       "/autoname",
       ...new Set(nativeCommands),
     ];

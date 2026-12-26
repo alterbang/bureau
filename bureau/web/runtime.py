@@ -175,7 +175,7 @@ if "studio" in ACTIVE_PROVIDER_IDS:
 from bureau.core import db as database
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
-    migrate_schema_4, migrate_schema_5, startup_recovery,
+    migrate_schema_4, migrate_schema_5, migrate_schema_6, startup_recovery,
 )
 from bureau.core.jobs import JobRuntimeService
 from bureau.core.job_events import JobEventHub
@@ -404,6 +404,12 @@ def publish_job_events(data, response):
         chat_id = data.path.split("/")[3]
         job_runtime_service().publish_chat_job(chat_id)
         return
+    if data.path == "/api/chat-transfers":
+        if response.status_code == 201:
+            with DATABASE_SCOPE.open():
+                revision = CHAT_TRANSFER_SERVICE.revision(get_db())
+            JOB_EVENT_HUB.publish_threadsafe("chats", {"revision": revision})
+        return
     if data.path not in {"/api/chat/stream", "/api/chat/plan/approve"} \
             or response.status_code != 202:
         return
@@ -613,11 +619,17 @@ EVENT_ID_RE = re.compile(
 
 
 
+def in_bureau_directory(directory):
+    """Agents working here already learn about Bureau from the repository."""
+    return bool(directory) and Path(directory).resolve().is_relative_to(SERVICE_DIRECTORY)
+
+
 def render_static_page(name):
-    """Serve a static page replacing {{hostname}} with the server hostname."""
+    """Serve a static page replacing its server-side placeholders."""
     page = (STATIC_DIRECTORY / name).read_text(encoding="utf-8")
     response = Response(
-        page.replace("{{hostname}}", html.escape(socket.gethostname())),
+        page.replace("{{hostname}}", html.escape(socket.gethostname()))
+        .replace("{{in_bureau}}", str(in_bureau_directory(Path.cwd())).lower()),
         media_type="text/html",
     )
     response.headers["Cache-Control"] = "no-cache"
@@ -796,6 +808,7 @@ def migrate_database():
             migrate_schema_3,
             migrate_schema_4,
             migrate_schema_5,
+            migrate_schema_6,
         ],
     )
     startup_recovery(
@@ -1717,7 +1730,10 @@ def snapshot_running_jobs():
             response = job_runtime_service().job_response(job_id)
             if isinstance(response, ServicePayload):
                 jobs.append(localized_job_event(response.data))
-        return {"jobs": jobs}
+        return {
+            "jobs": jobs,
+            "chat_revision": CHAT_TRANSFER_SERVICE.revision(db),
+        }
 
 
 @route("/api/chat/events")
@@ -3466,13 +3482,6 @@ def test_chat_transfer_connection():
     return jsonify(result), status
 
 
-@route("/api/chat-transfers/revision", methods=["GET"])
-def chat_transfer_revision():
-    response = jsonify({"revision": CHAT_TRANSFER_SERVICE.revision(get_db())})
-    response.headers["Cache-Control"] = "private, no-store"
-    return response
-
-
 def chat_transfer_opener():
     return CHAT_TRANSFER_SERVICE.connection_opener()
 
@@ -3732,6 +3741,8 @@ def command():
     result, status = chat_command_service().execute(
         data, text, session.get("copilot_session_id"), get_db(),
     )
+    if status == 200 and "cwd" in result:
+        result["in_bureau"] = in_bureau_directory(result["cwd"])
     response = jsonify(result)
     return response if status == 200 else (response, status)
 
@@ -3742,6 +3753,7 @@ def new_chat():
     if status != 200:
         return jsonify(payload), status
     session["copilot_session_id"] = payload["chat_id"]
+    payload["in_bureau"] = in_bureau_directory(payload["cwd"])
     return jsonify(payload)
 
 

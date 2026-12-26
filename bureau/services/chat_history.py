@@ -1,5 +1,6 @@
 """Composizione della cronologia nativa esposta dalle route chat."""
 
+from bureau.core.badge_command import badge_display
 from bureau.core.service_result import LocalizedError, localized_message
 
 
@@ -26,7 +27,12 @@ class ChatHistoryService:
             }, 503
         cwd = self.chat_working_directory(db, chat_id)
         try:
-            return module.history(chat_id, cwd), 200
+            return [
+                {**message, "content": badge_display(message["content"])}
+                if message.get("role") == "user" and isinstance(message.get("content"), str)
+                else message
+                for message in module.history(chat_id, cwd)
+            ], 200
         except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
             self.logger.exception("Impossibile leggere la cronologia del provider")
             return {

@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
-from bureau.core.badge_command import badge_prompt, is_badge_command
+from bureau.core.badge_command import badge_prompt, has_badge_arguments, is_badge_command
 from bureau.core.image_commands import ImageCommand
 from bureau.core.service_result import LocalizedValueError, localized_message
 
@@ -224,13 +224,20 @@ class ChatSubmissionService:
         if hasattr(module, "normalize_mode"):
             mode = module.normalize_mode(mode)
         if is_badge_command(message):
+            error = None
             # The context describes this host: remote agents cannot use it.
             if not module.supports("working_directory"):
+                error = "chat.badge.unsupported"
+            elif has_badge_arguments(message) or uploaded:
+                error = "chat.badge.syntax"
+            if error:
                 self.cleanup_attachments(attachments)
-                return self._json(
-                    {"error": localized_message("chat.badge.unsupported")}, 400,
-                )
-            message = badge_prompt(message, self.awareness_file)
+                return self._json({"error": localized_message(error)}, 400)
+            message = badge_prompt(self.awareness_file)
+            data = {**data, "opens_chat": (
+                is_new if module.supports("copilot_sdk_runner")
+                else not module.history(chat_id, working_directory)
+            )}
         if image_command:
             error = None
             if not module.supports("image_generation"):

@@ -22,6 +22,7 @@ export function createJobEventCursor() {
 
 export function createJobConnectionStatus({
   window, navigator, fetch, showNotice, getNotice, now = Date.now,
+  isServiceRestarting = () => false,
 }) {
   let lastAuthCheck = 0;
   let generation = 0;
@@ -32,6 +33,7 @@ export function createJobConnectionStatus({
     connectionNotice = null;
   }
   function onError() {
+    if (isServiceRestarting()) return;
     connectionNotice = window.bureauI18n.t("job.connection.suspended");
     showNotice(connectionNotice);
     if (!navigator.onLine || now() - lastAuthCheck < 5000) return;
@@ -52,6 +54,7 @@ export function createJobConnectionStatus({
 export function openJobEventStream({
   onSnapshot,
   onJob,
+  onChats = () => {},
   onResync,
   onOpen = () => {},
   onError = () => {},
@@ -90,6 +93,9 @@ export function openJobEventStream({
     });
     source.addEventListener("job", (event) => {
       if (source === stream && !closed) onJob(JSON.parse(event.data), event);
+    });
+    source.addEventListener("chats", (event) => {
+      if (source === stream && !closed) onChats(JSON.parse(event.data), event);
     });
     source.addEventListener("resync", () => {
       if (source === stream && !closed) onResync();

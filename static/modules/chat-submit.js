@@ -95,6 +95,11 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
       await openDirectoryPicker();
       return;
     }
+    if (/^\/(?:badge|bureau)(?:\s|$)/i.test(text)
+      && (/\s/.test(text) || state.attachedFiles.length)) {
+      showNotice(window.bureauI18n.t("chat.badge.syntax"));
+      return;
+    }
     const submittedChatId = state.currentChatId || state.pendingChatId;
     const submittedWithoutChat = !submittedChatId;
     const modelSelection = modelSelect.value;
@@ -123,14 +128,11 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
       || (mcpSelection.explicit
         ? window.bureauI18n.t("chat.prompt.useSelectedMcp")
         : "");
-    // Keep the command first when the attachment prompt wraps the request.
-    const badgePrefix = /^\/badge(?:\s+|$)/i.exec(promptText)?.[0] || "";
-    const requestText = promptText.slice(badgePrefix.length);
     const imageFiles = submittedFiles.filter((file) => file.type.startsWith("image/"));
     const prompt = imageFiles.length && !imageCommand
-      ? `${badgePrefix && "/badge "}${requestText
+      ? `${promptText
         ? window.bureauI18n.t("chat.prompt.analyzeAttachmentsWithPrompt", {
-          prompt: requestText,
+          prompt: promptText,
         })
         : window.bureauI18n.t("chat.prompt.analyzeAttachmentsAlone")}${providerSupports(activeProvider, "image_prompt_marker") ? "\n🖼️" : ""}`
       : promptText;

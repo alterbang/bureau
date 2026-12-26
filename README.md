@@ -289,10 +289,14 @@ Each approval applies to one invocation.
 
 ### Tell the agent about Bureau
 
-Agents do not know they are running in Bureau. Type `/badge [request]` to
-send a short introduction with your request and point the agent to
-[docs/awareness.md](docs/awareness.md). Once per chat is enough. The added text
-stays visible in the history. In Ask mode, some agents cannot read the file.
+Agents do not know they are running in Bureau. Type `/badge`,
+or its synonym `/bureau`, or select **Start session in the Bureau** in an empty chat
+(hidden when the chat works in Bureau's own folder),
+to send a short introduction that points the agent to
+[docs/awareness.md](docs/awareness.md). The agent replies and waits for your
+instructions; this uses one turn. If it opens the chat, your next message
+becomes the title where renaming is supported. Once per chat is enough. Bureau shows an
+illustrated badge; the full text stays in the native history. In Ask mode, some agents cannot read the file.
 Not available for Copilot Studio.
 
 ### Generate images

@@ -231,4 +231,6 @@ class ChatMetadataService:
                 else str(exc) or localized_message("api.chat.renameFailed"),
                 getattr(exc, "status_code", None) or 503,
             )
+        db.execute("UPDATE chats SET pending_title = NULL WHERE id = ?", (chat_id,))
+        db.commit()
         return {"ok": True, "title": title}, 200

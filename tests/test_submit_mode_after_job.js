@@ -126,6 +126,19 @@ async function run(result, viaEvents = false) {
   await revision;
   assert.equal(revisionContext.input.value, "another draft");
 
+  for (const [text, files] of [["/badge ciao", []], ["/bureau", [{ type: "image/png" }]]]) {
+    const notices = [];
+    const badgeContext = {
+      ...revisionContext, currentChatId: "chat-1", busy: false,
+      input: { value: text }, attachedFiles: files,
+      hasPendingRelease: () => false, isDirectoryPickerCommand: () => false,
+      showNotice: (notice) => notices.push(notice),
+    };
+    await createChatSubmit({ ...badgeContext, state: badgeContext }).submitChat({ preventDefault() {} });
+    assert.deepEqual(notices, ["chat.badge.syntax"]);
+    assert.equal(badgeContext.input.value, text, "il testo non va perso");
+  }
+
   let busyNotice = "";
   const blockedContext = {
     ...revisionContext, currentChatId: "chat-1", busy: false,

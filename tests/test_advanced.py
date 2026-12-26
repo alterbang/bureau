@@ -297,6 +297,13 @@ class ChatFeatureTests(unittest.TestCase):
         })
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json()["cwd"], str(working_directory.resolve()))
+        self.assertIs(result.json()["in_bureau"], False)
+        service_directory = self.backend.SERVICE_DIRECTORY
+        for directory, expected in (
+            (service_directory, True), (service_directory / "docs", True),
+            (service_directory.parent, False), (None, False),
+        ):
+            self.assertIs(self.backend.in_bureau_directory(directory), expected)
 
         response = self.client.post("/api/chat/stream", data={
             "message": "prova directory", "chat_id": chat_id, "permissions": "[]"

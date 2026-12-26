@@ -85,6 +85,8 @@ const context = {
   abortBtnLabel,
   abortSubmissions: new Set(),
   attachmentBtn,
+  badgeStartBtn: new Element("button"),
+  isInBureauDirectory: () => false,
   input: { disabled: false, placeholder: "", value: "" },
   currentChatJob: () => currentJob,
   isCurrentChatBusy: () => !!currentJob,
