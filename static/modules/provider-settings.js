@@ -81,6 +81,7 @@ function renderProviderComparison(providers) {
     turn_settings: "provider.capability.turnSettings",
     live_mcp: "provider.capability.liveMcp",
     steering: "provider.capability.steering",
+    queue: "inspector.queue",
     reasoning_effort: "chat.reasoning",
     auto_tier_catalog: "provider.capability.autoTierCatalog",
     service_autoname: "provider.capability.serviceAutoname",

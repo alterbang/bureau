@@ -907,7 +907,7 @@
   "api.job.serviceRestarting": "The service is restarting; wait before submitting",
   "api.job.rewindSessionBlocked": "Session is blocked by an unreconciled rewind",
   "api.queue.invalidSession": "Invalid session",
-  "api.queue.sdkOnly": "Queueing is available only with the Copilot SDK",
+  "api.queue.sdkOnly": "Queueing is not available for this provider",
   "api.queue.invalidMessage": "Invalid queued message",
   "api.queue.activeJobRequired": "An active job is required to queue a message",
   "api.queue.requestIdMessageConflict": "Request ID was already used with a different message",

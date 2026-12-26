@@ -551,7 +551,6 @@ def provider_module_status(provider_id, enabled):
 
 SETTINGS_SERVICE = SettingsService(
     providers=PROVIDERS,
-    copilot_providers=COPILOT_PROVIDERS,
     provider_registry=PROVIDER_REGISTRY,
     logger=LOGGER,
     activation_error=provider_activation_error,

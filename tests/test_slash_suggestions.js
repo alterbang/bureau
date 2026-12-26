@@ -93,18 +93,44 @@ assert.equal(panel.hidden, true);
 type("/unknown");
 assert.equal(panel.hidden, true);
 
-// The button browses without editing the draft, which becomes the argument.
+// The button writes the slash, so typing keeps filtering; closing removes it.
+type("");
+slashBtn.listeners.click();
+assert.equal(input.value, "/");
+assert.equal(input.selectionStart, 1);
+assert.equal(panel.hidden, false);
+type("/comp");
+assert.deepEqual(names(), ["/compact"]);
+type("/");
+slashBtn.listeners.click();
+assert.equal(input.value, "");
+assert.equal(panel.hidden, true);
+
+// An existing draft becomes the argument of the command typed before it.
 type("check auth");
 assert.equal(panel.hidden, true);
 slashBtn.listeners.click();
-assert.equal(input.value, "check auth");
+assert.equal(input.value, "/ check auth");
+assert.equal(input.selectionStart, 1);
 assert.equal(slashBtn.attributes["aria-expanded"], "true");
 slashBtn.listeners.click();
+assert.equal(input.value, "check auth");
 assert.equal(panel.hidden, true);
 slashBtn.listeners.click();
+input.value = "/comp check auth";
+input.selectionStart = 5;
+input.listeners.input();
+assert.deepEqual(names(), ["/compact"]);
+input.value = "/ check auth";
+input.selectionStart = 1;
+input.listeners.input();
 tabs()[1].listeners.click();
 rows()[2].listeners.click();
 assert.equal(input.value, "/code-review check auth");
+assert.equal(panel.hidden, true);
+type("/code-review check auths");
+input.selectionStart = 3;
+updateSlashSuggestions();
 assert.equal(panel.hidden, true);
 
 // Escape stays effective across refreshes and ends with the next edit.

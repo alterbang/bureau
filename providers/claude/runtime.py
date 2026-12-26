@@ -266,6 +266,7 @@ class ClaudeSdkManager:
                     ):
                         # The first prompt of a checkpointed turn is the file rewind point.
                         files_boundary_pending = False
+                        emit({"type": "sdk.turn.accepted", "message_id": message.uuid})
                         await self.record_files_boundary(request.chat_id, message.uuid)
                     if isinstance(message, TaskStartedMessage):
                         if job_id:
