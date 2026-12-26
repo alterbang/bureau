@@ -40,6 +40,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chat/plan/cancel [POST]",
     "/api/chat/stream [POST]",
     "/api/chats [GET]",
+    "/api/chats/search [POST]",
     "/api/chats/<chat_id> [DELETE]",
     "/api/chats/<chat_id> [GET]",
     "/api/chats/<chat_id>/auto-tier [PUT]",

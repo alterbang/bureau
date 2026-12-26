@@ -268,7 +268,7 @@ Switch between English and Italian in **Settings → General → Instance langua
 Open the **Session inspector** on the right to see Git status, tools used
 and queued messages. Select a section heading to expand or collapse it.
 Your browser remembers each section's state. Find a conversation again under
-**Folders** or **History**.
+**Folders** or **History**. **Search**, below Settings, finds words in the titles and messages of all chats and opens the exact message.
 
 For GitHub Copilot, **Session instructions** lists the files reported by the
 SDK at the end of the last completed turn in Bureau, in the SDK's merge order.

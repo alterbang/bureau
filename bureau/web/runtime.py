@@ -191,6 +191,7 @@ from bureau.services.chat_metadata import ChatMetadataService
 from bureau.services.chat_listing import ChatListingService
 from bureau.services.directory_browser import DirectoryBrowserService
 from bureau.services.chat_history import ChatHistoryService
+from bureau.services.chat_search import ChatSearchService
 from bureau.services.chat_copy import ChatCopyService
 from bureau.services.chat_deletion import ChatDeletionService
 from bureau.services.skills import SkillManagementService
@@ -1301,6 +1302,9 @@ def stop_sdk_and_exit(code):
 
 
 def shutdown_runtime():
+    search = COMPONENTS.get("bureau.chat_search")
+    if search is not None:
+        search.close()
     try:
         jobs = COMPONENTS.get("bureau.jobs")
         if jobs is not None:
@@ -1313,6 +1317,9 @@ def shutdown_runtime():
                 registry.close_adapters()
         finally:
             try:
+                # Closed adapters have already failed any history read in progress.
+                if search is not None:
+                    search.join()
                 push = COMPONENTS.get("bureau.web_push")
                 if push is not None:
                     push.executor.shutdown(wait=True)
@@ -2952,6 +2959,9 @@ def chat_metadata_service():
     return service
 
 
+CHAT_LISTING_LOCK = threading.Lock()
+
+
 def chat_listing_service():
     service = COMPONENTS.get("bureau.chat_listing")
     if service is None:
@@ -2963,6 +2973,7 @@ def chat_listing_service():
                 "chat.badge.title", current_language(db),
             ),
             logger=LOGGER,
+            lock=CHAT_LISTING_LOCK,
         )
         COMPONENTS["bureau.chat_listing"] = service
     return service
@@ -2992,6 +3003,30 @@ def chat_history_service():
         )
         COMPONENTS["bureau.chat_history"] = service
     return service
+
+
+def create_chat_search_service():
+    # Indexing runs outside HTTP requests, where only the instance language is known.
+    listing = ChatListingService(
+        get_db=get_db,
+        provider_registry=PROVIDER_REGISTRY,
+        refresh_job=refresh_job,
+        badge_title=lambda db: LOCALE_SERVICE.translate(
+            "chat.badge.title", LOCALE_SERVICE.instance_language(db),
+        ),
+        logger=LOGGER,
+        lock=CHAT_LISTING_LOCK,
+    )
+    return ChatSearchService(
+        path=CONFIG.search_index_path,
+        database_scope=DATABASE_SCOPE.open,
+        list_chats=listing.list_chats,
+        read_messages=lambda chat_id: chat_history_service().messages(chat_id),
+        logger=LOGGER,
+    )
+
+
+COMPONENTS["bureau.chat_search"] = create_chat_search_service()
 
 
 def chat_copy_service():
@@ -3161,6 +3196,18 @@ def list_chats():
     payload, status = chat_listing_service().list_chats()
     response = jsonify(payload)
     return response if status == 200 else (response, status)
+
+
+# POST keeps the searched text out of URLs and access logs.
+@route("/api/chats/search", methods=["POST"])
+def search_chats():
+    payload, status = COMPONENTS["bureau.chat_search"].search(
+        request.get_json(silent=True),
+    )
+    response = jsonify(payload)
+    response.status_code = status
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 def statistics_response(data, status=200, *, localize_metadata=False):
@@ -3522,6 +3569,7 @@ def delete_chat(chat_id):
     payload, status = chat_deletion_service().delete(chat_id)
     if status == 200:
         GENERATED_IMAGES.discard(chat_id)
+        COMPONENTS["bureau.chat_search"].remove(chat_id)
     if status == 200 and session.get("copilot_session_id") == chat_id:
         session.pop("copilot_session_id", None)
     response = jsonify(payload)

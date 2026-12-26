@@ -39,6 +39,7 @@ class Config:
     secret_file: Path
     auth_file: Path
     db_path: Path
+    search_index_path: Path
     tls_dir: Path
     tls_ca_cert: Path
     directline_dir: Path
@@ -109,6 +110,7 @@ class Config:
             secret_file=config_dir / "bureau_secret",
             auth_file=config_dir / "bureau_auth",
             db_path=config_dir / "bureau.db",
+            search_index_path=config_dir / "searchindex.db",
             tls_dir=config_dir / "bureau_tls",
             tls_ca_cert=config_dir / "bureau_tls" / "ca.crt",
             directline_dir=config_dir / "bureau_directline",

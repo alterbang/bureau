@@ -1,18 +1,27 @@
 """Composition of the provider chat list."""
 
+import threading
+
 from bureau.core.badge_command import is_badge_title
 from bureau.core.service_result import localized_message
 
 
 class ChatListingService:
-    def __init__(self, *, get_db, provider_registry, refresh_job, badge_title, logger):
+    def __init__(self, *, get_db, provider_registry, refresh_job, badge_title, logger,
+                 lock=None):
         self.get_db = get_db
         self.provider_registry = provider_registry
         self.refresh_job = refresh_job
         self.badge_title = badge_title
         self.logger = logger
+        # Providers may keep a write transaction open while reading session files.
+        self.lock = lock or threading.Lock()
 
     def list_chats(self):
+        with self.lock:
+            return self._list_chats()
+
+    def _list_chats(self):
         db = self.get_db()
         running_chat_ids = set()
         running_job_ids = {}

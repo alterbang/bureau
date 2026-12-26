@@ -46,6 +46,17 @@
           </svg>
           <span data-i18n="common.settings">Impostazioni</span>
         </button>
+        <button id="searchBtn" class="new-chat-btn sidebar-icon-btn" type="button"
+                aria-controls="searchView" aria-expanded="false"
+                aria-label="Cerca" title="Cerca"
+                data-i18n-attr="aria-label=chat.search.label;title=chat.search.label">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="m20 20-4-4"/>
+          </svg>
+          <span data-i18n="chat.search.label">Cerca</span>
+        </button>
       </div>
       <button id="serviceUpdateIndicator" class="new-chat-btn" type="button" hidden
               data-i18n="service.update.available">Aggiornamento disponibile</button>
@@ -513,6 +524,16 @@
           </section>
         </div>
       </section>
+      <section id="searchView" class="search-view" aria-label="Cerca"
+               data-i18n-attr="aria-label=chat.search.label" hidden>
+        <div class="search-content">
+          <input id="searchInput" type="search" maxlength="200" autocomplete="off" spellcheck="false"
+                 placeholder="Cerca nelle chat" aria-label="Cerca nelle chat"
+                 data-i18n-attr="aria-label=chat.search.input;placeholder=chat.search.input">
+          <p id="searchStatus" role="status" aria-live="polite"></p>
+          <div id="searchResults"></div>
+        </div>
+      </section>
       <div id="chatView" class="chat-view">
         <div id="providerDisabledNotice" class="chat-notice" role="status" hidden data-i18n="chat.provider.disabled">
           Provider disattivato: riattivalo nelle impostazioni per inviare messaggi.
@@ -556,6 +577,15 @@
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M12 5v14M5 12h14"></path>
+                      </svg>
+                    </button>
+                    <button type="button" id="slashBtn" class="attachment-btn" aria-label="Comandi" aria-expanded="false"
+                            aria-controls="slashSuggestions" title="Comandi"
+                            data-i18n-attr="aria-label=chat.commands.label;title=chat.commands.label">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3.5" y="3.5" width="17" height="17" rx="4"></rect>
+                        <path d="M14 8l-4 8"></path>
                       </svg>
                     </button>
                     <span class="composer-hint" data-i18n="chat.composer.hint">Invio per mandare · Shift+Invio a capo</span>

@@ -16,6 +16,7 @@ class Element {
   appendChild(child) { this.children.push(child); }
   addEventListener(name, callback) { this.listeners[name] = callback; }
   focus() {}
+  setAttribute() {}
   setSelectionRange(start, end) {
     this.selectionStart = start;
     this.selectionEnd = end;
@@ -28,7 +29,9 @@ input.selectionStart = 0;
 const slashSuggestions = new Element();
 const context = {
   URL,
-  window: { bureauI18n: { t: (key) => ({
+  slashBtn: new Element(),
+  providerDefinition: () => null,
+  window: { matchMedia: () => ({ matches: false }), bureauI18n: { t: (key) => ({
     "mcp.error.invalidJson": "Configurazione MCP: JSON non valido",
     "mcp.error.httpUrl": "Config MCP HTTP: inserisci un URL valido",
     "mcp.error.httpConfig": "Config MCP HTTP non valida: servono URL HTTPS, headers e tools validi",
@@ -119,10 +122,10 @@ input.value = "Cerca #microsoft";
 input.selectionStart = input.value.length;
 context.updateSlashSuggestions();
 assert.deepEqual(
-  slashSuggestions.children.map((button) => button.textContent),
+  slashSuggestions.children[0].children[0].children.map((button) => button.children[0].textContent),
   ["#microsoft-docs-mcp"],
 );
-slashSuggestions.children[0].listeners.click();
+slashSuggestions.children[0].children[0].children[0].listeners.click();
 assert.equal(input.value, "Cerca #microsoft-docs-mcp ");
 assert.deepEqual(
   JSON.parse(JSON.stringify(context.extractMcpMentions(

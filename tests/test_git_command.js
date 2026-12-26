@@ -12,7 +12,7 @@ class Element {
     this.textContent = "";
   }
   replaceChildren(...children) { this.children = children; }
-  append(child) { this.children.push(child); }
+  append(...children) { this.children.push(...children); }
   querySelector() { return null; }
   insertBefore(child, reference) {
     const index = reference ? this.children.indexOf(reference) : -1;
@@ -40,7 +40,9 @@ const input = {
 };
 const slashSuggestions = new Element();
 const context = {
-  window: { bureauI18n: { language: "it", t: (key, parameters = {}) => ({
+  slashBtn: new Element(),
+  providerDefinition: () => null,
+  window: { matchMedia: () => ({ matches: false }), bureauI18n: { language: "it", t: (key, parameters = {}) => ({
     "inspector.git.branch": `Branch Git: ${parameters.branch}`,
     "inspector.git.branchDirty": `Branch Git: ${parameters.branch} (modifiche non committate)`,
     "chat.notice.title": "Notifica Bureau",
@@ -81,18 +83,24 @@ Object.assign(context, createSlashSuggestions({
   getPendingChatProvider: () => context.pendingChatProvider,
 }));
 
+function suggestionNames(container) {
+  const list = container.children[0]?.children[0];
+  return (list?.children || []).map((button) => button.children[0].textContent
+    || button.children[0].children.map((part) => part.textContent ?? part).join(""));
+}
+
 function suggestionsFor(value) {
   input.value = value;
   input.selectionStart = value.length;
   context.updateSlashSuggestions();
-  return slashSuggestions.children.map((button) => button.textContent);
+  return suggestionNames(slashSuggestions);
 }
 
 assert.deepEqual(suggestionsFor("/"), [
-  "/help", "/cwd", "/git", "/badge", "/bureau", "/autoname",
+  "/git", "/cwd", "/badge", "/bureau", "/autoname", "/help",
 ]);
 context.pendingChatProvider = "studio";
-assert.deepEqual(suggestionsFor("/"), ["/help", "/autoname"]);
+assert.deepEqual(suggestionsFor("/"), ["/autoname", "/help"]);
 context.pendingChatProvider = "cli";
 assert.deepEqual(suggestionsFor("/git"), [
   "/git commit", "/git pull", "/git push", "/git release", "/git status", "/git branch",
@@ -101,16 +109,16 @@ assert.deepEqual(suggestionsFor("/git branch"), [
   "/git branch create", "/git branch switch", "/git branch delete",
 ]);
 suggestionsFor("/");
-slashSuggestions.children.find((button) => button.textContent === "/git")
+slashSuggestions.children[0].children[0].children.find((button) => button.children[0].textContent === "/git")
   .listeners.click();
 assert.equal(input.value, "/git");
-assert.deepEqual(slashSuggestions.children.map((button) => button.textContent), [
+assert.deepEqual(suggestionNames(slashSuggestions), [
   "/git commit", "/git pull", "/git push", "/git release", "/git status", "/git branch",
 ]);
 // Le chat Claude non propongono i comandi esclusivi Copilot.
 context.pendingChatProvider = "claude";
 assert.deepEqual(suggestionsFor("/"), [
-  "/help", "/cwd", "/git", "/badge", "/bureau", "/autoname",
+  "/git", "/cwd", "/badge", "/bureau", "/autoname", "/help",
 ]);
 assert.deepEqual(suggestionsFor("/copy"), []);
 context.pendingChatProvider = "cli";

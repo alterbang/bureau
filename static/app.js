@@ -54,6 +54,7 @@ import { createJobInteractions } from "./modules/job-interactions.js";
 import { createJobProgressRenderer } from "./modules/job-progress.js";
 import { createJobState } from "./modules/job-state.js";
 import { createChatSubmit } from "./modules/chat-submit.js";
+import { createChatSearch } from "./modules/chat-search.js";
 import { initializeGuidedTour } from "./modules/guided-tour.js";
 
 const messagesEl = document.getElementById("messages");
@@ -95,6 +96,8 @@ const rewindApply = document.getElementById("rewindApply");
 const rewindVerify = document.getElementById("rewindVerify");
 const rewindCancel = document.getElementById("rewindCancel");
 const chatView = document.getElementById("chatView");
+const searchView = document.getElementById("searchView");
+const searchBtn = document.getElementById("searchBtn");
 const logoutBtn = document.getElementById("logoutBtn");
 const chatListEl = document.getElementById("chatList");
 const chatListViewOptions = document.querySelectorAll("[data-chat-list-view]");
@@ -119,6 +122,7 @@ const chatNotice = document.getElementById("chatNotice");
 const mcpConfigList = document.getElementById("mcpConfigList");
 const skillsList = document.getElementById("skillsList");
 const slashSuggestions = document.getElementById("slashSuggestions");
+const slashBtn = document.getElementById("slashBtn");
 const pushNotificationToggle = document.getElementById("pushNotificationToggle");
 const pushNotificationTest = document.getElementById("pushNotificationTest");
 const pushNotificationStatus = document.getElementById("pushNotificationStatus");
@@ -352,6 +356,7 @@ const REASONING_EFFORT_STORAGE_KEY = "copilot-reasoning-effort";
 const FUSION_HIGH_SELECTION = "fusion-high";
 let autoTierCatalog = null;
 let modelCatalogMetadata = {};
+const providerCommands = new Map();
 let modelCatalogProvider = null;
 let modelCatalogReadyProvider = null;
 let reasoningCatalogAvailable = false;
@@ -426,6 +431,10 @@ const { loadModels } = createModelCatalog({
   AUTO_TIER_STORAGE_KEY, modelSelect, autoTiersAvailable, Option, fusionHighTierId,
   FUSION_HIGH_SELECTION, providerDefinition, modelSelectionForChat, setModelControls,
   syncReasoningControls, showNotice,
+  setProviderCommands: (provider, commands) => {
+    providerCommands.set(provider, commands);
+    updateSlashSuggestions();
+  },
 });
 const { renderColorThemes, loadThemeSettings } = createThemeSettings({
   document, window, fetch, showNotice, FileReader,
@@ -433,8 +442,24 @@ const { renderColorThemes, loadThemeSettings } = createThemeSettings({
 renderColorThemes();
 const { setSettingsTab } = initializeSettingsTabs(document);
 
+function setSearchVisible(visible) {
+  searchView.hidden = !visible;
+  searchBtn.classList.toggle("active", visible);
+  searchBtn.setAttribute("aria-expanded", String(visible));
+}
+
+function showSearchView() {
+  showSettings(false);
+  chatOpenRequest += 1;
+  chatView.hidden = true;
+  setSearchVisible(true);
+  renderChatHeaderTitle();
+  sidebar.classList.add("hidden");
+}
+
 function showSettings(open) {
   if (open) chatOpenRequest += 1;
+  setSearchVisible(false);
   statisticsView.hidden = true;
   settingsView.hidden = !open;
   chatView.hidden = open;
@@ -466,7 +491,7 @@ const { openStatistics } = createStatistics({
   settingsView, statisticsView, chatView, settingsBtn, sidebar,
 });
 
-// Leaving Settings keeps the chat as it was, unless a job ended while it was hidden.
+// Leaving Settings or Search keeps the chat as it was, unless a job ended while it was hidden.
 function closeSettings() {
   showSettings(false);
   const chatId = currentChatId;
@@ -485,7 +510,7 @@ document.addEventListener("keydown", (event) => {
   // An open dialog or popover consumes Escape first.
   if (document.querySelector("dialog[open], :popover-open")) return;
   if (!statisticsView.hidden) showSettings(true);
-  else if (!settingsView.hidden) closeSettings();
+  else if (!settingsView.hidden || !searchView.hidden) closeSettings();
   else return;
   event.preventDefault();
 });
@@ -823,11 +848,12 @@ const { autoResize, renderAttachmentPreviews } = createAttachments({
 });
 
 const { updateSlashSuggestions } = createSlashSuggestions({
-  input, slashSuggestions, document, autoResize, canUseMcpMentions: () => canUseMcpMentions(),
+  window, input, slashSuggestions, slashBtn, document, autoResize, canUseMcpMentions: () => canUseMcpMentions(),
   getMcpServers: () => mcpServers, getCurrentChatId: () => currentChatId,
   getCurrentChatProvider: () => currentChatProvider, getPendingChatId: () => pendingChatId,
   getCurrentChatMetadata: () => listedChats.find((chat) => chat.id === currentChatId)?.native_metadata || {},
-  getPendingChatProvider: () => pendingChatProvider, providerSelect, providerSupports,
+  getProviderCommands: (provider) => providerCommands.get(provider),
+  getPendingChatProvider: () => pendingChatProvider, providerSelect, providerSupports, providerDefinition,
 });
 
 const ensureCwdChat = createEnsureCwdChat({
@@ -860,7 +886,7 @@ const { loadSkills } = createSkillsSettings({
 const { adoptRunningJob, persistActiveJobs, rememberJob, clearJob, restorePendingJob } = createJobState({
   window, sessionStorage, activeJobs, chatContexts, terminalJobResults, staleChats,
   getCurrentChatId: () => currentChatId, getPendingChatId: () => pendingChatId,
-  settingsView, statisticsView, renderJobProgress: (job) => renderJobProgress(job),
+  settingsView, statisticsView, searchView, renderJobProgress: (job) => renderJobProgress(job),
   removeJobProgress: (job) => removeJobProgress(job), updateChatBusyState: () => updateChatBusyState(),
   renderChatUsage, reconcileJob: (job) => reconcileJob(job), waitForJob: (job) => waitForJob(job),
   loadChatList: (...args) => loadChatList(...args), openChat, showNotice,
@@ -893,6 +919,10 @@ const { setChatListView, renderChatList, pickCopyDestination, getSelectedFolderC
 });
 
 installChatActionsScroll(chatListEl);
+createChatSearch({
+  document, window, searchView, chatView, searchBtn, messagesEl, jsonRequest, openChat,
+  showNotice, showSearchView, closeView: closeSettings, formatChatTimestamp, providerDisplayName,
+});
 
 
 setChatListView(chatListView, false);
@@ -935,7 +965,8 @@ function renderChatHeaderTitle() {
     heading: chatHeaderTitle, actionsBtn: chatHeaderActionsBtn,
     actionsPanel: chatHeaderActionsPanel, currentChatId, listedChats, document,
     basePageTitle, i18n: window.bureauI18n, populateChatActionsMenu,
-    sectionTitle: chatView.hidden ? window.bureauI18n.t("common.settings") : "",
+    sectionTitle: !searchView.hidden ? window.bureauI18n.t("chat.search.label")
+      : chatView.hidden ? window.bureauI18n.t("common.settings") : "",
   });
 }
 
@@ -950,8 +981,8 @@ function getChatActions() {
   return chatActions;
 }
 
-function createChatListItem(c) {
-  return getChatActions().createChatListItem(c);
+function createChatListItem(c, folderName) {
+  return getChatActions().createChatListItem(c, folderName);
 }
 
 function populateChatActionsMenu(panel, c) {
@@ -1406,7 +1437,8 @@ async function approvePlanAsync() {
     chatPlans.set(chatId, false);
     if (currentChatId === chatId) pendingPlan = false;
     await loadChatList();
-    if (currentChatId === chatId && settingsView.hidden && statisticsView.hidden) {
+    if (currentChatId === chatId && settingsView.hidden && statisticsView.hidden
+        && searchView.hidden) {
       await openChat(chatId, true);
     } else {
       staleChats.add(chatId);

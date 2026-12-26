@@ -38,6 +38,6 @@ the report in a public issue.
 When reporting, include:
 - A clear description of the issue and affected component.
 - Steps to reproduce using synthetic/minimal examples (never include personal
-  session transcripts, `bureau.db`, `bureau_auth`, `bureau_secret`, private keys,
+  session transcripts, `bureau.db`, `searchindex.db`, `bureau_auth`, `bureau_secret`, private keys,
   or tokens).
 - Bureau commit/tag and operating system.

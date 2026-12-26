@@ -211,6 +211,19 @@ resta nel DB per essere condiviso tra browser. `GET /api/chats` espone cwd e
 `job_id` dei lavori in corso, che il frontend adotta aprendo una chat attiva da
 un'altra scheda o dopo un reload.
 
+`searchindex.db` è la copia ricercabile di titoli, messaggi utente, risposte e
+piani delle chat in elenco, in chiaro e separata da `bureau.db`. Non è una fonte
+della cronologia: si può eliminare a servizio fermo e viene ricostruita.
+`POST /api/chats/search` interroga l'indice e, al massimo ogni 10 secondi, avvia
+in un thread la rilettura delle sole sessioni con `last_message_at` cambiato; le
+chat in esecuzione già indicizzate attendono la fine del lavoro. Le chat non
+leggibili vengono riprovate solo dopo una modifica o un riavvio. La posizione
+salvata è l'indice nella risposta di `GET /api/chats/<chat_id>`, che il frontend
+usa per raggiungere il messaggio: cambiando la proiezione della cronologia o i
+ruoli indicizzati, incrementare `INDEX_VERSION`. Elenco della sidebar e
+indicizzazione condividono un lock, perché i provider possono tenere aperta una
+transazione di scrittura mentre leggono i file.
+
 Solo le chat Studio hanno cronologia propria (`studio_messages`) e token di
 conversazione cifrati. Le cronologie non si convertono tra provider: cambiare
 provider avvia una nuova chat; le modalità disponibili dipendono dal provider.
@@ -225,6 +238,11 @@ modalità della chat di origine.
 ### Comandi locali
 
 `/help`, `/cwd`, `/git` e `/autoname` sono gestiti da `/api/command`.
+
+I comandi nativi di un provider arrivano al selettore già filtrati e ordinati
+nel campo `commands`: dai metadati della chat dopo un turno, altrimenti dal
+catalogo modelli. Per Claude la selezione è in `providers/claude/commands.py`;
+`/clear` è escluso perché cambia l'ID di sessione e il turno verrebbe rifiutato.
 
 #### Copia di una sessione
 

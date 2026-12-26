@@ -1,5 +1,5 @@
 export function createChatActions({ document, window, getCurrentChatId, formatChatTimestamp, formatChatUsage, providerDisplayName, providerDefinition, providerSupports, openChat, renameChat, setChatPinned, deleteChat, copyChat, sendChatToBureau, showNotice }) {
-  function createChatListItem(c) {
+  function createChatListItem(c, folderName = "") {
     // Icona piena: lo stile la riempie invece di tracciarne il contorno.
     const pinIcon = ["M17 4a2 2 0 0 0-2-2H9c-1.1 0-2 .9-2 2v7l-2 3v2h6v5l1 1 1-1v-5h6v-2l-2-3z"];
     const item = document.createElement("div");
@@ -31,7 +31,7 @@ export function createChatActions({ document, window, getCurrentChatId, formatCh
     const metadata = document.createElement("span");
     metadata.className = "chat-metadata";
     // Providers without a monochrome icon keep their name as text.
-    metadata.textContent = [iconUrl ? null : providerLabel, timestamp, usage]
+    metadata.textContent = [iconUrl ? null : providerLabel, folderName, timestamp, usage]
       .filter(Boolean).join(" · ");
     if (iconUrl) {
       const icon = document.createElement("span");

@@ -8,6 +8,7 @@ import uuid
 from bureau.core.service_result import (
     LocalizedError, LocalizedRuntimeError, localized_message, raise_runtime_failure,
 )
+from .commands import claude_commands
 from .interactions import ClaudeInteractionTurn
 
 
@@ -87,6 +88,7 @@ class ClaudeSdkManager:
         self.mcp_active = set()
         self.session_metadata = {}
         self.models = None
+        self.commands = []
         self.models_loaded_at = 0
         self.session_costs = {}
         self.session_costs_lock = threading.Lock()
@@ -153,6 +155,7 @@ class ClaudeSdkManager:
         if not isinstance(models, list):
             raise LocalizedRuntimeError("provider.claude.error.modelsUnavailable")
         self.models = [item for item in models if isinstance(item, dict)]
+        self.commands = claude_commands(info)
         self.models_loaded_at = time.monotonic()
         return self.models
 
@@ -337,6 +340,9 @@ class ClaudeSdkManager:
                                     "capabilities",
                                 ) if key in message.data
                             }
+                            commands = claude_commands(await client.get_server_info())
+                            if commands:
+                                self.session_metadata[request.chat_id]["commands"] = commands
                         continue
                     parent_tool_use_id = getattr(message, "parent_tool_use_id", None)
                     if parent_tool_use_id:

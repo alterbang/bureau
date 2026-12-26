@@ -78,6 +78,7 @@ export function createChatHistoryRenderer({ messagesEl, window, getCurrentChatId
         message.event_id, rewindPointIds.has(message.event_id) ? getCurrentChatId() : null,
         message.status_title,
       );
+      element.dataset.historyIndex = String(index);
       if (message.role === "user" && message.message_id) {
         element.dataset.messageId = message.message_id;
       }
