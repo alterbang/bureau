@@ -35,6 +35,7 @@ async function main() {
     EventSourceClass: FakeEventSource,
     onSnapshot: (data) => received.push(["snapshot", data]),
     onJob: (data, event) => received.push(["job", data, event.lastEventId]),
+    onChats: (data, event) => received.push(["chats", data, event.lastEventId]),
     onResync: () => received.push(["resync"]),
   });
   assert.equal(instances.length, 1);
@@ -44,10 +45,14 @@ async function main() {
   instances[0].emit("job", {
     data: '{"job_id":"job-a"}', lastEventId: "generation:1",
   });
+  instances[0].emit("chats", {
+    data: '{"revision":"a"}', lastEventId: "generation:2",
+  });
   instances[0].emit("resync");
   assert.deepEqual(received, [
     ["snapshot", { jobs: [] }],
     ["job", { job_id: "job-a" }, "generation:1"],
+    ["chats", { revision: "a" }, "generation:2"],
     ["resync"],
   ]);
   stream.close();
@@ -84,6 +89,19 @@ async function main() {
   requests[1].resolve({ status: 401 });
   await new Promise(setImmediate);
   assert.equal(browser.location.href, "/login.html");
+
+  let restarting = true;
+  notice = "restart";
+  const duringRestart = createJobConnectionStatus({
+    window: browser, navigator: { onLine: false }, fetch: () => assert.fail("unexpected request"),
+    showNotice: (message) => { notice = message; }, getNotice: () => notice,
+    isServiceRestarting: () => restarting,
+  });
+  duringRestart.onError();
+  assert.equal(notice, "restart");
+  restarting = false;
+  duringRestart.onError();
+  assert.equal(notice, "job.connection.suspended");
 
   const timers = new Map();
   let nextTimer = 0;

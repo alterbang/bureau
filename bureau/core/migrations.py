@@ -337,6 +337,11 @@ def migrate_schema_5(connection):
     connection.execute("ALTER TABLE chats ADD COLUMN instruction_sources TEXT")
 
 
+def migrate_schema_6(connection):
+    # NULL: nothing to do; empty: /badge opened the chat; text: title to apply.
+    connection.execute("ALTER TABLE chats ADD COLUMN pending_title TEXT")
+
+
 def apply_migrations(path: Path, migrations: Sequence[Migration]) -> int:
     initialize_journal(path)
     with closing(connect_db(path)) as db:

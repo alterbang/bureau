@@ -291,6 +291,7 @@ context = {
   selector.value = "claude";
   assert.deepEqual(slashOptions("/im"), []);
   assert.deepEqual(slashOptions("/ba"), ["/badge"]);
+  assert.deepEqual(slashOptions("/bu"), ["/bureau"]);
   selector.value = "studio";
   assert.deepEqual(slashOptions("/ba"), []);
 

@@ -121,6 +121,14 @@ export function createMessageRenderer({ window, document, messagesEl, renderMark
           image.replaceWith(error);
         }, { once: true });
       });
+    } else if (cls === "user" && /^\/(?:badge|bureau)$/i.test(text)) {
+      el.classList.add("badge-message");
+      // A background image lets CSS follow the theme.
+      const image = document.createElement("div");
+      image.className = "badge-message-image";
+      image.setAttribute("role", "img");
+      image.setAttribute("aria-label", window.bureauI18n.t("chat.badge.image"));
+      el.appendChild(image);
     } else {
       renderUserMessage(el, text);
       const imageFiles = attachments.filter((file) => file.type.startsWith("image/"));

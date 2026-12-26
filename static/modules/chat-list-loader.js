@@ -1,4 +1,4 @@
-export function createChatListLoader({ fetch, window, document, console, readApiResponse, showNotice, chatNotice, nextChatListRequest, getChatListRequest, getChatListLoad, setChatListLoad, getCurrentChatId, getPermissionModeSavingChatId, setListedChats, chatModels, chatProviders, chatAutoTiers, chatReasoningEfforts, chatUsages, chatModes, chatPlans, transientClaudeUsage, providerSupports, updateSlashSuggestions, setModelControls, modelSelect, renderChatUsage, adoptRunningJob, renderChatList }) {
+export function createChatListLoader({ fetch, window, readApiResponse, showNotice, nextChatListRequest, getChatListRequest, getChatListLoad, setChatListLoad, getCurrentChatId, getPermissionModeSavingChatId, setListedChats, chatModels, chatProviders, chatAutoTiers, chatReasoningEfforts, chatUsages, chatModes, chatPlans, transientClaudeUsage, providerSupports, updateSlashSuggestions, setModelControls, modelSelect, renderChatUsage, adoptRunningJob, renderChatList }) {
   function loadChatList(preserveFolders = false) {
     const request = nextChatListRequest();
     const promise = applyChatList(request, preserveFolders);
@@ -66,57 +66,16 @@ export function createChatListLoader({ fetch, window, document, console, readApi
     return true;
   }
 
-  let chatTransferRevision = null;
-  let chatTransferCheckInFlight = false;
-  let chatTransferCheckError = "";
+  let chatRevision = null;
+  let requestedRevision = null;
 
-  async function checkChatTransferUpdates() {
-    if (document.hidden || chatTransferCheckInFlight) return;
-    chatTransferCheckInFlight = true;
-    try {
-      const res = await fetch("/api/chat-transfers/revision", { cache: "no-store" });
-      if (res.status === 401) { window.location.href = "/login.html"; return; }
-      const data = await readApiResponse(res);
-      if (!res.ok) throw new Error(data.error || window.bureauI18n.t(
-        "error.http", { status: res.status },
-      ));
-      if (typeof data.revision !== "string") {
-        throw new Error(window.bureauI18n.t("chat.transfer.invalidRevision"));
-      }
-      if (chatTransferRevision !== data.revision) {
-        const loaded = await loadChatList(true);
-        if (loaded === null) return;
-        if (!loaded) {
-          throw new Error(window.bureauI18n.t("chat.transfer.listUnavailable"));
-        }
-        chatTransferRevision = data.revision;
-      }
-      if (chatTransferCheckError && chatNotice.textContent === chatTransferCheckError) {
-        showNotice("");
-      }
-      chatTransferCheckError = "";
-    } catch (error) {
-      const message = window.bureauI18n.t("chat.transfer.refreshFailed", {
-        error: error.message,
-      });
-      if (message !== chatTransferCheckError) {
-        console.error(message);
-        if (!chatTransferCheckError || chatNotice.textContent === chatTransferCheckError) {
-          showNotice(message);
-        }
-        chatTransferCheckError = message;
-      }
-    } finally {
-      chatTransferCheckInFlight = false;
+  async function syncChatRevision(revision) {
+    if (typeof revision !== "string" || revision === chatRevision) return;
+    requestedRevision = revision;
+    // A failed load leaves the revision unset, so the next snapshot retries it.
+    if (await loadChatList(true) && requestedRevision === revision) {
+      chatRevision = revision;
     }
   }
-  return { loadChatList, checkChatTransferUpdates };
-}
-
-export function watchChatTransfers({ checkChatTransferUpdates, document, window, setInterval = globalThis.setInterval }) {
-  setInterval(checkChatTransferUpdates, 5000);
-  document.addEventListener("visibilitychange", checkChatTransferUpdates);
-  window.addEventListener("pageshow", checkChatTransferUpdates);
-  window.addEventListener("online", checkChatTransferUpdates);
-  void checkChatTransferUpdates();
+  return { loadChatList, syncChatRevision };
 }

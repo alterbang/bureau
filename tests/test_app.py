@@ -1441,11 +1441,12 @@ class BureauTests(unittest.TestCase):
         metadata = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
         headers = {"Authorization": f"Bearer {token}", "X-Bureau-Transfer-Metadata": metadata}
         recipient = isolated_env.test_client(self.backend)
-        self.assertEqual(recipient.get("/api/chat-transfers/revision").status_code, 401)
-        initial = self.client.get("/api/chat-transfers/revision")
-        self.assertEqual(initial.json(), {"revision": ""})
-        self.assertIn("no-store", initial.headers["Cache-Control"])
-        with patch.object(self.backend.CHAT_TRANSFER_SERVICE, "token_env", token):
+        def current_revision():
+            return self.backend.snapshot_running_jobs()["chat_revision"]
+
+        self.assertEqual(current_revision(), "")
+        with patch.object(self.backend.CHAT_TRANSFER_SERVICE, "token_env", token), \
+                patch.object(self.backend.JOB_EVENT_HUB, "publish_threadsafe") as publish:
             self.assertEqual(recipient.post("/api/chat-transfers", content=body).status_code, 401)
             rejected = recipient.post(
                 "https://bureau.example/api/chat-transfers", content=body,
@@ -1458,13 +1459,15 @@ class BureauTests(unittest.TestCase):
                          "Cookie": f"session={self.client.cookies['session']}"},
             )
             self.assertEqual(insecure.status_code, 426)
-            self.assertEqual(self.client.get("/api/chat-transfers/revision").json(), initial.json())
+            self.assertEqual(current_revision(), "")
+            publish.assert_not_called()
             response = recipient.post(
                 "https://bureau.example/api/chat-transfers", content=body, headers={**headers, "Content-Type": "application/gzip"},
             )
             self.assertEqual(response.status_code, 201, response.json())
-            revision = self.client.get("/api/chat-transfers/revision").json()["revision"]
+            revision = current_revision()
             self.assertTrue(revision)
+            publish.assert_called_once_with("chats", {"revision": revision})
             listed = self.client.get("/api/chats")
             self.assertEqual(listed.status_code, 200)
             self.assertIn(chat_id, [chat["id"] for chat in listed.json()])
@@ -1489,7 +1492,7 @@ class BureauTests(unittest.TestCase):
                 "https://bureau.example/api/chat-transfers", content=body, headers={**headers, "Content-Type": "application/gzip"},
             )
             self.assertEqual(duplicate.status_code, 409)
-            self.assertEqual(self.client.get("/api/chat-transfers/revision").json()["revision"], revision)
+            self.assertEqual(current_revision(), revision)
 
             incomplete_id = str(uuid.uuid4())
             incomplete_metadata = base64.urlsafe_b64encode(json.dumps({
@@ -1504,15 +1507,15 @@ class BureauTests(unittest.TestCase):
                 )
             self.assertEqual(failed.status_code, 503)
             self.assertFalse((self.backend.SESSION_STATE_DIR / incomplete_id).exists())
-            self.assertEqual(self.client.get("/api/chat-transfers/revision").json()["revision"], revision)
+            self.assertEqual(current_revision(), revision)
+            publish.assert_called_once()
             received_again = recipient.post(
                 "https://bureau.example/api/chat-transfers", content=body,
                 headers={**{**headers, "X-Bureau-Transfer-Metadata": incomplete_metadata}, "Content-Type": "application/gzip"},
             )
             self.assertEqual(received_again.status_code, 201)
-            self.assertNotEqual(
-                self.client.get("/api/chat-transfers/revision").json()["revision"], revision,
-            )
+            self.assertNotEqual(current_revision(), revision)
+            publish.assert_called_with("chats", {"revision": current_revision()})
         with self.backend.DATABASE_SCOPE.open():
             imported = self.backend.get_db().execute(
                 "SELECT provider, working_directory, mode FROM chats WHERE id = ?",
@@ -1795,7 +1798,7 @@ class BureauTests(unittest.TestCase):
                 )
             self.assertEqual(response.status_code, 503)
             self.assertFalse((self.backend.SESSION_STATE_DIR / chat_id).exists())
-            self.assertEqual(self.client.get("/api/chat-transfers/revision").json(), {"revision": ""})
+            self.assertEqual(self.backend.snapshot_running_jobs()["chat_revision"], "")
             with self.backend.DATABASE_SCOPE.open():
                 self.assertIsNone(self.backend.get_db().execute(
                     "SELECT 1 FROM chats WHERE id = ?", (chat_id,),

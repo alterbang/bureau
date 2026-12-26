@@ -9,6 +9,7 @@ import time
 from contextlib import aclosing
 
 from .job_results import interrupted_job_result
+from .badge_command import is_badge_command, message_title
 from .image_commands import ImageCommand
 from .operation_lock import OperationLock
 from .service_result import LocalizedError, LocalizedRuntimeError, ServicePayload, localized_message
@@ -333,6 +334,12 @@ class JobRuntimeService:
             }
             self.retain_transient_result(job_id, transient)
 
+        if not interrupted:
+            try:
+                await asyncio.to_thread(self._apply_pending_title, chat_id)
+            except Exception:
+                self.logger.exception("Titolo della chat %s non aggiornato", chat_id)
+
         def finish(db):
             db.execute(
                 "UPDATE chat_jobs SET status = ?, result = ? WHERE id = ?",
@@ -568,6 +575,9 @@ class JobRuntimeService:
                     getattr(args, "model", None),
                 ),
             )
+            self._track_title(
+                db, chat_id, data.get("message"), data.get("opens_chat") is True,
+            )
             db.commit()
         except sqlite3.IntegrityError:
             db.rollback()
@@ -588,6 +598,41 @@ class JobRuntimeService:
                 "error": localized_message("job.start_failed"),
             }), 500
         return ServicePayload({"job_id": job_id, "chat_id": chat_id}), 202
+
+    @staticmethod
+    def _track_title(db, chat_id, message, opens_chat=False):
+        if not isinstance(message, str):
+            return
+        if is_badge_command(message):
+            if opens_chat:
+                db.execute(
+                    "UPDATE chats SET pending_title = '' WHERE id = ?", (chat_id,),
+                )
+            return
+        title = message_title(message)
+        if title:
+            db.execute(
+                "UPDATE chats SET pending_title = ? "
+                "WHERE id = ? AND pending_title IS NOT NULL",
+                (title, chat_id),
+            )
+
+    def _apply_pending_title(self, chat_id):
+        with self.database_scope():
+            db = self.get_db()
+            row = db.execute(
+                "SELECT provider, pending_title FROM chats WHERE id = ?", (chat_id,),
+            ).fetchone()
+            if not row or not row["pending_title"]:
+                return
+            # One attempt only: a failed rename keeps the current title.
+            db.execute(
+                "UPDATE chats SET pending_title = NULL WHERE id = ?", (chat_id,),
+            )
+            db.commit()
+            module = self.provider_registry.module(row["provider"])
+            if module and self.provider_supports(row["provider"], "rename"):
+                module.rename(chat_id, row["pending_title"])
 
     def dispatch_next_queued_chat(self, chat_id):
         with self.database_scope():
@@ -645,6 +690,7 @@ class JobRuntimeService:
                         json.loads(item["request_json"])["model"],
                     ),
                 )
+                self._track_title(db, chat_id, item["content"])
                 db.commit()
             except sqlite3.IntegrityError:
                 db.rollback()

@@ -11,21 +11,25 @@ async function scenario(responses, busy = false, confirm = true, runningJob = fa
   let reloads = 0;
   let calls = 0;
   const button = { disabled: false, addEventListener: (_event, callback) => { click = callback; } };
-  const status = { hidden: true, textContent: "" };
+  const status = { textContent: "" };
+  const notices = [];
   const context = {
     isBusy: () => busy || runningJob,
-    document: { getElementById: (id) => id === "restartServiceBtn" ? button : status },
+    document: { getElementById: (id) => { assert.equal(id, "restartServiceBtn"); return button; } },
     window: {
       bureauDialog: { confirm: async () => confirm },
       bureauI18n: { t: (key) => ({
         "dialog.service.restart": "Riavviare il servizio? La pagina si ricaricherà automaticamente quando sarà di nuovo disponibile.",
         "notice.jobs.wait.restart": "Attendi che i lavori di Bureau terminino prima di riavviare.",
-        "service.restart.requesting": "Richiesta di riavvio...",
-        "service.restart.waiting": "In attesa del servizio; la pagina si ricaricherà automaticamente...",
+        "service.restart.waiting": "In attesa del servizio; la pagina si ricaricherà automaticamente.",
       })[key] },
       location: { reload: () => { reloads += 1; } },
     },
-    showNotice: (message) => { status.textContent = message; },
+    showNotice: (message, success = false, pending = false) => {
+      status.textContent = message;
+      notices.push({ message, success, pending });
+    },
+    getNotice: () => status.textContent,
     AbortController,
     setTimeout: (callback, delay) => delay === 1500 ? setTimeout(callback, 0) : setTimeout(callback, delay),
     clearTimeout,
@@ -37,9 +41,9 @@ async function scenario(responses, busy = false, confirm = true, runningJob = fa
       return next;
     },
   };
-  initializeServiceRestart(context);
+  const { isServiceRestarting } = initializeServiceRestart(context);
   await click();
-  return { reloads, calls, button, status };
+  return { reloads, calls, button, status, notices, isServiceRestarting };
 }
 
 (async () => {
@@ -49,15 +53,25 @@ async function scenario(responses, busy = false, confirm = true, runningJob = fa
   const success = await scenario([old, accepted, new TypeError("Offline"), old, ready]);
   assert.equal(success.reloads, 1);
   assert.equal(success.calls, 5);
+  assert.deepEqual(success.notices, [{
+    message: "In attesa del servizio; la pagina si ricaricherà automaticamente.",
+    success: false, pending: true,
+  }]);
+  assert.equal(success.isServiceRestarting(), true, "Suppression lasts through the page reload");
   const lostResponse = await scenario([old, new TypeError("Connection closed"), ready]);
   assert.equal(lostResponse.reloads, 1);
   const rejected = await scenario([old, { ok: false, status: 409,
     data: { error: "Copilot in esecuzione" } }]);
   assert.equal(rejected.reloads, 0);
   assert.equal(rejected.status.textContent, "Copilot in esecuzione");
+  assert.equal(rejected.notices.at(-1).pending, false);
+  assert.equal(rejected.isServiceRestarting(), true, "The failure must not be overwritten");
+  rejected.status.textContent = "";
+  assert.equal(rejected.isServiceRestarting(), false);
   assert.equal(rejected.button.disabled, false);
   for (const waiting of [await scenario([], true), await scenario([], false, true, true)]) {
     assert.equal(waiting.calls, 0);
+    assert.equal(waiting.isServiceRestarting(), false);
     assert.equal(waiting.status.textContent, "Attendi che i lavori di Bureau terminino prima di riavviare.");
   }
   assert.equal((await scenario([], false, false)).calls, 0);

@@ -842,6 +842,8 @@ html[data-light="true"] .provider-comparison-mark.is-supported { color: #17643e;
 html[data-light="true"] .chat-notice { --notice-color: #b42318; }
 .chat-notice:has(> .is-success) { --notice-color: #7ee787; }
 html[data-light="true"] .chat-notice:has(> .is-success) { --notice-color: #17643e; }
+.chat-notice:has(> .is-pending),
+html[data-light="true"] .chat-notice:has(> .is-pending) { --notice-color: var(--accent-border, var(--accent)); }
 .chat-notice[hidden],
 .chat-notice:has(> .chat-notice-text[hidden]) { display: none; }
 .chat-notice::before {
@@ -857,6 +859,7 @@ html[data-light="true"] .chat-notice:has(> .is-success) { --notice-color: #17643
   text-align: center;
 }
 .chat-notice:has(> .is-success)::before { content: "✓"; }
+.chat-notice:has(> .is-pending)::before { content: "i"; }
 .chat-notice-text {
   flex: 1;
   min-width: 0;
@@ -2245,6 +2248,22 @@ html[data-anim="cinema"] .activity-log {
   color: var(--bubble-user-text);
 }
 
+.msg.user.badge-message {
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  box-shadow: none;
+}
+.badge-message-image {
+  width: 272px;
+  max-width: 100%;
+  aspect-ratio: 340 / 250;
+  background: url("./bureau-badge-dark.svg") center / contain no-repeat;
+}
+html[data-light="true"] .badge-message-image { background-image: url("./bureau-badge-light.svg"); }
+.msg.user.badge-message .msg-time { color: var(--muted); }
+html[data-light="true"] .badge-message .message-actions-icon { filter: brightness(0) opacity(0.6); }
+
 .msg.bot {
   align-self: flex-start;
   background: var(--bubble-bot-glass, var(--bubble-bot));
@@ -2621,6 +2640,26 @@ html[data-light="true"] .msg pre code,
     transparent
   );
 }
+
+.badge-start {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  margin: 0 auto 4px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82em;
+  cursor: pointer;
+}
+.badge-start:hover,
+.badge-start:focus-visible { color: var(--text); }
+.badge-start:focus-visible { outline: 1px solid var(--accent-border, var(--accent)); }
+.badge-start[hidden],
+.chat-column:not(:has(.messages:empty)) .badge-start { display: none; }
 
 .composer-dock .slash-suggestions {
   margin-bottom: 8px;

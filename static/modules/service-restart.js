@@ -1,9 +1,10 @@
 export function initializeServiceRestart({
-  document, window, fetch, readApiResponse, showNotice, isBusy,
+  document, window, fetch, readApiResponse, showNotice, getNotice, isBusy,
   setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout,
 }) {
   const restartServiceBtn = document.getElementById("restartServiceBtn");
-  const restartServiceStatus = document.getElementById("restartServiceStatus");
+  let restarting = false;
+  let failureNotice = "";
   restartServiceBtn.addEventListener("click", async () => {
     if (isBusy()) {
       showNotice(window.bureauI18n.t("notice.jobs.wait.restart"));
@@ -14,8 +15,9 @@ export function initializeServiceRestart({
       confirmLabel: window.bureauI18n.t("settings.restart.button"),
     })) return;
     restartServiceBtn.disabled = true;
-    restartServiceStatus.hidden = false;
-    restartServiceStatus.textContent = window.bureauI18n.t("service.restart.requesting");
+    restarting = true;
+    failureNotice = "";
+    showNotice(window.bureauI18n.t("service.restart.waiting"), false, true);
     let oldInstance;
     try {
       const response = await fetch("/api/service", { cache: "no-store" });
@@ -41,7 +43,6 @@ export function initializeServiceRestart({
       } finally {
         clearTimeout(timeout);
       }
-      restartServiceStatus.textContent = window.bureauI18n.t("service.restart.waiting");
       const deadline = Date.now() + 60000;
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -63,9 +64,17 @@ export function initializeServiceRestart({
       }
       throw new Error(window.bureauI18n.t("service.restart.notConfirmed"));
     } catch (err) {
-      restartServiceStatus.textContent = err.message;
+      restarting = false;
+      failureNotice = err.message;
+      showNotice(failureNotice);
     } finally {
       restartServiceBtn.disabled = false;
     }
   });
+  // Connection errors are expected while waiting and must not replace the
+  // restart outcome. The state stays set through navigation on success.
+  return {
+    isServiceRestarting: () => restarting
+      || (!!failureNotice && getNotice() === failureNotice),
+  };
 }

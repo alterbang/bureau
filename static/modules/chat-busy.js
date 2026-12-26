@@ -6,7 +6,7 @@ export function isChatBusy(activeJobs, chatId) {
   return [...activeJobs.values()].some((job) => job.chat_id === chatId);
 }
 
-export function createChatBusyState({ window, document, currentChatJob, isCurrentChatBusy, getCurrentChatId, getPendingChatProvider, getProviderAvailability, providerSupports, getPermissionModeSaving, getPendingPlan, getBusy, chatProviders, input, sendBtn, sendBtnLabel, steerBtn, attachmentBtn, renderJobControls, renderInteractionChoices, renderInspector }) {
+export function createChatBusyState({ window, document, currentChatJob, isCurrentChatBusy, getCurrentChatId, getPendingChatProvider, getProviderAvailability, providerSupports, getPermissionModeSaving, getPendingPlan, getBusy, chatProviders, input, sendBtn, sendBtnLabel, steerBtn, attachmentBtn, badgeStartBtn, isInBureauDirectory, renderJobControls, renderInteractionChoices, renderInspector }) {
   function updateChatBusyState() {
     const chatBusy = isCurrentChatBusy();
     const job = currentChatJob();
@@ -40,6 +40,8 @@ export function createChatBusyState({ window, document, currentChatJob, isCurren
     sendBtn.disabled = !providerEnabled || getBusy() || getPermissionModeSaving() || getPendingPlan()
       || (chatBusy && !canGuide && !waitingForAnswer)
       || (waitingForAnswer && !canTypeAnswer);
+    badgeStartBtn.hidden = !!getCurrentChatId() || sendBtn.disabled
+      || !providerSupports(provider, "working_directory") || isInBureauDirectory();
     input.disabled = waitingForAnswer && !canTypeAnswer;
     input.placeholder = waitingForAnswer
       ? canTypeAnswer ? window.bureauI18n.t("chat.answer_placeholder")

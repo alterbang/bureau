@@ -2,7 +2,7 @@ export function createChatCommand({
   state, window, document, localStorage, AUTO_TIER_STORAGE_KEY, REASONING_EFFORT_STORAGE_KEY,
   jsonRequest, addMessage, loadChatList, isCopilotProvider,
   chatProviders, chatAutoTiers, chatReasoningEfforts, setModelControls,
-  modelStorageKey, chatModels, loadChatBranch, chatCwdNames, directoryName,
+  modelStorageKey, chatModels, loadChatBranch, chatCwdNames, directoryName, setInBureauDirectory,
   renderChatUsage, loadInspectorGitStatus, inspectorPanel, chatUsages, showNotice,
   currentChatJob = () => null,
 }) {
@@ -239,6 +239,7 @@ async function sendCommand(text) {
     const cwdChatId = state.currentChatId || state.pendingChatId;
     if (cwdChatId) {
       chatCwdNames.set(cwdChatId, directoryName(data.cwd));
+      setInBureauDirectory(cwdChatId, data.in_bureau);
       renderChatUsage();
       if (typeof loadInspectorGitStatus === "function" && !inspectorPanel.hidden) void loadInspectorGitStatus();
     }

@@ -29,7 +29,6 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chat-transfer/test [POST]",
     "/api/chat-transfer/token [POST]",
     "/api/chat-transfers [POST]",
-    "/api/chat-transfers/revision [GET]",
     "/api/chat-transfers/test [POST]",
     "/api/chat/jobs/<job_id> [GET]",
     "/api/chat/jobs/<job_id>/abort [POST]",
@@ -237,6 +236,7 @@ class HttpBehaviorTests(unittest.TestCase):
         self.assertIn("@&lt;host&amp;name&gt;", body)
         self.assertNotIn("@<host&name>", body)
         self.assertNotIn("{{hostname}}", body)
+        self.assertNotIn("{{in_bureau}}", body)
 
     def test_api_errors_remain_json_with_non_success_status(self):
         response = self.server.request(f"/api/chats/{uuid.uuid4()}")

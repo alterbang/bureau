@@ -89,7 +89,7 @@ function suggestionsFor(value) {
 }
 
 assert.deepEqual(suggestionsFor("/"), [
-  "/help", "/cwd", "/git", "/badge", "/autoname",
+  "/help", "/cwd", "/git", "/badge", "/bureau", "/autoname",
 ]);
 context.pendingChatProvider = "studio";
 assert.deepEqual(suggestionsFor("/"), ["/help", "/autoname"]);
@@ -110,7 +110,7 @@ assert.deepEqual(slashSuggestions.children.map((button) => button.textContent), 
 // Le chat Claude non propongono i comandi esclusivi Copilot.
 context.pendingChatProvider = "claude";
 assert.deepEqual(suggestionsFor("/"), [
-  "/help", "/cwd", "/git", "/badge", "/autoname",
+  "/help", "/cwd", "/git", "/badge", "/bureau", "/autoname",
 ]);
 assert.deepEqual(suggestionsFor("/copy"), []);
 context.pendingChatProvider = "cli";
@@ -147,6 +147,7 @@ Object.assign(context, createChatCommand({
   loadChatBranch: (...args) => context.loadChatBranch(...args),
   showNotice: (...args) => context.showNotice(...args),
   renderChatUsage: () => context.renderChatUsage(),
+  setInBureauDirectory() {},
 }));
 
   assert.equal(await context.sendCommand("/usage"), false);

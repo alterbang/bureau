@@ -299,11 +299,13 @@ non la richiedono. Ogni approvazione vale per una sola operazione.
 
 ### Far conoscere Bureau all’agente
 
-Gli agenti non sanno di essere usati da Bureau. Scrivi `/badge [richiesta]`
-per inviare una breve introduzione insieme alla richiesta e indicare all’agente
-[docs/awareness.md](docs/awareness.md). Basta una volta per chat. Il testo
-aggiunto resta visibile nella cronologia. In modalità Ask alcuni agenti non
-possono leggere il file. Non disponibile per Copilot Studio.
+Gli agenti non sanno di essere usati da Bureau. Scrivi `/badge`,
+il sinonimo `/bureau`, oppure premi **Avvia sessione nel Bureau** in una chat vuota
+(nascosto se la chat lavora nella cartella di Bureau), per inviare una breve introduzione che rimanda l’agente a
+[docs/awareness.md](docs/awareness.md). L’agente risponde e attende istruzioni:
+consuma un turno. Se apre la chat, il messaggio successivo ne diventa il titolo,
+dove la rinomina è supportata. Basta una volta per chat. Bureau mostra un
+tesserino illustrato; il testo completo resta nella cronologia nativa. In modalità Ask alcuni agenti non possono leggere il file. Non disponibile per Copilot Studio.
 
 ### Generare immagini
 

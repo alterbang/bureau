@@ -92,6 +92,15 @@ assert.equal(context.formatChatUsage({ ai_credits: 19.01 }, true), "✦ 19,01");
 assert.equal(context.formatChatUsage({ ai_credits: 19.01 }), "19,01 crediti AI");
 assert.equal(context.formatChatUsage({ cost_usd: 0.0123 }, true).replace(/\s/g, " "), "0,0123 $");
 assert.equal(context.formatChatUsage({ cost_usd: 1.5 }).replace(/\s/g, " "), "1,50 USD (stima Claude)");
+for (const command of ["/badge", "/BUREAU"]) {
+  const badge = context.addMessage(command, "user", null, "2026-10-07T10:00:00Z");
+  assert.equal(badge.classList.contains("badge-message"), true);
+  assert.equal(badge.children[0].className, "badge-message-image");
+  assert.equal(badge.children[0].attributes.role, "img");
+  assert.equal(badge.children[0].attributes["aria-label"], translations["chat.badge.image"]);
+}
+assert.equal(context.addMessage("/badge", "bot").classList.contains("badge-message"), false);
+assert.equal(context.addMessage("/badge ciao", "user").classList.contains("badge-message"), false);
 const user = context.addMessage("Ciao", "user", null, "2026-10-07T10:00:00Z");
 assert.equal(user.actionText, undefined);
 assert.deepEqual(user.children[0].children.map((child) => child.className), ["msg-time"]);

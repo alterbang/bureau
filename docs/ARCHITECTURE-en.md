@@ -350,7 +350,9 @@ bounded replay of 512 events and 4 MB. A snapshot captures its cursor
 before reading, coordinated with state publication without blocking the
 provider. `Last-Event-ID` enables resume; a stale cursor, overflow, or a
 new process requires resynchronization via GET. Normal operation needs no
-job polling. On errors, the browser reconciles known jobs and retries the
+polling. The same stream announces chats received from another Bureau with
+`chats`; the revision in each snapshot recovers those received while the
+stream was closed. On errors, the browser reconciles known jobs and retries the
 stream every five seconds for five attempts, then every thirty seconds
 while disconnected. Returning online or to the foreground also reconciles
 and reopens it. A reopened stream receives a snapshot, and known jobs are
@@ -393,11 +395,15 @@ The authenticated `images/generated-<sha256>.<ext>` route also accepts
 `?download=1`. Native history can rebuild the cache; deleting the chat
 from Bureau removes the copies.
 
-`/badge` uses the chat route. The native message holds the request followed by
-a short introduction and the path of `docs/awareness.md`, unfiltered in
-history. It avoids the system prompt, which would weigh on every session and
+`/badge`, or its synonym `/bureau`, uses the chat route without text or
+attachments. The native message holds a short introduction and the path of
+`docs/awareness.md`. Native history is untouched: the HTTP response maps it back
+to `/badge`, which the interface shows as an illustration. It avoids the system prompt, which would weigh on every session and
 stay recorded when resuming from the CLI. It requires the `working_directory`
 capability, meaning an agent on this host.
+When `/badge` opens the chat, `chats.pending_title` waits for the next message:
+its start becomes the title when that turn ends, without a model call. A manual
+rename or `/autoname` cancels it. This applies to providers with `rename`.
 
 `/image` uses the chat route, not `/api/command`. It adds generation
 instructions to the native prompt, hides them in history, and rejects a

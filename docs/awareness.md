@@ -1,16 +1,16 @@
 # Bureau awareness
 
-You are reading this because the user typed `/badge` in Bureau, a self-hosted
-web interface for coding agents. This file describes that environment; it does
+You are reading this because the user typed `/badge` or `/bureau` in
+Bureau, a self-hosted web interface for coding agents. This file describes that environment; it does
 not replace the instructions of the project you are working on.
 
 ## Acknowledge
 
-Open your next reply with this line, once, translated into the user's language:
+Reply once with only this line, translated into the user's language:
 
 > 🪪 Badge received. I'm now an agent of the Bureau.
 
-Then handle the request, if any.
+Then wait for instructions. Do not start other work or summarize this file.
 
 ## What the user sees
 

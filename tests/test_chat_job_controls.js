@@ -12,7 +12,8 @@ const context = {
   chatProviders: new Map([["chat-a", "cli"], ["chat-b", "cli"]]),
   pendingChatProvider: "cli",
   providerAvailability: { cli: true },
-  providerSupports: () => false,
+  supported: [],
+  providerSupports: (_provider, capability) => context.supported.includes(capability),
   pendingChatId: null,
   pendingPlan: false,
   busy: false,
@@ -28,6 +29,9 @@ const context = {
   abortBtnLabel: { textContent: "" },
   abortSubmissions: new Set(),
   attachmentBtn: { disabled: false },
+  badgeStartBtn: { hidden: true },
+  inBureau: false,
+  isInBureauDirectory: () => context.inBureau,
   steerBtn: { hidden: true, disabled: false },
   renderInteractionChoices() {},
   renderJobControls() {},
@@ -79,6 +83,24 @@ context.providerAvailability.cli = true;
 context.updateChatBusyState();
 assert.equal(context.sendBtn.disabled, false);
 assert.equal(providerNotice.hidden, true);
+
+context.currentChatId = null;
+context.updateChatBusyState();
+assert.equal(context.badgeStartBtn.hidden, true, "il provider deve lavorare su questo host");
+context.supported = ["working_directory"];
+context.updateChatBusyState();
+assert.equal(context.badgeStartBtn.hidden, false);
+context.inBureau = true;
+context.updateChatBusyState();
+assert.equal(context.badgeStartBtn.hidden, true, "superfluo nella cartella di Bureau");
+context.inBureau = false;
+context.busy = true;
+context.updateChatBusyState();
+assert.equal(context.badgeStartBtn.hidden, true);
+context.busy = false;
+context.currentChatId = "chat-b";
+context.updateChatBusyState();
+assert.equal(context.badgeStartBtn.hidden, true, "solo nelle chat nuove");
 
 console.log("Job chat: solo la chat occupata disabilita invio e azioni piano");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

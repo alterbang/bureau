@@ -1394,7 +1394,7 @@ class SdkRunnerTests(SdkRunnerTestCase):
         self.assertEqual(sdk_history[4]["status_title"], "User response error")
         self.assertTrue(all(item["event_id"] is None for item in sdk_history[1:]))
 
-    def test_badge_command_sends_request_before_bureau_context(self):
+    def test_badge_command_sends_bureau_context(self):
         prompts = []
 
         async def reply(request, prompt, job_id=None):
@@ -1404,14 +1404,89 @@ class SdkRunnerTests(SdkRunnerTestCase):
         awareness = ROOT / "docs" / "awareness.md"
         self.assertTrue(awareness.is_file())
         with patch.object(self.manager, "stream_events", side_effect=reply):
-            for message in ("/badge apri il report", "/BADGE", "/badges"):
+            for message in ("/badge", "/BUREAU", "/badges"):
                 job_id, _ = self.start_job(message=message)
                 self.assertEqual(self.wait_job(job_id)["status"], "done")
-        self.assertTrue(prompts[0].startswith("apri il report\n\nI'm using you through Bureau"))
-        self.assertTrue(prompts[1].startswith("I'm using you through Bureau"))
+            for message, files in (
+                ("/badge ciao", None), ("/bureau", {"files": ("a.txt", b"testo")}),
+            ):
+                response = self.browser.post("/api/chat/stream", data={
+                    "message": message, "async": "true", "request_id": str(uuid.uuid4()),
+                }, files=files)
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(len(prompts), 3)
         for prompt in prompts[:2]:
+            self.assertTrue(prompt.startswith("Bureau badge: "))
             self.assertIn(str(awareness), prompt)
         self.assertEqual(prompts[2], "/badges")
+
+    def test_message_after_opening_badge_becomes_title(self):
+        async def reply(request, prompt, job_id=None):
+            folder = self.backend.SESSION_STATE_DIR / request.chat_id
+            folder.mkdir(parents=True, exist_ok=True)
+            yield {"type": "sdk.message", "content": "ok", "model": "gpt-test", "ts": TIMESTAMP}
+
+        module = self.backend.PROVIDER_REGISTRY.module("copilot")
+        with (patch.object(self.manager, "stream_events", side_effect=reply),
+              patch.object(module, "rename") as rename):
+            def send(message, chat_id=""):
+                job_id, chat_id = self.start_job(message=message, chat_id=chat_id)
+                self.assertEqual(self.wait_job(job_id)["status"], "done")
+                return chat_id
+
+            chat_id = send("/badge", str(uuid.uuid4()))
+            rename.assert_not_called()
+            send("Correggi il menu\ndel telefono", chat_id)
+            rename.assert_called_once_with(chat_id, "Correggi il menu del telefono")
+            send("terzo messaggio", chat_id)
+            rename.assert_called_once()
+
+            rename.reset_mock()
+            chat_id = send("ciao", str(uuid.uuid4()))
+            send("/badge", chat_id)
+            send("altro", chat_id)
+            rename.assert_not_called()
+
+            chat_id = send("/bureau", str(uuid.uuid4()))
+            response = self.browser.put(f"/api/chats/{chat_id}/title", json={"title": "Mio"})
+            self.assertEqual(response.status_code, 200)
+            send("altro", chat_id)
+            rename.assert_called_once_with(chat_id, "Mio")
+
+            rename.reset_mock()
+            rename.side_effect = OSError("occupato")
+            chat_id = send("/badge", str(uuid.uuid4()))
+            send("prova", chat_id)
+            send("ancora", chat_id)
+            rename.assert_called_once()
+
+    def test_history_shows_badge_command_for_any_installation_path(self):
+        from bureau.core.badge_command import badge_prompt
+        prompt = badge_prompt(r"C:\Bureau\docs\awareness.md")
+        history = [
+            {"role": "user", "content": prompt},
+            {"role": "bot", "content": prompt},
+            {"role": "user", "content": prompt + " Altro"},
+            {"role": "user", "content": "ciao"},
+        ]
+        module = self.backend.PROVIDER_REGISTRY.module("copilot")
+        with (self.backend.DATABASE_SCOPE.open(),
+              patch.object(module, "history", return_value=history)):
+            messages, status = self.backend.chat_history_service().messages(str(uuid.uuid4()))
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            [message["content"] for message in messages],
+            ["/badge", prompt, prompt + " Altro", "ciao"],
+        )
+        self.assertEqual(history[0]["content"], prompt)
+
+    def test_message_title_is_shortened_at_a_word(self):
+        from bureau.core.badge_command import message_title
+        self.assertEqual(message_title("  uno\n due "), "uno due")
+        title = message_title("parola " * 20)
+        self.assertLessEqual(len(title), 60)
+        self.assertTrue(title.endswith("parola…"))
+        self.assertEqual(message_title("x" * 80), "x" * 59 + "…")
 
     def test_image_command_passes_quality_to_sdk_and_requires_confirmation(self):
         async def generate(request, prompt, job_id=None):

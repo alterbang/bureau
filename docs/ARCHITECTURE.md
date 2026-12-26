@@ -399,7 +399,9 @@ inizializzato resta indisponibile, senza prompt di inizializzazione.
 La UI invia FormData a `/api/chat/stream` con `async=true` e un `request_id`
 UUID; il backend registra il job, risponde `202` e avvia un task. Una sola
 connessione SSE autenticata per pagina riceve lo stato dei job di tutte le
-chat, senza polling periodico in condizioni normali. Lo stesso ID recupera il
+chat, senza polling periodico in condizioni normali. Lo stesso stream segnala
+con `chats` le chat ricevute da un altro Bureau; la revisione inclusa nello
+snapshot recupera quelle arrivate a stream chiuso. Lo stesso ID recupera il
 job invece di duplicarlo; un indice SQLite ammette un solo job attivo per chat,
 mentre chat distinte procedono in parallelo. Al termine la UI rilegge la
 cronologia. `sessionStorage` conserva solo i job della scheda e lo stato visuale
@@ -461,11 +463,15 @@ derivate degli originali (PNG, JPEG o WebP, massimo 32 MiB) in
 cronologia nativa permette di ricostruire la cache; eliminando la chat da
 Bureau vengono rimosse le copie.
 
-`/badge` passa dalla normale rotta chat: il messaggio nativo contiene la
-richiesta seguita da una breve introduzione e dal percorso di
-`docs/awareness.md`, senza filtri nella cronologia. Non usa il system prompt,
+`/badge`, con il sinonimo `/bureau`, passa dalla normale rotta chat senza
+testo né allegati: il messaggio nativo contiene una breve introduzione e il
+percorso di `docs/awareness.md`. La cronologia nativa resta intatta: la risposta
+HTTP lo riporta a `/badge`, che l'interfaccia mostra come illustrazione. Non usa il system prompt,
 che peserebbe su ogni sessione e resterebbe registrato riprendendola da CLI.
 Richiede la capability `working_directory`, cioè un agente su questo host.
+Se `/badge` apre la chat, `chats.pending_title` attende il messaggio seguente:
+il suo inizio diventa il titolo a fine turno, senza chiamate al modello. Una
+rinomina manuale o `/autoname` annulla l'attesa. Vale per i provider con `rename`.
 
 `/image` passa dalla normale rotta chat, non da `/api/command`: aggiunge
 istruzioni di generazione al prompt nativo e rifiuta l'esito testuale senza

@@ -246,6 +246,8 @@ class DirectLineService:
             if native_chat is None:
                 raise LookupError("chat non trovata")
         self.rename_autonamed_chat(db, chat_id, provider, title, native_chat)
+        db.execute("UPDATE chats SET pending_title = NULL WHERE id = ?", (chat_id,))
+        db.commit()
         return title
 
     def generate_commit_message(self, prompt, db):
