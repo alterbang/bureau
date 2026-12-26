@@ -1,4 +1,4 @@
-export function createJobState({ window, sessionStorage, activeJobs, chatContexts, terminalJobResults, staleChats, getCurrentChatId, getPendingChatId, settingsView, statisticsView, renderJobProgress, removeJobProgress, updateChatBusyState, renderChatUsage, reconcileJob, waitForJob, loadChatList, openChat, showNotice }) {
+export function createJobState({ window, sessionStorage, activeJobs, chatContexts, terminalJobResults, staleChats, getCurrentChatId, getPendingChatId, settingsView, statisticsView, searchView, renderJobProgress, removeJobProgress, updateChatBusyState, renderChatUsage, reconcileJob, waitForJob, loadChatList, openChat, showNotice }) {
   function adoptRunningJob(chat) {
     if (!chat?.job_id || activeJobs.has(chat.job_id)
       || [...activeJobs.values()].some((job) => job.chat_id === chat.id)) return;
@@ -53,7 +53,8 @@ export function createJobState({ window, sessionStorage, activeJobs, chatContext
       }
       const data = await waitForJob(job);
       await loadChatList();
-      if (getCurrentChatId() === data.chat_id && settingsView.hidden && statisticsView.hidden) {
+      if (getCurrentChatId() === data.chat_id && settingsView.hidden && statisticsView.hidden
+          && (searchView?.hidden ?? true)) {
         await openChat(data.chat_id, true);
       } else {
         staleChats.add(data.chat_id);

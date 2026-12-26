@@ -198,6 +198,12 @@ class FakeClient:
             {"value": "default"}, {"value": "opus", "displayName": "Opus Test"},
             {"value": "sonnet"},
             {"value": "opus[1m]"}, {"value": "haiku"},
+        ], "commands": [
+            {"name": "pdf", "description": "Work with\n PDF files"},
+            {"name": "clear", "description": "New session"},
+            {"name": "__internal"}, {"name": "bad name"}, None,
+            {"name": "context", "description": "x" * 500},
+            {"name": "compact"}, {"name": "pdf", "description": "Duplicate"},
         ]}
 
     async def get_context_usage(self):
@@ -541,6 +547,11 @@ class ClaudeProviderTests(unittest.TestCase):
         metadata = self.backend.PROVIDER_REGISTRY.module("claude").session_metadata(chat_id)
         self.assertEqual(metadata, {
             "tools": ["Read"], "slash_commands": ["compact"], "skills": ["review"],
+            "commands": [
+                {"name": "/compact", "description": ""},
+                {"name": "/context", "description": "x" * 160},
+                {"name": "/pdf", "description": "Work with PDF files"},
+            ],
         })
         options = FakeClient.created[0]
         self.assertEqual(options.session_id, chat_id)
@@ -1485,6 +1496,10 @@ class ClaudeProviderTests(unittest.TestCase):
         options = response.json()["model_options"]
         self.assertEqual(options["opus"]["label"], "Opus Test")
         self.assertNotIn("label", options["sonnet"])
+        self.assertEqual(
+            [item["name"] for item in response.json()["commands"]],
+            ["/compact", "/context", "/pdf"],
+        )
         chat_id = self.create_chat()
         FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
         job_id, response = self.send(chat_id, files={"files": ("foto.png", b"\x89PNG")})

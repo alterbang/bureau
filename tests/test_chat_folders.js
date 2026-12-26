@@ -68,7 +68,7 @@ const context = {
     setItem: (key, value) => savedPreferences.set(key, value),
   },
   document: { createElement: (tagName) => new Element(tagName) },
-  createChatListItem: (chat) => ({ chatId: chat.id }),
+  createChatListItem: (chat, folderName) => ({ chatId: chat.id, folderName }),
   chatListView: "history",
   providerSupports: (provider, capability) =>
     !(provider === "studio" && capability === "working_directory"),
@@ -129,6 +129,7 @@ assert.deepEqual(chatListEl.children.map((folder) => folder.children.slice(1).ma
   ["chat-1", "chat-6"], ["chat-2"], ["chat-3"], ["chat-4"], ["chat-5"], ["chat-7", "chat-8"],
 ]);
 assert.equal(chatListEl.children[1].open, true);
+assert.equal(chatListEl.children[0].children[1].folderName, "");
 
 chatListEl.children[0].children[0].listeners.click();
 assert.equal(context.getSelectedFolderCwd(), "/progetti/uno");
@@ -163,6 +164,9 @@ assert.equal(chatListViewOptions[1].attributes["aria-pressed"], "true");
 assert.equal(savedPreferences.get("copilot-chat-list-view-v2"), "history");
 assert.deepEqual(chatListEl.children.map((item) => item.chatId), [
   "chat-1", "chat-2", "chat-3", "chat-4", "chat-5", "chat-6", "chat-7", "chat-8", "received",
+]);
+assert.deepEqual(chatListEl.children.map((item) => item.folderName), [
+  "uno", "due", "uno", "/", "", "UNO", "", "", "uno",
 ]);
 chatListEl.scrollTop = 25;
 context.renderChatList(true);

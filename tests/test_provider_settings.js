@@ -270,7 +270,9 @@ context = {
   const suggestions = element("div");
   const selector = { value: "copilot" };
   const { updateSlashSuggestions } = createSlashSuggestions({
-    input, slashSuggestions: suggestions, document: context.document,
+    window: { ...context.window, matchMedia: () => ({ matches: false }) },
+    input, slashSuggestions: suggestions, slashBtn: element("button"), document: context.document,
+    providerDefinition: () => null,
     canUseMcpMentions: () => false, getCurrentChatId: () => null,
     getPendingChatId: () => null, providerSelect: selector,
     providerSupports: context.providerSupports,
@@ -279,7 +281,9 @@ context = {
     input.value = text;
     input.selectionStart = text.length;
     updateSlashSuggestions();
-    return suggestions.children.map((button) => button.textContent);
+    const list = suggestions.children[0]?.children[0];
+    return (list?.children || []).map(({ children: [name] }) => name.textContent
+      || name.children.map((part) => part.textContent ?? part).join(""));
   }
   assert.deepEqual(slashOptions("/im"), ["/image"]);
   assert.deepEqual(slashOptions("/image "), ["/image low", "/image medium", "/image high"]);

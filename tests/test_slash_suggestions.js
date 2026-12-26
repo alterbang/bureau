@@ -1,0 +1,136 @@
+const assert = require("node:assert/strict");
+
+(async () => {
+const { createSlashSuggestions } = await import("../static/modules/slash-suggestions.js");
+
+class Element {
+  constructor() {
+    this.children = [];
+    this.listeners = {};
+    this.attributes = {};
+    this.style = { setProperty: (name, value) => { this.style[name] = value; } };
+    this.hidden = false;
+    this.textContent = "";
+    this.value = "";
+  }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; this.renders = (this.renders || 0) + 1; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  addEventListener(name, callback) { this.listeners[name] = callback; }
+  setSelectionRange(start) { this.selectionStart = start; }
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+  focus() {}
+}
+
+let mobile = false;
+let provider = "native";
+let chatCommands = null;
+const native = ["compact", "context", "code-review", "review-pr", "init", "usage", "goal", "verify"]
+  .map((name) => ({ name: `/${name}`, description: `About ${name}` }));
+const input = new Element();
+const panel = new Element();
+panel.hidden = true;
+const slashBtn = new Element();
+const { updateSlashSuggestions } = createSlashSuggestions({
+  window: {
+    matchMedia: () => ({ matches: mobile }),
+    bureauI18n: { t: (key, parameters) => (parameters ? `${key}:${parameters.count}` : key) },
+  },
+  document: { createElement: () => new Element() },
+  input, slashSuggestions: panel, slashBtn, autoResize() {},
+  canUseMcpMentions: () => false, getMcpServers: () => [],
+  getCurrentChatId: () => "chat", getCurrentChatProvider: () => provider,
+  getCurrentChatMetadata: () => (chatCommands ? { commands: chatCommands } : {}),
+  getProviderCommands: () => native,
+  getPendingChatId: () => null, getPendingChatProvider: () => null, providerSelect: {},
+  providerSupports: (id, capability) => capability === "native_session_metadata"
+    ? id === "native" : ["working_directory", "git_commands"].includes(capability),
+  providerDefinition: () => ({ short_label: "Native", mono_icon: "/icon" }),
+});
+
+const rows = () => panel.children[0].children[0].children;
+const names = () => rows().map(({ children: [name] }) => name.textContent
+  || name.children.map((part) => part.textContent ?? part).join(""));
+const more = () => panel.children[0].children[1];
+const tabs = () => panel.children[1].children;
+const activeTab = () => tabs().findIndex((tab) => tab.attributes["aria-pressed"] === "true");
+function type(value) {
+  input.value = value;
+  input.selectionStart = value.length;
+  input.listeners.input();
+}
+
+// Bureau comes first; the provider tab is capped until expanded.
+type("/");
+assert.equal(activeTab(), 0);
+assert.deepEqual(names(), ["/git", "/cwd", "/badge", "/bureau", "/autoname", "/help"]);
+tabs()[1].listeners.click();
+assert.equal(activeTab(), 1);
+assert.equal(rows().length, 6);
+assert.equal(more().textContent, "chat.commands.more:2");
+more().listeners.click();
+assert.equal(rows().length, 8);
+
+// A background refresh keeps the same nodes, hence scrolling and focus.
+const renders = panel.renders;
+updateSlashSuggestions();
+assert.equal(panel.renders, renders);
+
+// Prefix matches come first and select their tab, unless the user picks another.
+tabs()[0].listeners.click();
+type("/re");
+assert.equal(activeTab(), 1);
+assert.deepEqual(names(), ["/review-pr", "/code-review"]);
+tabs()[0].listeners.click();
+assert.deepEqual(names(), ["/bureau"]);
+type("/comp");
+assert.deepEqual(names(), ["/compact"]);
+assert.equal(tabs()[0].disabled, true);
+rows()[0].listeners.click();
+assert.equal(input.value, "/compact ");
+assert.equal(panel.hidden, true);
+type("/unknown");
+assert.equal(panel.hidden, true);
+
+// The button browses without editing the draft, which becomes the argument.
+type("check auth");
+assert.equal(panel.hidden, true);
+slashBtn.listeners.click();
+assert.equal(input.value, "check auth");
+assert.equal(slashBtn.attributes["aria-expanded"], "true");
+slashBtn.listeners.click();
+assert.equal(panel.hidden, true);
+slashBtn.listeners.click();
+tabs()[1].listeners.click();
+rows()[2].listeners.click();
+assert.equal(input.value, "/code-review check auth");
+assert.equal(panel.hidden, true);
+
+// Escape stays effective across refreshes and ends with the next edit.
+type("/");
+let prevented = false;
+input.listeners.keydown({ key: "Escape", preventDefault() { prevented = true; } });
+updateSlashSuggestions();
+assert.equal(prevented, true);
+assert.equal(panel.hidden, true);
+type("/h");
+assert.equal(panel.hidden, false);
+
+mobile = true;
+type("/");
+tabs()[0].listeners.click();
+assert.equal(rows().length, 4);
+assert.equal(more().textContent, "chat.commands.more:2");
+
+// Commands reported by the chat replace the provider catalog.
+chatCommands = [{ name: "/project-skill", description: "" }, { name: "invalid" }];
+type("/project");
+assert.deepEqual(names(), ["/project-skill"]);
+
+// Providers without native commands show no tabs.
+provider = "plain";
+type("/");
+assert.equal(panel.children.length, 1);
+console.log("slash suggestions ok");
+})().catch((error) => { console.error(error); process.exitCode = 1; });

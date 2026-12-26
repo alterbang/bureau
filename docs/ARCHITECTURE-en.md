@@ -186,6 +186,18 @@ Copilot index reuses title, dates, and model until the size or mtime of
 `events.jsonl` or `workspace.yaml` changes. `GET /api/chats` includes cwd
 and the active `job_id`, allowing another tab or a reload to adopt the job.
 
+`searchindex.db` is the searchable copy of titles, user messages, replies and
+plans of the listed chats, in plain text and separate from `bureau.db`. It is
+not a history source: it can be deleted while the service is stopped and is
+rebuilt. `POST /api/chats/search` queries the index and, at most every 10
+seconds, starts a thread that rereads only sessions whose `last_message_at`
+changed; running chats already indexed wait for the job to end. Unreadable
+chats are retried only after a change or a restart. The stored position is the
+index in the `GET /api/chats/<chat_id>` response, which the frontend uses to
+reach the message: when changing the history projection or the indexed roles,
+increase `INDEX_VERSION`. The sidebar list and indexing share a lock, because
+providers may keep a write transaction open while reading files.
+
 Copilot lists native sessions with `list_sessions()` and reads
 `session-state/<id>/events.jsonl` unless the transcript is missing or a
 turn is active, in which case it uses `get_events()`. Sessions created
@@ -197,6 +209,11 @@ outside Bureau are resumed as native sessions. Titles remain in
 ### Local commands
 
 `/help`, `/cwd`, `/git`, and `/autoname` use `/api/command`.
+
+Native provider commands reach the selector already filtered and ordered in
+the `commands` field: from chat metadata after a turn, otherwise from the model
+catalog. Claude's selection is in `providers/claude/commands.py`; `/clear` is
+excluded because it changes the session ID and the turn would be rejected.
 
 #### Session copy
 

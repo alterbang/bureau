@@ -546,6 +546,7 @@ class ClaudeProvider:
             "models": models,
             "reasoning_available": True,
             "model_options": options,
+            "commands": self.manager.commands,
         }
 
     def validate_reasoning_effort(self, effort):
