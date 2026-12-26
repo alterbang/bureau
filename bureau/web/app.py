@@ -156,6 +156,7 @@ def create_app(config: Config) -> FastAPI:
         try:
             runtime = await anyio.to_thread.run_sync(initialize_runtime, config, app, host)
             app.state.runtime = runtime
+            app.state.close_event_streams = runtime.JOB_EVENT_HUB.close
             yield
         finally:
             with anyio.CancelScope(shield=True):

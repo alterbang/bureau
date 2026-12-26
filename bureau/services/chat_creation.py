@@ -48,12 +48,32 @@ class ChatCreationService:
             return {
                 "error": localized_message("api.chat.invalidSourceChat"),
             }, 400
-        working_directory = (
-            self.chat_working_directory(db, source_chat_id)
-            if source_chat_id else str(self.cwd())
-        )
-        if not Path(working_directory).is_dir():
-            working_directory = str(self.cwd())
+        if isinstance(data, dict) and "cwd" in data:
+            requested_directory = data["cwd"]
+            if (
+                not isinstance(requested_directory, str)
+                or not requested_directory.strip()
+                or len(requested_directory) > 4096
+                or "\x00" in requested_directory
+            ):
+                return {"error": localized_message("command.cwd.invalid")}, 400
+            try:
+                path = Path(requested_directory.strip())
+                if not path.is_absolute():
+                    return {"error": localized_message("command.cwd.invalid")}, 400
+                path = path.resolve(strict=True)
+            except (OSError, RuntimeError, ValueError):
+                return {"error": localized_message("command.cwd.inaccessible")}, 400
+            if not path.is_dir():
+                return {"error": localized_message("command.cwd.notDirectory")}, 400
+            working_directory = str(path)
+        else:
+            working_directory = (
+                self.chat_working_directory(db, source_chat_id)
+                if source_chat_id else str(self.cwd())
+            )
+            if not Path(working_directory).is_dir():
+                working_directory = str(self.cwd())
         now = self.now().isoformat()
         module = self.provider_registry.module(provider)
         if module:

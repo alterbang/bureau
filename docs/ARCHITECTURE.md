@@ -965,7 +965,9 @@ Uvicorn è l'unico server, identico su Linux e Windows: un processo, un solo
 listener HTTPS sulla porta configurata, senza porta HTTP di ripiego o header proxy
 fidati. Un problema TLS o di bind interrompe l'avvio con esito non zero;
 l'access log Uvicorn è disattivato per evitare duplicati e `bureau.access`
-registra richieste e status. `SessionMiddleware` usa `bureau_secret` e cookie
+registra richieste e status. Allo spegnimento gli stream SSE dei job si chiudono
+prima dell'attesa di Uvicorn, altrimenti una pagina aperta la prolungherebbe
+fino al limite di 10 secondi, che resta per i client irraggiungibili. `SessionMiddleware` usa `bureau_secret` e cookie
 firmati Secure, HttpOnly e SameSite=Lax.
 
 Su Windows Uvicorn usa il loop di `bureau/services/windows_loop.py`: il

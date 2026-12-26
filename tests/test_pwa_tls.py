@@ -1,6 +1,7 @@
 import isolated_env
 import asyncio
 import ipaddress
+import json
 import os
 import socket
 import ssl
@@ -328,6 +329,7 @@ class PwaTlsTests(unittest.TestCase):
         server = build_https_server(app, tls_dir, 0)
         server.config.host = "127.0.0.1"
         result_codes = []
+        events = None
 
         def listen():
             result_codes.append(start_https_listener(app, tls_dir, 0))
@@ -353,9 +355,25 @@ class PwaTlsTests(unittest.TestCase):
                     urllib.request.urlopen(url, context=context, timeout=3)
                 self.assertEqual(result.exception.code, 401)
                 result.exception.close()
+                login = urllib.request.urlopen(urllib.request.Request(
+                    f"https://127.0.0.1:{port}/api/login", method="POST",
+                    data=json.dumps({"password": isolated_env.TEST_PASSWORD}).encode(),
+                    headers={"Content-Type": "application/json"},
+                ), context=context, timeout=3)
+                with login:
+                    cookie = login.headers["Set-Cookie"].split(";", 1)[0]
+                # An open browser page must not hold the restart.
+                events = urllib.request.urlopen(urllib.request.Request(
+                    f"https://127.0.0.1:{port}/api/chat/events", headers={"Cookie": cookie},
+                ), context=context, timeout=10)
+                self.addCleanup(events.close)
+                self.assertIn(b"id: ", events.readline())
             finally:
                 if server.started:
                     app.state.request_shutdown(1)
+                    if events is not None:
+                        # Read through EOF, as a browser does, to finish TLS shutdown.
+                        events.read()
                 else:
                     server.should_exit = True
                 worker.join(timeout=5)

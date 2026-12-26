@@ -13,7 +13,17 @@ export function restoreChatListView({ localStorage, showNotice, window }) {
 }
 
 export function createChatList({ chatListEl, chatListViewOptions, localStorage, showNotice, window, document, getChatListView, setChatListViewValue, getListedChats, getCurrentChatId, renderChatHeaderTitle, createChatListItem, providerSupports, providerDisplayName }) {
+  let selectedFolder = null;
+
+  function clearSelectedFolder() {
+    selectedFolder = null;
+    for (const summary of chatListEl.querySelectorAll(".chat-folder > summary")) {
+      summary.classList.remove("selected");
+    }
+  }
+
   function setChatListView(view, persist = true) {
+    if (view !== "folders") clearSelectedFolder();
     setChatListViewValue(view);
     for (const option of chatListViewOptions) {
       option.setAttribute("aria-pressed", String(option.dataset.chatListView === view));
@@ -132,7 +142,16 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
           provider: providerDisplayName(chats[0].provider),
         })
         : cwd || window.bureauI18n.t("chat.folder.noDirectoryTitle");
-      if (destinationPick && !noWorkingDirectory && cwd) makeDestinationFolder(summary, cwd);
+      if (destinationPick && !noWorkingDirectory && cwd) {
+        makeDestinationFolder(summary, cwd);
+      } else if (!destinationPick) {
+        if (selectedFolder?.key === key) summary.classList.add("selected");
+        summary.addEventListener("click", () => {
+          clearSelectedFolder();
+          selectedFolder = !noWorkingDirectory && cwd ? { key, cwd } : null;
+          if (selectedFolder) summary.classList.add("selected");
+        });
+      }
       folder.appendChild(summary);
       appendChatListItems(folder, chats, key, olderState);
       chatListEl.appendChild(folder);
@@ -160,5 +179,9 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
     for (const chat of olderChats) group.appendChild(createChatListItem(chat));
     container.appendChild(group);
   }
-  return { setChatListView, renderChatList, pickCopyDestination };
+  return {
+    setChatListView, renderChatList, pickCopyDestination,
+    getSelectedFolderCwd: () => selectedFolder?.cwd || null,
+    clearSelectedFolder,
+  };
 }

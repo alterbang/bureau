@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 
 class Element {
   constructor(tagName) {
@@ -12,7 +13,10 @@ class Element {
     this.open = false;
     this.dataset = {};
     this.listeners = {};
-    this.classList = { names: new Set(), add(n) { this.names.add(n); }, has(n) { return this.names.has(n); } };
+    this.classList = {
+      names: new Set(), add(n) { this.names.add(n); },
+      remove(n) { this.names.delete(n); }, has(n) { return this.names.has(n); },
+    };
   }
   appendChild(child) { this.children.push(child); }
   append(...children) { this.children.push(...children); }
@@ -26,6 +30,10 @@ const chatListEl = {
   appendChild(child) { this.children.push(child); },
   querySelector() { return null; },
   querySelectorAll(selector) {
+    if (selector === ".chat-folder > summary") {
+      return this.children.filter((child) => child.className === "chat-folder")
+        .map((folder) => folder.children[0]);
+    }
     const className = selector.slice(1);
     const descendants = (children) => children.flatMap((child) => [
       ...(child.className === className ? [child] : []),
@@ -122,6 +130,21 @@ assert.deepEqual(chatListEl.children.map((folder) => folder.children.slice(1).ma
 ]);
 assert.equal(chatListEl.children[1].open, true);
 
+chatListEl.children[0].children[0].listeners.click();
+assert.equal(context.getSelectedFolderCwd(), "/progetti/uno");
+assert.equal(chatListEl.children[0].children[0].classList.has("selected"), true);
+chatListEl.children[2].children[0].listeners.click();
+assert.equal(context.getSelectedFolderCwd(), "/altro/uno/");
+assert.equal(chatListEl.children[0].children[0].classList.has("selected"), false);
+context.renderChatList(true);
+assert.equal(chatListEl.children[2].children[0].classList.has("selected"), true);
+chatListEl.children[5].children[0].listeners.click();
+assert.equal(context.getSelectedFolderCwd(), null);
+chatListEl.children[0].children[0].listeners.click();
+context.clearSelectedFolder();
+assert.equal(context.getSelectedFolderCwd(), null);
+assert.equal(chatListEl.children[0].children[0].classList.has("selected"), false);
+
 chatListEl.children[0].open = true;
 chatListEl.children[1].open = false;
 chatListEl.scrollTop = 40;
@@ -134,6 +157,7 @@ assert.deepEqual(chatListEl.children[0].children.slice(1).map((item) => item.cha
   ["chat-1", "chat-6", "received"]);
 
 context.setChatListView("history");
+assert.equal(context.getSelectedFolderCwd(), null);
 assert.equal(chatListViewOptions[0].attributes["aria-pressed"], "false");
 assert.equal(chatListViewOptions[1].attributes["aria-pressed"], "true");
 assert.equal(savedPreferences.get("copilot-chat-list-view-v2"), "history");
@@ -282,6 +306,39 @@ assert.equal(await first, null);
 banner().children[2].listeners.click();
 await second;
 assert.equal(picks.pop(), null);
+
+context.setChatListView("folders");
+chatListEl.children[1].children[0].listeners.click();
+const app = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
+const creation = app.slice(app.indexOf("async function createNewChat("),
+  app.indexOf("\ninitializePermissionMode(", app.indexOf("async function createNewChat(")));
+const handler = app.slice(app.indexOf('newChatBtn.addEventListener("click"'),
+  app.indexOf('\nlogoutBtn.addEventListener("click"'));
+const requests = [];
+let newChatHandler;
+const browser = {
+  chatOpenRequest: 0, currentChatId: "active-chat", pendingChatId: null,
+  chatProviders: new Map([["active-chat", "copilot"]]),
+  pendingChatProvider: "copilot", lastPermissionMode: "agent",
+  providerAvailability: { copilot: true }, providerSelect: { value: "copilot" },
+  providerSupports: () => true,
+  getSelectedFolderCwd: context.getSelectedFolderCwd,
+  defaultProviderMode: () => "agent",
+  storeVisibleJobState() {}, showNotice() {}, setModeSelection() {}, setProviderControls() {},
+  window: context.window,
+  fetch: async (_url, options) => {
+    requests.push(JSON.parse(options.body));
+    return { ok: false };
+  },
+  readApiResponse: async () => ({ error: "test" }),
+  newChatBtn: { addEventListener(_event, callback) { newChatHandler = callback; } },
+};
+vm.runInNewContext(`${creation}\n${handler}`, browser);
+await newChatHandler();
+assert.deepEqual(requests.pop(), { provider: "copilot", cwd: "/progetti/due" });
+context.clearSelectedFolder();
+await newChatHandler();
+assert.deepEqual(requests.pop(), { provider: "copilot", source_chat_id: "active-chat" });
 
 console.log("Sidebar: cronologia, raggruppamento per cwd e chat fissate");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -5,7 +5,7 @@ const path = require("node:path");
 const html = fs.readFileSync(path.join(__dirname, "../static/index.html"), "utf8");
 assert.match(html, /<div class="settings-grid">\s*<section class="settings-card" aria-labelledby="restartSettingsTitle">/);
 
-async function scenario(responses, busy = false, confirm = true, runningJob = false) {
+async function scenario(responses, busy = false, confirm = true, runningJob = false, onFetch = () => {}) {
   const { initializeServiceRestart } = await import("../static/modules/service-restart.js");
   let click;
   let reloads = 0;
@@ -35,6 +35,7 @@ async function scenario(responses, busy = false, confirm = true, runningJob = fa
     clearTimeout,
     readApiResponse: async (response) => response.data,
     fetch: async () => {
+      onFetch(calls);
       const next = responses[calls++];
       if (next instanceof Error) throw next;
       assert(next, "Richiesta inattesa");
@@ -58,6 +59,22 @@ async function scenario(responses, busy = false, confirm = true, runningJob = fa
     success: false, pending: true,
   }]);
   assert.equal(success.isServiceRestarting(), true, "Suppression lasts through the page reload");
+  // The phone suspends the page for five minutes while the service restarts.
+  const realNow = Date.now;
+  let offset = 0;
+  Date.now = () => realNow() + offset;
+  try {
+    const suspended = await scenario([old, accepted, new TypeError("Suspended"), ready],
+      false, true, false, (call) => { if (call === 2) offset += 300000; });
+    assert.equal(suspended.reloads, 1);
+    const failing = Array.from({ length: 20 }, () => new TypeError("Offline"));
+    const expired = await scenario([old, accepted, ...failing],
+      false, true, false, (call) => { if (call >= 2) offset += 4500; });
+    assert.equal(expired.reloads, 0);
+    assert.equal(expired.notices.at(-1).pending, false);
+  } finally {
+    Date.now = realNow;
+  }
   const lostResponse = await scenario([old, new TypeError("Connection closed"), ready]);
   assert.equal(lostResponse.reloads, 1);
   const rejected = await scenario([old, { ok: false, status: 409,

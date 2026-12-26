@@ -1480,6 +1480,23 @@ class SdkRunnerTests(SdkRunnerTestCase):
         )
         self.assertEqual(history[0]["content"], prompt)
 
+    def test_chat_list_replaces_title_taken_from_badge_message(self):
+        from bureau.core.badge_command import badge_prompt
+        prompt = badge_prompt("/opt/bureau/docs/awareness.md")
+        chats = [
+            {"id": str(uuid.uuid4()), "title": title, "last_message_at": TIMESTAMP}
+            for title in (prompt, prompt[:60], "Bureau badge: idee")
+        ]
+        module = self.backend.PROVIDER_REGISTRY.module("copilot")
+        with (patch.object(module, "available", return_value=True),
+              patch.object(module, "list_chats", return_value=chats)):
+            listed = self.browser.get("/api/chats").json()
+        titles = {chat["id"]: chat["title"] for chat in listed}
+        self.assertEqual(
+            [titles[chat["id"]] for chat in chats],
+            ["Bureau badge", "Bureau badge", "Bureau badge: idee"],
+        )
+
     def test_message_title_is_shortened_at_a_word(self):
         from bureau.core.badge_command import message_title
         self.assertEqual(message_title("  uno\n due "), "uno due")

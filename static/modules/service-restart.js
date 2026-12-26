@@ -43,8 +43,11 @@ export function initializeServiceRestart({
       } finally {
         clearTimeout(timeout);
       }
-      const deadline = Date.now() + 60000;
-      while (Date.now() < deadline) {
+      // Browsers suspend background pages: count each attempt for at most its
+      // own duration, so returning to the page resumes the checks.
+      let waited = 0;
+      while (waited < 60000) {
+        const started = Date.now();
         await new Promise((resolve) => setTimeout(resolve, 1500));
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 3000);
@@ -61,6 +64,7 @@ export function initializeServiceRestart({
         } finally {
           clearTimeout(timeout);
         }
+        waited += Math.min(Date.now() - started, 4500);
       }
       throw new Error(window.bureauI18n.t("service.restart.notConfirmed"));
     } catch (err) {

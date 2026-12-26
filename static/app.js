@@ -598,7 +598,7 @@ document.getElementById("claudeTurnSettingsForm").addEventListener("submit", asy
   }
 });
 
-async function createNewChat(provider, mode) {
+async function createNewChat(provider, mode, cwd = null) {
   chatOpenRequest += 1;
   storeVisibleJobState();
   // La chat aperta indica al server la directory da ereditare.
@@ -607,8 +607,8 @@ async function createNewChat(provider, mode) {
     const res = await fetch("/api/new-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Bureau-Request": "1" },
-      body: JSON.stringify(sourceChatId ? { provider, source_chat_id: sourceChatId }
-        : { provider }),
+      body: JSON.stringify(cwd ? { provider, cwd }
+        : sourceChatId ? { provider, source_chat_id: sourceChatId } : { provider }),
     });
     const data = await readApiResponse(res);
     if (!res.ok) {
@@ -624,6 +624,7 @@ async function createNewChat(provider, mode) {
       showNotice(window.bureauI18n.t("chat.error.missingId"));
       return false;
     }
+    clearSelectedFolder();
     pendingChatId = data.chat_id;
     pendingChatProvider = provider;
     currentChatProvider = provider;
@@ -884,7 +885,7 @@ for (const option of chatListViewOptions) {
 }
 
 let chatActions = null;
-const { setChatListView, renderChatList, pickCopyDestination } = createChatList({
+const { setChatListView, renderChatList, pickCopyDestination, getSelectedFolderCwd, clearSelectedFolder } = createChatList({
   chatListEl, chatListViewOptions, localStorage, showNotice, window, document,
   getChatListView: () => chatListView, setChatListViewValue: (view) => { chatListView = view; },
   getListedChats: () => listedChats, getCurrentChatId: () => currentChatId,
@@ -1050,6 +1051,7 @@ async function openChat(chatId, refresh = false) {
   if (currentChatId && currentChatId !== chatId) {
     clearTransientClaudeUsage(currentChatId);
   }
+  if (!refresh) clearSelectedFolder();
   pendingChatId = null;
   currentChatId = chatId;
   clearBranchNotice();
@@ -1477,7 +1479,9 @@ newChatBtn.addEventListener("click", async () => {
   if (!providerAvailability?.[providerSelect.value]) return;
   chatOpenRequest += 1;
   const mode = defaultProviderMode(providerSelect.value);
-  await createNewChat(providerSelect.value, mode);
+  const cwd = providerSupports(providerSelect.value, "working_directory")
+    ? getSelectedFolderCwd() : null;
+  await createNewChat(providerSelect.value, mode, cwd);
 });
 
 logoutBtn.addEventListener("click", async () => {
