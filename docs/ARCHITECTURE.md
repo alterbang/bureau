@@ -848,6 +848,11 @@ Bureau; il job passa a `observed` solo quando il CLI riporta quel messaggio
 (`replay-user-messages`, attivo in tutte le modalità). Gli steering senza eco
 entro la fine del turno diventano `uncertain`, senza retry.
 
+La coda Claude usa `chat_queue` e lo stesso dispatcher (capability `queue`): il
+modulo crea lo snapshot (`queue_settings`) e la richiesta (`queued_request`).
+L'eco del prompt porta l'elemento a `sent`. Con un piano in attesa la coda resta
+ferma e riparte dopo l'annullamento o al termine del turno approvato.
+
 Gli allegati Claude sono immagini PNG, JPEG, GIF, WebP e PDF, inviati come
 blocchi `image` o `document`; gli altri binari sono rifiutati esplicitamente.
 

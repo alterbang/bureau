@@ -8,6 +8,7 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
   let dismissed = false;
   let expanded = false;
   let pinned = false;
+  let editingCommand = false;
   let context = null;
   let rendered = null;
 
@@ -23,6 +24,13 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
     return JSON.stringify([
       input.value, getCurrentChatId(), getPendingChatId(), activeProvider(),
     ]);
+  }
+
+  // The command may precede a draft: only its own token is being searched.
+  function isEditingCommand() {
+    const command = input.value.match(/^\s*\/\S*/)?.[0];
+    return Boolean(command)
+      && (command.length === input.value.length || input.selectionStart <= command.length);
   }
 
   function bureauCommands(provider) {
@@ -60,7 +68,7 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
       }
     }
     return commands?.filter((command) => command.toLowerCase().startsWith(value.toLowerCase()))
-      .map((command) => ({ value: command, description: "" })) || null;
+      .map((command) => ({ value: command, description: "", nested: true })) || null;
   }
 
   function search(commands, query) {
@@ -139,7 +147,7 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
     }
     button.addEventListener("click", () => {
       if (row.mention) insertMention(row.mention);
-      else insertCommand(row.value);
+      else insertCommand(row);
     });
     return button;
   }
@@ -189,10 +197,10 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
     updateSlashSuggestions();
   }
 
-  function insertCommand(command) {
-    const text = input.value.trim();
-    // Text written before opening the selector becomes the command's argument.
-    input.value = text && !text.startsWith("/") ? `${command.trim()} ${text}` : command;
+  function insertCommand(row) {
+    // Text already written after the slash becomes the command's argument.
+    const text = row.nested ? "" : input.value.trim().replace(/^\/\S*\s*/, "");
+    input.value = text ? `${row.value.trim()} ${text}` : row.value;
     input.setSelectionRange(input.value.length, input.value.length);
     input.focus();
     autoResize();
@@ -209,6 +217,8 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
     if (currentContext !== context) {
       context = currentContext;
       opened = dismissed = expanded = pinned = false;
+      // Sampled on edits only, so a background refresh cannot open the panel.
+      editingCommand = isEditingCommand();
     }
     if (dismissed) {
       hide();
@@ -232,12 +242,11 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
       render({ rows: nested });
       return;
     }
-    const typed = /^\/\S*$/.test(value) && !nested;
-    if (!typed && !opened) {
+    if (!editingCommand && !opened) {
       hide();
       return;
     }
-    const query = typed ? value.slice(1).toLowerCase() : "";
+    const query = editingCommand ? value.match(/^\/(\S*)/)[1].toLowerCase() : "";
     const native = nativeCommands(provider);
     const matches = {
       bureau: search(bureauCommands(provider), query), provider: search(native, query),
@@ -271,6 +280,18 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
 
   function toggle() {
     const show = slashSuggestions.hidden;
+    const text = input.value.trimStart();
+    if (show) {
+      // Typing right after the slash filters the list.
+      if (!text.startsWith("/")) input.value = text ? `/ ${text}` : "/";
+      const caret = input.value.match(/^\s*\/\S*/)[0].length;
+      input.focus();
+      input.setSelectionRange(caret, caret);
+    } else if (/^\/(?:\s|$)/.test(text)) {
+      input.value = text.slice(1).trimStart();
+    }
+    autoResize();
+    editingCommand = isEditingCommand();
     context = contextKey();
     opened = show;
     dismissed = !show;

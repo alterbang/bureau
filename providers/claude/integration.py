@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import uuid
 from contextlib import aclosing
 from importlib.metadata import PackageNotFoundError
@@ -489,6 +490,11 @@ class ClaudeProvider:
             "UPDATE chat_jobs SET abort_state = 'requested' WHERE id = ? AND status = 'running'",
             (job_id,),
         )
+        db.execute(
+            "UPDATE chat_queue SET status = 'cancelled', updated_at = ? "
+            "WHERE chat_id = ? AND status IN ('queued', 'paused')",
+            (time.time(), row["chat_id"]),
+        )
         db.commit()
         try:
             self.manager.run(lambda: self.manager.interrupt(job_id),
@@ -760,6 +766,31 @@ class ClaudeProvider:
                     yield event
 
         return self.start_chat_job(data, chat_id, events, attachments, request)
+
+    def queue_settings(self, db, chat_id, model):
+        """JSON snapshot of the settings a queued message will run with."""
+        row = db.execute(
+            "SELECT mode, working_directory, reasoning_effort, claude_turn_settings "
+            "FROM chats WHERE id = ?", (chat_id,),
+        ).fetchone()
+        return {
+            "model": model, "mode": row["mode"],
+            "working_directory": row["working_directory"] or self.working_directory(),
+            "servers": (self.mcp_servers(self.selected_mcp_servers(db, chat_id))
+                        if row["mode"] != "ask" else ()),
+            "reasoning_effort": row["reasoning_effort"],
+            "turn_settings": json.loads(row["claude_turn_settings"] or "{}"),
+        }
+
+    def queued_request(self, chat_id, settings):
+        return ClaudeChatRequest(
+            chat_id=chat_id, is_new=self.session_file(chat_id) is None,
+            model=settings["model"], mode=settings["mode"],
+            working_directory=settings["working_directory"],
+            servers=tuple(tuple(server) for server in settings["servers"]),
+            reasoning_effort=settings["reasoning_effort"],
+            turn_settings=settings["turn_settings"],
+        )
 
     def approve_plan(self, data, db, row, chat_id):
         if data.get("async") is not True:

@@ -907,7 +907,7 @@
   "api.job.serviceRestarting": "Servizio in riavvio, attendi prima di inviare",
   "api.job.rewindSessionBlocked": "Sessione bloccata da un rewind non riconciliato",
   "api.queue.invalidSession": "Sessione non valida",
-  "api.queue.sdkOnly": "Accodamento disponibile solo con Copilot SDK",
+  "api.queue.sdkOnly": "Accodamento non disponibile per questo provider",
   "api.queue.invalidMessage": "Messaggio in coda non valido",
   "api.queue.activeJobRequired": "Serve un lavoro attivo per accodare un messaggio",
   "api.queue.requestIdMessageConflict": "ID richiesta già usato con un messaggio diverso",

@@ -682,6 +682,11 @@ The usual path is `queued -> dispatching -> sent -> completed`, with
 `cancelled`, `failed`, `uncertain`, and `paused` as alternatives.
 `GET /api/chats/<id>/queue` restores the queue after reload.
 
+Claude shares `chat_queue` and the dispatcher through the `queue` capability:
+its module builds the snapshot (`queue_settings`) and the request
+(`queued_request`), and the prompt echo marks the entry `sent`. A pending plan
+holds the queue until it is cancelled or the approved turn completes.
+
 ### Claude provider
 
 `chats.provider = 'claude'` identifies Claude chats, which never fall back
