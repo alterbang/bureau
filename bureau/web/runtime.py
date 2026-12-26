@@ -2959,6 +2959,9 @@ def chat_listing_service():
             get_db=get_db,
             provider_registry=PROVIDER_REGISTRY,
             refresh_job=refresh_job,
+            badge_title=lambda db: LOCALE_SERVICE.translate(
+                "chat.badge.title", current_language(db),
+            ),
             logger=LOGGER,
         )
         COMPONENTS["bureau.chat_listing"] = service

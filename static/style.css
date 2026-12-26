@@ -1140,6 +1140,7 @@ html[data-light="true"] .chat-notice:has(> .is-pending) { --notice-color: var(--
 }
 .chat-folder[open] > summary::before, .chat-older[open] > summary::before { transform: rotate(45deg); }
 .chat-folder > summary:hover, .chat-older > summary:hover { background: var(--control-hover); }
+.chat-folder > summary.selected { background: var(--control-hover); }
 .chat-folder:has(.chat-item.active) > summary { font-weight: 600; }
 .chat-folder > .chat-older { margin-left: 8px; }
 .chat-folder .chat-item, .chat-older .chat-item { margin-left: 8px; }

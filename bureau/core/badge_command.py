@@ -34,6 +34,13 @@ def badge_display(text):
     return "/badge" if _PROMPT.fullmatch(text.strip()) else text
 
 
+def is_badge_title(title):
+    """Match native titles taken from the badge message, even if truncated."""
+    return isinstance(title, str) and title.startswith(
+        "Bureau badge: I'm using you through Bureau",
+    )
+
+
 def message_title(message, limit=60):
     """Build a chat title from the start of a message, without a model call."""
     title = re.sub(r"[\s\x00-\x1f\x7f]+", " ", message).strip()

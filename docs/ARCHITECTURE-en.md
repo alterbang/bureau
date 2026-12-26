@@ -816,7 +816,9 @@ UTF-8 and runtime-written files use LF.
 Uvicorn is the sole server on Linux and Windows: one process, one HTTPS
 listener on the configured port, no fallback HTTP port, and no trusted
 proxy headers. TLS or bind failure stops startup with nonzero status.
-Uvicorn's access log is disabled in favor of `bureau.access`.
+Uvicorn's access log is disabled in favor of `bureau.access`. Shutdown
+closes job SSE streams before Uvicorn's graceful wait, which an open page
+would otherwise hold for its full 10 seconds; unreachable clients still can.
 `SessionMiddleware` uses `bureau_secret` and Secure, HttpOnly,
 SameSite=Lax signed cookies. The service worker is network-only: it does
 not cache APIs, credentials, or conversations.

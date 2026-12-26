@@ -609,6 +609,7 @@
   "chat.badge.image": "Bureau badge handed to the agent",
   "chat.badge.start": "Start session in the Bureau",
   "chat.badge.syntax": "Use /badge or /bureau on its own, without text or attachments.",
+  "chat.badge.title": "Bureau badge",
   "chat.badge.unsupported": "This provider does not support /badge or /bureau.",
   "chat.image.command.busy": "Wait for the current turn to finish before sending /image.",
   "chat.image.command.mode": "Use Agent or Autopilot to send /image.",
