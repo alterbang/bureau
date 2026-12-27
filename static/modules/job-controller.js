@@ -67,6 +67,10 @@ export function createJobController({ window, jobFetch, showNotice, clearJob, re
     job.progress = {
       content: data.progress?.content || "",
       tools: (data.progress?.tools || []).map(toolActivityName),
+      // Parallel to tools: subagents are shown under the call that started them.
+      toolCallIds: (data.progress?.tools || []).map((tool) => tool?.data?.toolCallId || null),
+      tasks: Array.isArray(data.progress?.tasks) ? data.progress.tasks : [],
+      subagents: Array.isArray(data.progress?.subagents) ? data.progress.subagents : [],
       thoughts: Array.isArray(data.progress?.thoughts) ? data.progress.thoughts : [],
       images: Array.isArray(data.progress?.images) ? data.progress.images : [],
       model: typeof data.progress?.model === "string" ? data.progress.model : "",

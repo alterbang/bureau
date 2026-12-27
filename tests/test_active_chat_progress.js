@@ -38,6 +38,7 @@ class Element {
     this.textContentUpdates += 1;
   }
   append(...children) { this.children.push(...children); }
+  appendChild(child) { this.append(child); return child; }
   insertBefore(element, reference) {
     const existing = this.children.indexOf(element);
     if (existing >= 0) this.children.splice(existing, 1);
@@ -134,7 +135,8 @@ const context = {
     removeItem(key) { this.values.delete(key); },
   },
   updateChatBusyState() {},
-  providerSupports: (provider, capability) => provider === "copilot" && capability === "abort",
+  providerSupports: (provider, capability) => (provider === "copilot" && capability === "abort")
+    || (provider === "claude" && capability === "background_tasks"),
   renderChatUsage() {},
   renderMarkdown: (text) => text.replace(
     "**formatted thought**", "<strong>formatted thought</strong>",
@@ -373,6 +375,38 @@ context.renderJobProgress(adoptedJob);
 context.renderJobProgress(adoptedJob);
 assert.equal(messagesEl.children.filter((element) =>
   element.dataset.fetchImage === adoptedJob.progress.images[0].image_url).length, 1);
+
+// Task e subagent restano visibili durante il turno, sotto lo strumento che li ha avviati.
+adoptedJob.runner = "claude";
+Object.assign(adoptedJob.progress, {
+  tools: ["Agent: verifica", "Bash: attesa"], toolCallIds: ["tool-1", null],
+  subagents: [{ parent_tool_use_id: "tool-1", agent_id: "agent-1", content: "Controllo" }],
+  tasks: [
+    { task_id: "task-1", description: "Verifica", status: "running", last_tool_name: "Bash" },
+    { task_id: "task-2", description: "Attesa", status: "completed" },
+  ],
+});
+context.renderJobProgress(adoptedJob);
+const activityContent = activity.querySelector(".activity-content");
+assert.deepEqual(activityContent.children.map((entry) => entry.className), [
+  "tool-activity", "claude-subagent", "tool-activity",
+  "tool-activity claude-task-activity", "tool-activity claude-task-activity",
+]);
+assert.deepEqual(activityContent.children.slice(3).map((row) => row.children.length), [2, 1]);
+assert.equal(activityContent.children[3].children[0].textContent, "Verifica · Bash");
+let subagentDetails = activityContent.children[1];
+assert.equal(subagentDetails.children[1].textContent, "Controllo");
+assert.equal(subagentDetails.open, false);
+subagentDetails.open = true;
+adoptedJob.progress.subagents = [{ ...adoptedJob.progress.subagents[0], content: "Controllo finito" }];
+context.renderJobProgress(adoptedJob);
+subagentDetails = activityContent.children[1];
+assert.equal(subagentDetails.children[1].textContent, "Controllo finito");
+assert.equal(subagentDetails.open, true);
+context.rememberJob(adoptedJob);
+const storedAdopted = JSON.parse(context.sessionStorage.values.get("copilot-pending-jobs"))
+  .find((item) => item.id === "job-c");
+assert.deepEqual(storedAdopted.progress.toolCallIds, ["tool-1", null]);
 
 console.log("Progressi chat: cambio chat e adozione di job attivi ripristinano spinner e tool");
 }

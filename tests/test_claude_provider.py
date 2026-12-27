@@ -167,6 +167,8 @@ class FakeOptions:
 
 class FakeClient:
     script = []
+    # Messages of the reads after the first one, in order.
+    later_scripts = []
     created = []
     prompts = []
     stopped_tasks = []
@@ -181,6 +183,7 @@ class FakeClient:
 
     def __init__(self, options):
         self.options = options
+        self.reads = 0
         FakeClient.created.append(options)
 
     async def connect(self):
@@ -196,7 +199,11 @@ class FakeClient:
             FakeClient.prompts.extend([message async for message in prompt])
 
     async def receive_response(self):
-        for message in FakeClient.script:
+        self.reads += 1
+        script = FakeClient.script if self.reads == 1 else (
+            FakeClient.later_scripts.pop(0) if FakeClient.later_scripts else []
+        )
+        for message in script:
             await asyncio.sleep(0)
             if callable(message):
                 await message(self.options)
@@ -649,8 +656,105 @@ class ClaudeProviderTests(unittest.TestCase):
         )
         self.assertEqual(status, 202)
         self.assertEqual(FakeClient.stopped_tasks, ["task-2"])
+
+        async def stopped_before_reply(_client, task_id):
+            manager.background_tasks[job_id].pop(task_id)
+
+        with patch.object(FakeClient, "stop_task", new=stopped_before_reply):
+            _, status = self.backend.PROVIDER_REGISTRY.module("claude").stop_task(
+                job_id, "task-2",
+            )
+        self.assertEqual(status, 202)
         manager.clients.pop(job_id)
         manager.background_tasks.pop(job_id)
+
+    def test_job_tasks_keep_their_name_until_an_explicit_update(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [
+            TaskStartedMessage("task-1", "Esegui test"),
+            TaskProgressMessage("task-1", "Running npm test", "Bash"),
+            TaskNotificationMessage("task-1", "completed", "Report consegnato"),
+            TaskStartedMessage("task-2", "Attesa"),
+            TaskUpdatedMessage("task-2", "running", {"description": "Attesa lunga"}),
+            ResultMessage("success", False, chat_id, result="ok"),
+        ]
+        job = self.wait_for_job(self.send(chat_id)[0])
+        self.assertEqual(job["progress"]["tasks"], [
+            {"task_id": "task-1", "description": "Esegui test", "status": "completed",
+             "last_tool_name": "Bash"},
+            {"task_id": "task-2", "description": "Attesa lunga", "status": "running"},
+        ])
+
+    def test_background_results_do_not_replace_the_answer(self):
+        chat_id = self.create_chat()
+        leftover = ResultMessage("success", False, chat_id, total_cost_usd=0, result="")
+        answer = ResultMessage(
+            "success", False, chat_id, total_cost_usd=0.1, result="Risposta",
+            usage={"input_tokens": 10, "cache_read_input_tokens": 10,
+                   "cache_creation_input_tokens": 0},
+        )
+        for script, reply in (
+            # Un task del turno precedente si chiude prima del nuovo messaggio.
+            ([TaskNotificationMessage("old", "stopped", "Interrotto"), leftover, answer],
+             "Risposta"),
+            ([answer, TaskNotificationMessage("shell", "completed", "Finito"), leftover],
+             "Risposta"),
+            ([answer, ResultMessage("success", False, chat_id, result="Esito del subagent",
+                                    usage=answer.usage)],
+             "Esito del subagent"),
+        ):
+            with self.subTest(reply=reply, first=type(script[0]).__name__):
+                FakeClient.script = script
+                job = self.wait_for_job(self.send(chat_id)[0])
+                self.assertEqual(job["status"], "done", job)
+                self.assertEqual(job["result"]["reply"], reply)
+                self.assertEqual(job["result"]["message_usage"]["cached_percent"], 50)
+
+    def test_interrupt_while_only_background_agents_run_cancels_the_job(self):
+        from providers.claude.models import ClaudeChatRequest
+
+        manager = self.backend.claude_manager
+        chat_id, job_id = self.create_chat(), str(uuid.uuid4())
+
+        async def interrupt(options):
+            manager.interrupt_requested.add(job_id)
+
+        FakeClient.script = [
+            ResultMessage("success", False, chat_id, result="Avviati"), interrupt,
+        ]
+        emitted = []
+        self.addCleanup(manager.interrupt_requested.discard, job_id)
+        manager.run(lambda: manager.execute(ClaudeChatRequest(
+            chat_id=chat_id, is_new=True, model="auto", mode="agent",
+            working_directory=self.home.name,
+        ), "esegui", emitted.append, job_id=job_id))
+        self.assertEqual(emitted[-1]["type"], "claude.cancelled")
+
+    def test_steer_sent_after_the_answer_is_read_in_its_own_turn(self):
+        from providers.claude.models import ClaudeChatRequest
+
+        manager = self.backend.claude_manager
+        chat_id, job_id, request_id = self.create_chat(), str(uuid.uuid4()), str(uuid.uuid4())
+
+        async def steer(options):
+            sdk_id = await manager.steer_turn(job_id, request_id, "aggiungi")
+            FakeClient.later_scripts = [[
+                UserMessage([], uuid=sdk_id),
+                ResultMessage("success", False, chat_id, result="Aggiunto"),
+            ]]
+
+        FakeClient.script = [
+            ResultMessage("success", False, chat_id, result="Avviati"), steer,
+        ]
+        emitted = []
+        manager.run(lambda: manager.execute(ClaudeChatRequest(
+            chat_id=chat_id, is_new=True, model="auto", mode="agent",
+            working_directory=self.home.name,
+        ), "esegui", emitted.append, job_id=job_id))
+        self.assertEqual(
+            [event["reply"] for event in emitted if event["type"] == "claude.result"],
+            ["Avviati", "Aggiunto"],
+        )
 
     def test_runtime_errors_and_foreign_sessions_are_explicit(self):
         chat_id = self.create_chat()
@@ -827,6 +931,8 @@ class ClaudeProviderTests(unittest.TestCase):
                 mode_options.system_prompt, {"type": "preset", "preset": "claude_code"},
             )
             self.assertTrue(mode_options.include_hook_events)
+            self.assertTrue(mode_options.forward_subagent_text)
+            self.assertTrue(mode_options.wait_for_background_agents)
             self.assertTrue(mode_options.enable_file_checkpointing)
 
     def test_claude_manifest_declares_modes_and_live_operations(self):

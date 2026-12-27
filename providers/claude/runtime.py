@@ -250,9 +250,10 @@ class ClaudeSdkManager:
                 if job_id:
                     self.background_tasks[job_id] = {}
                 reply_uuid = reply_model = None
-                received_result = False
+                reply, reply_usage = "", {}
+                interrupted_before_result = False
                 files_boundary_pending = True
-                async for message in client.receive_response():
+                async for message in self.receive_messages(client, turn):
                     if turn.failure:
                         if isinstance(turn.failure, Exception):
                             raise turn.failure
@@ -401,7 +402,7 @@ class ClaudeSdkManager:
                                     "result": _tool_result_text(block.content),
                                 }})
                     elif isinstance(message, ResultMessage):
-                        received_result = True
+                        interrupted_before_result = job_id in self.interrupt_requested
                         try:
                             usage = claude_context_usage(await client.get_context_usage())
                             if usage:
@@ -426,11 +427,15 @@ class ClaudeSdkManager:
                                   )})
                         else:
                             await turn.confirm()
-                            emit({"type": "claude.result", "reply": message.result or "",
+                            # A turn that only handles a finished task can end without text.
+                            if message.result:
+                                reply, reply_usage = message.result, message.usage or {}
+                            emit({"type": "claude.result", "reply": reply,
                                   "message_uuid": reply_uuid, "model": reply_model,
                                   "session_cost_usd": message.total_cost_usd,
-                                  "usage": message.usage or {}})
-                if job_id in self.interrupt_requested and not received_result:
+                                  "usage": reply_usage or message.usage or {}})
+                if job_id in self.interrupt_requested and not interrupted_before_result:
+                    # Also when only background subagents were still running.
                     emit({"type": "claude.cancelled"})
             finally:
                 if job_id:
@@ -446,6 +451,19 @@ class ClaudeSdkManager:
                     self.turns.pop(job_id, None)
                     self.background_tasks.pop(job_id, None)
                 self.active.discard(request.chat_id)
+
+    @staticmethod
+    async def receive_messages(client, turn):
+        """Read until Claude is idle, including the answers to late steers."""
+        read_for = set()
+        while True:
+            async for message in client.receive_response():
+                yield message
+            # A steer sent after the answer ends the read: its own turn comes next.
+            late = set(turn.steers) - read_for
+            if not late or turn.abort_requested:
+                return
+            read_for |= late
 
     async def handle_tool(self, turn, mode, name, data, context):
         try:
@@ -567,7 +585,9 @@ class ClaudeSdkManager:
         if client is None or task_id not in tasks:
             raise LocalizedRuntimeError("provider.claude.task.unavailable")
         await client.stop_task(task_id)
-        tasks[task_id]["status"] = "stopping"
+        # The terminal message may arrive, and remove the task, before the stop returns.
+        if task_id in tasks:
+            tasks[task_id]["status"] = "stopping"
 
     async def steer_turn(self, job_id, request_id, content):
         turn = self.turns.get(job_id)

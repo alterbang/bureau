@@ -14,7 +14,8 @@ export function createJobState({ window, sessionStorage, activeJobs, chatContext
     const storedJobs = [...activeJobs.values()].map((activeJob) => {
       const { progress, interactions, visibleSteers, ...storedJob } = activeJob;
       if (progress) storedJob.progress = {
-        tools: progress.tools || [], tasks: progress.tasks || [],
+        tools: progress.tools || [], toolCallIds: progress.toolCallIds || [],
+        tasks: progress.tasks || [],
         subagents: progress.subagents || [],
       };
       return storedJob;

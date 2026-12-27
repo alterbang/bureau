@@ -46,6 +46,7 @@ const assert = require("node:assert/strict");
     setThinkingMessage() {},
     renderJobProgress: (job) => rendered.push({
       id: job.id, interactions: job.interactions, context: job.progress.context,
+      progress: job.progress,
     }),
     renderChatQueue() {},
     loadChatList() {},
@@ -69,9 +70,11 @@ const assert = require("node:assert/strict");
     interactions: [question], progress: {},
   }, true);
   assert.equal(pendingChatId, "chat-1");
-  assert.deepEqual(rendered.at(-1), {
-    id: newJob.id, interactions: [question], context: null,
-  });
+  const { progress: emptyProgress, ...firstRender } = rendered.at(-1);
+  assert.deepEqual(firstRender, { id: newJob.id, interactions: [question], context: null });
+  assert.deepEqual(
+    [emptyProgress.toolCallIds, emptyProgress.tasks, emptyProgress.subagents], [[], [], []],
+  );
   finishGet({ res: { status: 404, ok: false }, data: {} });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(activeJobs.has(newJob.id), true);
@@ -142,7 +145,12 @@ const assert = require("node:assert/strict");
     {
       job_id: missedEventJob.id, chat_id: "chat-4", status: "running",
       runner: "claude", abort_state: "requested", queue: [],
-      progress: { context: { current_tokens: 7, token_limit: 100 } },
+      progress: {
+        context: { current_tokens: 7, token_limit: 100 },
+        tools: [{ data: { toolName: "Agent", toolCallId: "tool-1" } }, { data: { toolName: "Bash" } }],
+        tasks: [{ task_id: "task-1", status: "running" }],
+        subagents: [{ parent_tool_use_id: "tool-1", agent_id: "agent-1", content: "Controllo" }],
+      },
     },
     {
       job_id: missedEventJob.id, chat_id: "chat-4", status: "cancelled",
@@ -160,5 +168,9 @@ const assert = require("node:assert/strict");
     { current_tokens: 7, token_limit: 100 },
   );
   assert.equal(usageStatuses.at(-1), "chat-4");
+  const { progress } = rendered.find((job) => job.id === "request-4");
+  assert.deepEqual(progress.toolCallIds, ["tool-1", null]);
+  assert.deepEqual(progress.tasks, [{ task_id: "task-1", status: "running" }]);
+  assert.equal(progress.subagents[0].content, "Controllo");
   console.log("Job: 202 persa, domanda pendente, due chat e terminali senza reinvio");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

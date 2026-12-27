@@ -924,6 +924,17 @@ html[data-light="true"] .chat-notice:has(> .is-success) { --notice-color: #17643
   overflow-wrap: anywhere;
 }
 .tool-activity { margin: 3px 0; overflow-wrap: anywhere; }
+.claude-task-activity button {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--accent-border, var(--accent));
+  border-radius: 6px;
+  background: transparent;
+  color: #ffb4b4;
+  font-size: inherit;
+  cursor: pointer;
+}
+.claude-task-activity button:disabled { opacity: .6; cursor: wait; }
 .reload-chat-btn {
   display: block;
   margin-top: 8px;

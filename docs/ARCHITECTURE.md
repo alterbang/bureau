@@ -810,7 +810,11 @@ del piano ricevuti con `RateLimitEvent`, comuni all'account. Entrambi restano in
 memoria e tornano disponibili dopo un riavvio solo con il turno successivo; la UI
 nasconde le finestre già azzerate. Hook e task in background producono eventi di
 progresso; i task terminano al primo messaggio terminale e possono essere
-interrotti. I messaggi dei subagent sono raggruppati sotto il tool padre, anche
+interrotti. Con `wait_for_background_agents` il job resta attivo finché Claude non
+è inattivo: un turno può quindi avere più risultati, e l'ultimo con testo è la
+risposta. Senza questa attesa i subagent verrebbero chiusi e un task rimasto dal
+turno precedente farebbe perdere il messaggio successivo. I comandi shell in
+background non vengono attesi e terminano con il turno. I messaggi dei subagent sono raggruppati sotto il tool padre, anche
 nella cronologia riaperta.
 
 Lo stato MCP live usa un client temporaneo che riprende la sessione; attivazione,

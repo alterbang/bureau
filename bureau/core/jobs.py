@@ -223,6 +223,13 @@ class JobRuntimeService:
                                 tasks.append(task)
                             for key in ("description", "status", "last_tool_name"):
                                 value = payload.get(key)
+                                # Progress and notifications describe a step or the outcome:
+                                # the task keeps the name it started with.
+                                if (
+                                    key == "description" and key in task
+                                    and kind in {"claude.task.progress", "claude.task.notification"}
+                                ):
+                                    continue
                                 if isinstance(value, str):
                                     task[key] = value
                             progress["tasks"] = tasks[-100:]

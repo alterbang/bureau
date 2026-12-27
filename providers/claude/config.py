@@ -8,6 +8,10 @@ def claude_options(request, *, cli_bin):
         "cwd": request.working_directory,
         "include_partial_messages": True,
         "include_hook_events": True,
+        "forward_subagent_text": True,
+        # The first result may only close a task left over from the previous turn, and
+        # disconnecting there would drop this prompt and stop background subagents.
+        "wait_for_background_agents": True,
         "enable_file_checkpointing": True,
         "setting_sources": ["user", "project", "local"],
         # Without a preset the SDK runs the CLI with an empty system prompt.

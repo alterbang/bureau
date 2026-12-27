@@ -177,15 +177,21 @@ export function createJobProgressRenderer({ window, document, messagesEl, intera
       content.dataset.toolsSignature = toolsSignature;
       content.dataset.tasksSignature = tasksSignature;
       content.dataset.subagentsSignature = subagentsSignature;
+      const openSubagents = new Set(
+        [...content.querySelectorAll(".claude-subagent")]
+          .filter((details) => details.open).map((details) => details.dataset.subagent),
+      );
       content.replaceChildren();
-      for (const tool of job.progress.tools) {
+      for (const [index, tool] of job.progress.tools.entries()) {
         showActivityName(content, tool);
-        const toolCallId = tool?.data?.toolCallId;
-        for (const subagent of subagents.filter(
+        const toolCallId = job.progress.toolCallIds?.[index];
+        for (const subagent of toolCallId ? subagents.filter(
           (item) => item.parent_tool_use_id === toolCallId,
-        )) {
+        ) : []) {
           const details = document.createElement("details");
           details.className = "claude-subagent";
+          details.dataset.subagent = `${toolCallId}:${subagent.agent_id}`;
+          details.open = openSubagents.has(details.dataset.subagent);
           const title = document.createElement("summary");
           title.textContent = window.bureauI18n.t("chat.subagent.title", {
             agent: subagent.agent_id,
