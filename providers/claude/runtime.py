@@ -9,6 +9,7 @@ from bureau.core.service_result import (
     LocalizedError, LocalizedRuntimeError, localized_message, raise_runtime_failure,
 )
 from .interactions import ClaudeInteractionTurn
+from .models import claude_context_usage, claude_usage_limits
 
 
 INTERRUPT_RESPONSE_GRACE_SECONDS = 2
@@ -86,6 +87,9 @@ class ClaudeSdkManager:
         self.background_tasks = {}
         self.mcp_active = set()
         self.session_metadata = {}
+        # Last known values, never persisted: context per chat, limits per account.
+        self.context_usage = {}
+        self.usage_limits = None
         self.models = None
         self.models_loaded_at = 0
         self.session_costs = {}
@@ -204,7 +208,7 @@ class ClaudeSdkManager:
     async def execute(self, request, prompt, emit, job_id=None):
         from claude_agent_sdk import ClaudeSDKClient
         from claude_agent_sdk.types import (
-            AssistantMessage, HookEventMessage, ResultMessage, StreamEvent,
+            AssistantMessage, HookEventMessage, RateLimitEvent, ResultMessage, StreamEvent,
             SystemMessage, TaskNotificationMessage, TaskProgressMessage,
             TaskStartedMessage, TaskUpdatedMessage, TextBlock, ThinkingBlock,
             ToolResultBlock, ToolUseBlock, UserMessage, TERMINAL_TASK_STATUSES,
@@ -325,6 +329,11 @@ class ClaudeSdkManager:
                             )
                         emit({"type": event_type, "data": hook_data})
                         continue
+                    if isinstance(message, RateLimitEvent):
+                        self.usage_limits = claude_usage_limits(
+                            message.rate_limit_info, time.time(),
+                        ) or self.usage_limits
+                        continue
                     if isinstance(message, SystemMessage):
                         session_id = message.data.get("session_id")
                         if message.subtype == "init" and session_id != request.chat_id:
@@ -394,21 +403,12 @@ class ClaudeSdkManager:
                     elif isinstance(message, ResultMessage):
                         received_result = True
                         try:
-                            usage = await client.get_context_usage()
-                            current_tokens = usage.get("totalTokens") if isinstance(usage, dict) else None
-                            token_limit = usage.get("maxTokens") if isinstance(usage, dict) else None
-                            if (
-                                isinstance(current_tokens, int)
-                                and not isinstance(current_tokens, bool)
-                                and current_tokens >= 0
-                                and isinstance(token_limit, int)
-                                and not isinstance(token_limit, bool)
-                                and token_limit > 0
-                                and current_tokens <= token_limit
-                            ):
+                            usage = claude_context_usage(await client.get_context_usage())
+                            if usage:
+                                self.context_usage[request.chat_id] = usage
                                 emit({"type": "sdk.context", "context": {
-                                    "current_tokens": current_tokens,
-                                    "token_limit": token_limit,
+                                    "current_tokens": usage["current_tokens"],
+                                    "token_limit": usage["token_limit"],
                                 }})
                         except Exception:
                             self.logger.exception(
@@ -462,7 +462,7 @@ class ClaudeSdkManager:
                 return PermissionResultDeny(
                     message="Stay in plan mode and present the plan as your final response without implementing it."
                 )
-            if mode == "approve":
+            if mode in ("accept_edits", "auto"):
                 if name in {"Read", "Glob", "Grep", "WebSearch", "WebFetch"}:
                     return PermissionResultAllow(updated_input=data)
                 import json

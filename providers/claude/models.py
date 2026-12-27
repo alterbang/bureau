@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import math
 import re
 
 
@@ -48,6 +49,60 @@ def claude_live_message_usage(raw_usage, turn_cost):
     if turn_cost is not None:
         usage["cost_usd"] = turn_cost
     return usage or None
+
+
+def _token_count(value):
+    return type(value) is int and value >= 0
+
+
+def claude_context_usage(raw):
+    """Validated context usage; categories cover only tokens in use."""
+    if not isinstance(raw, dict):
+        return None
+    current, limit = raw.get("totalTokens"), raw.get("maxTokens")
+    if not _token_count(current) or not _token_count(limit) or not limit or current > limit:
+        return None
+    categories = raw.get("categories")
+    return {
+        "current_tokens": current,
+        "token_limit": limit,
+        "categories": [
+            {"name": item["name"], "tokens": item["tokens"]}
+            for item in (categories if isinstance(categories, list) else [])
+            # Deferred tools, the compaction buffer and free space are not in use.
+            if isinstance(item, dict) and item.get("kind") == "used"
+            and isinstance(item.get("name"), str) and _token_count(item.get("tokens"))
+        ],
+    }
+
+
+CLAUDE_LIMIT_WINDOWS = ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet")
+
+
+def claude_usage_limits(info, updated_at):
+    """Plan limits from a rate limit event, or None when it reports no usage."""
+    raw = info.raw if isinstance(info.raw, dict) else {}
+    windows = raw.get("unifiedWindows")
+    if not isinstance(windows, dict):
+        # Without the per-window summary only the window that triggered the event is known.
+        windows = {info.rate_limit_type: {
+            "utilization": info.utilization, "resetsAt": info.resets_at,
+        }}
+    result = []
+    for window_id in CLAUDE_LIMIT_WINDOWS:
+        window = windows.get(window_id)
+        if not isinstance(window, dict):
+            continue
+        used, resets_at = window.get("utilization"), window.get("resetsAt")
+        if (
+            type(used) not in (int, float) or not math.isfinite(used) or used < 0
+            or type(resets_at) not in (int, float) or not math.isfinite(resets_at)
+        ):
+            continue
+        result.append({
+            "id": window_id, "used_percent": round(used * 100), "resets_at": resets_at,
+        })
+    return {"windows": result, "updated_at": updated_at} if result else None
 
 
 def claude_iso_from_ms(value):

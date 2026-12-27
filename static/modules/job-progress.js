@@ -114,8 +114,6 @@ export function createJobProgressRenderer({ window, document, messagesEl, intera
       && Number.isInteger(context.token_limit) && context.token_limit > 0
       && context.current_tokens <= context.token_limit) {
       chatContexts.set(job.chat_id, context);
-    } else {
-      chatContexts.delete(job.chat_id);
     }
     if (getCurrentChatId() === job.chat_id) renderChatUsage();
     let pending = findJobProgressElement(job, "pending");

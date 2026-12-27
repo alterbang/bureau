@@ -75,7 +75,7 @@ class ApplicationFactoryTests(unittest.TestCase):
                 runtime.init_db()
                 with runtime.DATABASE_SCOPE.open():
                     self.assertEqual(
-                        runtime.get_db().execute("PRAGMA user_version").fetchone()[0], 5,
+                        runtime.get_db().execute("PRAGMA user_version").fetchone()[0], 6,
                     )
                     self.assertEqual(
                         runtime.get_db().execute(

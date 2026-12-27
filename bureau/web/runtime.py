@@ -175,7 +175,7 @@ if "studio" in ACTIVE_PROVIDER_IDS:
 from bureau.core import db as database
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
-    migrate_schema_4, migrate_schema_5, startup_recovery,
+    migrate_schema_4, migrate_schema_5, migrate_schema_6, startup_recovery,
 )
 from bureau.core.jobs import JobRuntimeService
 from bureau.core.job_events import JobEventHub
@@ -461,7 +461,7 @@ COPILOT_BIN = CONFIG.copilot_bin
 # Claude provider: Claude Agent SDK using the Claude Code login of the service profile.
 CLAUDE_BIN = CONFIG.claude_bin
 CLAUDE_PROJECTS_DIR = CONFIG.claude_projects_dir
-CLAUDE_MODES = {"ask", "agent", "plan", "approve"}
+CLAUDE_MODES = {"ask", "agent", "plan", "accept_edits", "auto"}
 CLAUDE_MODEL_CACHE_SECONDS = 600
 
 
@@ -575,11 +575,11 @@ IMAGE_TYPES = {
     ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
 }
 PERMISSIONS = {"shell", "write", "all"}
-CHAT_MODES = {"ask", "agent", "autopilot", "plan", "approve"}
+CHAT_MODES = {"ask", "agent", "autopilot", "plan", "accept_edits", "auto"}
 CHAT_MODE_PERMISSIONS = {
     "ask": (),
     "agent": ("all",), "autopilot": ("all",), "plan": ("all",),
-    "approve": ("all",),
+    "accept_edits": ("all",), "auto": ("all",),
 }
 TOOL_PATTERN = re.compile(
     r"^(?:shell\([a-zA-Z0-9_./ :*-]{1,100}\)|"
@@ -796,6 +796,7 @@ def migrate_database():
             migrate_schema_3,
             migrate_schema_4,
             migrate_schema_5,
+            migrate_schema_6,
         ],
     )
     startup_recovery(

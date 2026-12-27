@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
   const cleared = [];
   const queued = [];
   const branches = [];
+  const usageStatuses = [];
   const rendered = [];
   const polledStates = [];
   let currentChatId = null;
@@ -43,11 +44,14 @@ const assert = require("node:assert/strict");
     chatQueues: new Map(),
     findJobProgressElement: () => null,
     setThinkingMessage() {},
-    renderJobProgress: (job) => rendered.push({ id: job.id, interactions: job.interactions }),
+    renderJobProgress: (job) => rendered.push({
+      id: job.id, interactions: job.interactions, context: job.progress.context,
+    }),
     renderChatQueue() {},
     loadChatList() {},
     loadChatQueue: async (id) => { queued.push(id); },
     loadChatBranch: async (id) => { branches.push(id); },
+    loadUsageStatus: async (id) => { usageStatuses.push(id); },
     reconcileIntervalMs: 100,
   });
 
@@ -65,7 +69,9 @@ const assert = require("node:assert/strict");
     interactions: [question], progress: {},
   }, true);
   assert.equal(pendingChatId, "chat-1");
-  assert.deepEqual(rendered.at(-1), { id: newJob.id, interactions: [question] });
+  assert.deepEqual(rendered.at(-1), {
+    id: newJob.id, interactions: [question], context: null,
+  });
   finishGet({ res: { status: 404, ok: false }, data: {} });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(activeJobs.has(newJob.id), true);
@@ -135,7 +141,8 @@ const assert = require("node:assert/strict");
   polledStates.push(
     {
       job_id: missedEventJob.id, chat_id: "chat-4", status: "running",
-      runner: "claude", abort_state: "requested", progress: {}, queue: [],
+      runner: "claude", abort_state: "requested", queue: [],
+      progress: { context: { current_tokens: 7, token_limit: 100 } },
     },
     {
       job_id: missedEventJob.id, chat_id: "chat-4", status: "cancelled",
@@ -148,5 +155,10 @@ const assert = require("node:assert/strict");
     { chat_id: "chat-4", type: "cancelled" },
   );
   assert.equal(activeJobs.has(missedEventJob.id), false);
+  assert.deepEqual(
+    rendered.find((job) => job.id === "request-4").context,
+    { current_tokens: 7, token_limit: 100 },
+  );
+  assert.equal(usageStatuses.at(-1), "chat-4");
   console.log("Job: 202 persa, domanda pendente, due chat e terminali senza reinvio");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

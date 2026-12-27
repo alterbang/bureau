@@ -684,7 +684,12 @@ The sidebar uses `list_sessions()` across projects including CLI sessions.
 timestamps come from the `.jsonl` matched by `uuid`. Because the transcript
 is rooted in the cwd's project directory, `/cwd` is rejected after the
 first turn. `get_server_info()` supplies models without a prompt and is
-cached for ten minutes; `default` appears as Auto. `AskUserQuestion`,
+cached for ten minutes; `default` appears as Auto. Accept edits uses
+`acceptEdits` and Auto uses `auto`: the CLI decides which calls pass, and
+Bureau asks for a one-time decision on those it forwards, except recognized
+read tools. When a model lacks Auto support the CLI falls back to `default`.
+`GET /api/chats/<id>/usage-status` returns the chat's last context usage and
+the account's last plan limits, both kept in memory only. `AskUserQuestion`,
 including multiselect, uses persistent job interactions. Claude rewind
 forks before the selected message, without modifying the original session
 or restoring files. The new chat is initialized natively on its first

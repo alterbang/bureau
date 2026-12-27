@@ -239,17 +239,20 @@ BUILTIN_PROVIDERS = (
     ),
     ProviderDefinition(
         "claude", "Anthropic Claude", "/api/providers/claude/icon",
-        ("ask", "agent", "plan", "approve"),
+        ("ask", "agent", "plan", "accept_edits", "auto"),
         frozenset({
             "bureau_mcp", "images", "text_files", "model_catalog", "permissions",
             "abort", "rename", "copy", "transfer", "git_commands",
             "auto_model_preserves_selection", "working_directory", "transient_usage",
             "submission", "reasoning_effort", "plan", "rewind", "rewind_fork",
             "native_session_metadata", "background_tasks",
-            "turn_settings", "live_mcp", "steering", "binary_files",
+            "turn_settings", "live_mcp", "steering", "binary_files", "usage_limits",
             *SERVICE_TASK_CAPABILITIES,
         }),
-        mode_labels=(("approve", "provider.claude.approve_mode"),),
+        mode_labels=(
+            ("accept_edits", "provider.claude.accept_edits_mode"),
+            ("auto", "provider.claude.auto_mode"),
+        ),
         mono_icon="/api/providers/claude/mono-icon",
         model_storage_key="claude-model",
         short_label="Claude",
@@ -257,7 +260,8 @@ BUILTIN_PROVIDERS = (
         labels=(
             ("provider.claude.label", "provider.claude.label"),
             ("provider.claude.short_label", "provider.claude.short_label"),
-            ("provider.claude.approve_mode", "provider.claude.approve_mode"),
+            ("provider.claude.accept_edits_mode", "provider.claude.accept_edits_mode"),
+            ("provider.claude.auto_mode", "provider.claude.auto_mode"),
             ("provider.settings.enabled", "provider.settings.enabled"),
         ),
         settings_schema=PROVIDER_SETTINGS_SCHEMA,
@@ -273,7 +277,7 @@ BUILTIN_PROVIDERS = (
             "session_metadata", "stop_task", "get_turn_settings",
             "update_turn_settings",
             "mcp_status", "toggle_mcp_server", "reconnect_mcp_server", "steer_turn",
-            "preview_rewind", "restore_files", "prompt",
+            "preview_rewind", "restore_files", "prompt", "usage_status",
         }),
         capability_operations=(
             ("abort", ("abort",)),
@@ -283,6 +287,7 @@ BUILTIN_PROVIDERS = (
             ("model_catalog", ("list_models",)),
             ("submission", ("submit_chat",)),
             *SERVICE_TASK_OPERATIONS,
+            ("usage_limits", ("usage_status",)),
             ("native_session_metadata", ("session_metadata",)),
             ("background_tasks", ("stop_task",)),
             ("turn_settings", ("get_turn_settings", "update_turn_settings")),
@@ -294,6 +299,9 @@ BUILTIN_PROVIDERS = (
             ProviderRoute(
                 "/api/chat/jobs/<job_id>/tasks/<task_id>/stop",
                 ("POST",), "stop_task",
+            ),
+            ProviderRoute(
+                "/api/chats/<chat_id>/usage-status", ("GET",), "usage_status",
             ),
             ProviderRoute(
                 "/api/chats/<chat_id>/mcp-status", ("GET",), "mcp_status",

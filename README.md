@@ -283,9 +283,13 @@ Avoid using the same session in Bureau and the CLI at once.
 Copilot’s **Fusion (Auto)** and **Fusion High (Auto)** are experimental.
 High can use more credits. Agent permissions vary by provider and are not
 a sandbox. Work only in trusted folders and review changes.
-Claude’s **Approve** mode asks before each write, shell, MCP or otherwise
-unclassified tool invocation; recognized read tools run without approval.
-Each approval applies to one invocation.
+Claude’s **Accept edits** mode writes files in the project folder without
+asking, and asks before shell commands, MCP tools and files elsewhere. In
+**Auto**, Claude checks each action itself; models without Auto support ask
+before writes and commands instead. Each approval applies to one invocation.
+
+For Claude, the bar above the composer shows context use and plan limits after
+each turn. Select either value for details. Limits require a Claude subscription.
 
 ### Generate images
 

@@ -337,6 +337,11 @@ def migrate_schema_5(connection):
     connection.execute("ALTER TABLE chats ADD COLUMN instruction_sources TEXT")
 
 
+def migrate_schema_6(connection):
+    # Claude's Approve mode was replaced by Accept edits.
+    connection.execute("UPDATE chats SET mode = 'accept_edits' WHERE mode = 'approve'")
+
+
 def apply_migrations(path: Path, migrations: Sequence[Migration]) -> int:
     initialize_journal(path)
     with closing(connect_db(path)) as db:

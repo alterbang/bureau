@@ -1,6 +1,6 @@
 import { createJobReconciler, pendingJobChatId } from "./job-reconcile.js";
 
-export function createJobController({ window, jobFetch, showNotice, clearJob, rememberJob, activeJobs, restorePendingJob, getCurrentChatId, getPendingChatId, setPendingChatId, jobEventWaiters, terminalJobResults, jobReconciliations, jobEventVersions, completedJobIds, completedJobOrder, toolActivityName, chatQueues, findJobProgressElement, setThinkingMessage, renderJobProgress, renderChatQueue, loadChatList, loadChatQueue, loadChatBranch, reconcileIntervalMs = 5000, canClearNotice = () => true }) {
+export function createJobController({ window, jobFetch, showNotice, clearJob, rememberJob, activeJobs, restorePendingJob, getCurrentChatId, getPendingChatId, setPendingChatId, jobEventWaiters, terminalJobResults, jobReconciliations, jobEventVersions, completedJobIds, completedJobOrder, toolActivityName, chatQueues, findJobProgressElement, setThinkingMessage, renderJobProgress, renderChatQueue, loadChatList, loadChatQueue, loadChatBranch, loadUsageStatus, reconcileIntervalMs = 5000, canClearNotice = () => true }) {
   async function startJobRequest(url, options, job) {
     let res;
     let data;
@@ -70,6 +70,7 @@ export function createJobController({ window, jobFetch, showNotice, clearJob, re
       thoughts: Array.isArray(data.progress?.thoughts) ? data.progress.thoughts : [],
       images: Array.isArray(data.progress?.images) ? data.progress.images : [],
       model: typeof data.progress?.model === "string" ? data.progress.model : "",
+      context: data.progress?.context || null,
     };
     job.runner = data.runner;
     job.abort_state = data.abort_state || "none";
@@ -121,6 +122,7 @@ export function createJobController({ window, jobFetch, showNotice, clearJob, re
       completedJobIds.delete(completedJobOrder.shift());
     }
     clearJob(job);
+    void loadUsageStatus(job.chat_id);
     await loadChatQueue(job.chat_id);
     if (getCurrentChatId() === job.chat_id) await loadChatBranch(job.chat_id);
     if (data.status === "cancelled") {

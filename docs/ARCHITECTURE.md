@@ -795,13 +795,20 @@ per `uuid`; testo e pensiero diventano messaggi, tool no. Il transcript sta
 nella directory progetto della cwd, quindi `/cwd` è rifiutato dopo il primo
 turno. Il catalogo modelli viene da `get_server_info()` (connessione senza
 prompt), in cache 10 minuti; `default` è mostrato come Auto.
-Approve usa `permission_mode=default`: i tool di lettura riconosciuti e
-`AskUserQuestion` non chiedono conferma; gli altri, inclusi Bash e MCP,
-richiedono una decisione una tantum. Le domande `AskUserQuestion`, anche con
+Accept edits usa `acceptEdits` e Auto usa `auto`: è il CLI a decidere quali
+chiamate passano, e Bureau chiede una decisione una tantum per quelle che il CLI
+gli inoltra, tranne i tool di lettura riconosciuti. Se il modello non supporta
+Auto, il CLI ripiega su `default` e quindi inoltra scritture e comandi;
+`ask_when_auto_mode_cannot_check` inoltra anche le chiamate che Auto non riesce a
+controllare. Le domande `AskUserQuestion`, anche con
 selezione multipla, usano le interazioni persistenti dei job.
 `ToolResultBlock` completa gli eventi dei tool e `get_context_usage()` aggiorna
 il contesto al termine del turno; errori nel calcolo del contesto restano nei
-log senza fallire la risposta. Hook e task in background producono eventi di
+log senza fallire la risposta. `GET /api/chats/<id>/usage-status` restituisce
+l'ultimo contesto della chat, con le sole categorie in uso, e gli ultimi limiti
+del piano ricevuti con `RateLimitEvent`, comuni all'account. Entrambi restano in
+memoria e tornano disponibili dopo un riavvio solo con il turno successivo; la UI
+nasconde le finestre già azzerate. Hook e task in background producono eventi di
 progresso; i task terminano al primo messaggio terminale e possono essere
 interrotti. I messaggi dei subagent sono raggruppati sotto il tool padre, anche
 nella cronologia riaperta.

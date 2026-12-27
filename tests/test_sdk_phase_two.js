@@ -18,6 +18,7 @@ class Element {
     }
   }
   replaceChildren(...elements) { this.children = []; this.append(...elements); }
+  matches(selector) { return selector === ":popover-open" && !!this.open; }
   setAttribute(name, value) { this[name] = value; }
   getAttribute(name) { return this[name] ?? null; }
   addEventListener(name, handler) { this.handlers[name] = handler; }
@@ -31,6 +32,8 @@ class Element {
 
 const messages = new Element("main");
 const chatUsageEl = new Element("div");
+const messagesArea = new Element("div");
+chatUsageEl.parentElement = messagesArea;
 const calls = [];
 const sendBtn = new Element("button");
 const sendBtnLabel = { textContent: "" };
@@ -97,6 +100,7 @@ const context = {
   renderInteractionChoices() {},
   chatCwdNames: new Map(),
   chatBranches: new Map(),
+  chatBranchDirty: new Map(),
   chatUsages: new Map(),
   chatContexts: new Map(),
   formatChatUsage: () => null,
@@ -209,6 +213,64 @@ async function main() {
   context.chatContexts.set("chat-1", { current_tokens: 12000, token_limit: 10000 });
   context.renderChatUsage();
   assert.equal(chatUsageEl.children.length, 0);
+
+  // Contesto per categoria e limiti: letti dal provider che li dichiara.
+  const future = Date.now() / 1000 + 3600;
+  const statusCalls = [];
+  const usageNotices = [];
+  let usageResponse = {
+    context: {
+      current_tokens: 4200, token_limit: 10000,
+      categories: [{ name: "Messages", tokens: 1200 }],
+    },
+    usage_limits: { updated_at: future - 3600, windows: [
+      { id: "five_hour", used_percent: 41, resets_at: future },
+      { id: "seven_day", used_percent: 12, resets_at: future },
+      { id: "seven_day_opus", used_percent: 3, resets_at: future },
+    ] },
+  };
+  const usageChat = { id: "chat-1" };
+  const usageStatus = createChatStatus({
+    ...context,
+    chatContexts: new Map(),
+    chatProviders: new Map([["chat-1", "limited"], ["chat-2", "cli"]]),
+    providerSupports: (provider, capability) =>
+      provider === "limited" && capability === "usage_limits",
+    getCurrentChatId: () => usageChat.id,
+    getPendingChatId: () => null,
+    renderInspector() {},
+    showNotice: (message) => usageNotices.push(message),
+    jsonRequest: async (url) => {
+      statusCalls.push(url);
+      if (usageResponse instanceof Error) throw usageResponse;
+      return usageResponse;
+    },
+  });
+  await usageStatus.loadUsageStatus("chat-2");
+  assert.deepEqual(statusCalls, []);
+  await usageStatus.loadUsageStatus("chat-1");
+  assert.deepEqual(statusCalls, ["/api/chats/chat-1/usage-status"]);
+  assert.deepEqual(
+    chatUsageEl.children.map((element) => [element.tagName, element.className]),
+    [["button", "chat-context"], ["button", "chat-limits"]],
+  );
+  assert.match(chatUsageEl.children[1].textContent, /five_hour 41\s?% · .*seven_day 12\s?%$/);
+  assert.equal(messagesArea.children.length, 2);
+  assert.equal(messagesArea.children[0].children[0].children[0].textContent, "Messages: ");
+  assert.equal(messagesArea.children[1].children.length, 4);
+  // Un nuovo rendering identico conserva i pulsanti, e quindi il focus.
+  const limitsButton = chatUsageEl.children[1];
+  usageStatus.renderChatUsage();
+  assert.equal(chatUsageEl.children[1], limitsButton);
+  // Le finestre già azzerate non descrivono più il consumo.
+  usageResponse = { context: null, usage_limits: { updated_at: 1, windows: [
+    { id: "five_hour", used_percent: 90, resets_at: 2 },
+  ] } };
+  await usageStatus.loadUsageStatus("chat-1");
+  assert.deepEqual(chatUsageEl.children.map((element) => element.className), ["chat-context"]);
+  usageResponse = new Error("non raggiungibile");
+  await usageStatus.loadUsageStatus("chat-1");
+  assert.deepEqual(usageNotices, ["usage.status.loadFailed"]);
   // Una chat appena creata mostra la directory ereditata prima del primo messaggio.
   context.currentChatId = null;
   context.pendingChatId = "chat-2";

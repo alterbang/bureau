@@ -1720,7 +1720,20 @@ header h1,
   font-family: var(--mono);
   overflow-wrap: anywhere;
 }
-.chat-credits, .chat-context { white-space: nowrap; }
+.chat-credits, .chat-context, .chat-limits { white-space: nowrap; }
+.chat-usage-summary > button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.chat-usage-summary > button:focus-visible {
+  outline: 1px solid var(--accent-border, var(--accent));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 .chat-usage-summary:empty {
   display: none;
 }

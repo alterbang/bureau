@@ -4,7 +4,7 @@ export function createMcpHelpers({ window, getMcpServers, getCurrentChatId, getP
       ? chatProviders.get(getCurrentChatId()) || "copilot"
       : getPendingChatProvider();
     return providerSupports(provider, "bureau_mcp")
-      && ["agent", "autopilot", "approve"].includes(permissionModeSelects[0]?.value);
+      && ["agent", "autopilot", "accept_edits", "auto"].includes(permissionModeSelects[0]?.value);
   }
 
 

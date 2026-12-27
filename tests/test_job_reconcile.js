@@ -67,7 +67,7 @@ async function main() {
     jobEventVersions: new WeakMap(), completedJobIds: new Set(), completedJobOrder: [],
     toolActivityName: (item) => item, chatQueues: new Map(), findJobProgressElement: () => null,
     setThinkingMessage() {}, renderJobProgress() {}, renderChatQueue() {}, loadChatList() {},
-    loadChatQueue() {}, loadChatBranch() {},
+    loadChatQueue() {}, loadChatBranch() {}, loadUsageStatus() {},
   });
   const fail = () => { throw abortError(); };
   replies = [fail, () => ({

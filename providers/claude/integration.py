@@ -238,6 +238,19 @@ class ClaudeProvider:
         db.commit()
         return {"settings": settings}, 200
 
+    def usage_status(self, chat_id):
+        row = self.get_db().execute(
+            "SELECT provider FROM chats WHERE id = ?", (chat_id,),
+        ).fetchone()
+        if not row:
+            return {"error": localized_message("api.chat.notFound")}, 404
+        if row["provider"] != self.provider_id:
+            return {"error": localized_message("api.chat.usageStatusUnsupported")}, 409
+        return {
+            "context": self.manager.context_usage.get(chat_id),
+            "usage_limits": self.manager.usage_limits,
+        }, 200
+
     def mcp_status(self, chat_id):
         return self._mcp_operation(chat_id, "status")
 
@@ -588,6 +601,7 @@ class ClaudeProvider:
                 raise LocalizedProviderError(
                     "api.chat.deleteFailed", status_code=500,
                 ) from exc
+        self.manager.context_usage.pop(chat_id, None)
         with self.manager.session_costs_lock, self.transient_job_results_lock:
             self.manager.session_costs.pop(chat_id, None)
             db = self.get_db()

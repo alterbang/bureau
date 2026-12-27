@@ -35,13 +35,14 @@ def claude_options(request, *, cli_bin):
     # The CLI echoes user messages so steering can be confirmed by uuid.
     options["extra_args"] = {"replay-user-messages": None}
     # Ask stays toolless as in Copilot; Agent delegates all permissions
-    # to the runtime, like --allow-all. Approve delegates each tool decision.
+    # to the runtime, like --allow-all. Accept edits and Auto let the CLI decide
+    # which calls still need a person, and Bureau asks for those.
     if request.mode == "ask":
         options["tools"] = []
         options["permission_mode"] = "dontAsk"
     else:
         options["permission_mode"] = {
-            "plan": "plan", "approve": "default",
+            "plan": "plan", "accept_edits": "acceptEdits", "auto": "auto",
         }.get(request.mode, "bypassPermissions")
         if request.mode == "plan":
             options["settings"] = '{"useAutoModeDuringPlan":false}'
@@ -54,4 +55,6 @@ def claude_options(request, *, cli_bin):
             )
         else:
             options["mcp_servers"] = dict(request.servers)
+            if request.mode == "auto":
+                options["ask_when_auto_mode_cannot_check"] = True
     return ClaudeAgentOptions(**options)

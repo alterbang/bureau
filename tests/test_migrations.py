@@ -10,7 +10,7 @@ from unittest.mock import Mock
 from bureau.core.db import connect_db
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
-    migrate_schema_4,
+    migrate_schema_4, migrate_schema_6,
     startup_recovery,
 )
 
@@ -133,6 +133,17 @@ class MigrationTests(unittest.TestCase):
                 settings,
                 {"autoname_runner": "studio", "commit_message_runner": "studio"},
             )
+
+    def test_approve_chats_move_to_accept_edits(self):
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("CREATE TABLE chats (id TEXT PRIMARY KEY, mode TEXT NOT NULL)")
+            db.executemany("INSERT INTO chats VALUES (?, ?)", [
+                ("approve", "approve"), ("agent", "agent"), ("ask", "ask"),
+            ])
+        apply_migrations(self.database, [migrate_schema_6])
+        with closing(connect_db(self.database)) as db:
+            modes = dict(map(tuple, db.execute("SELECT id, mode FROM chats")))
+        self.assertEqual(modes, {"approve": "accept_edits", "agent": "agent", "ask": "ask"})
 
     def test_future_schema_version_blocks_startup(self):
         with closing(sqlite3.connect(self.database)) as db:
