@@ -435,9 +435,10 @@ di errore il browser riconcilia i job e riapre lo stream ogni cinque secondi
 per cinque tentativi, poi ogni trenta finché resta disconnesso. Al ritorno
 online o in primo piano riallinea i job e riapre lo stream. Il nuovo stream
 riceve uno snapshot; i job noti vengono riconciliati tramite GET anche alla
-riapertura. Gli errori di connessione sono visibili, la sessione scaduta
-riporta al login e nessun prompt viene reinviato automaticamente. Il limite
-HTTP/1.1 di connessioni è condiviso dalle schede della stessa origine.
+riapertura. L'interruzione dello stream mostra un avviso solo se ci sono job
+in attesa; la sessione scaduta riporta al login anche senza job e nessun prompt
+viene reinviato automaticamente. Il limite HTTP/1.1 di connessioni è condiviso
+dalle schede della stessa origine.
 
 I job sopravvivono alla disconnessione, non al processo: al recupero i job
 con PID non più attivo diventano errori, senza reinvio del prompt. La variante

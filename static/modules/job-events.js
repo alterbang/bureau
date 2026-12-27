@@ -21,34 +21,41 @@ export function createJobEventCursor() {
 }
 
 export function createJobConnectionStatus({
-  window, navigator, fetch, showNotice, getNotice, now = Date.now,
+  window, navigator, fetch, showNotice, getNotice, hasPendingJobs, now = Date.now,
   isServiceRestarting = () => false,
 }) {
   let lastAuthCheck = 0;
   let generation = 0;
   let connectionNotice = null;
-  function onOpen() {
-    generation += 1;
+  function clearNotice() {
     if (connectionNotice && getNotice() === connectionNotice) showNotice("");
     connectionNotice = null;
   }
-  function onError() {
-    if (isServiceRestarting()) return;
+  function onOpen() {
+    generation += 1;
+    clearNotice();
+  }
+  function showPendingJobNotice() {
+    if (!hasPendingJobs()) return;
     connectionNotice = window.bureauI18n.t("job.connection.suspended");
     showNotice(connectionNotice);
+  }
+  function onError() {
+    if (isServiceRestarting()) return;
+    showPendingJobNotice();
     if (!navigator.onLine || now() - lastAuthCheck < 5000) return;
     lastAuthCheck = now();
     const requestGeneration = generation;
     fetch("/api/chats", { headers: { "X-Bureau-Request": "1" } })
       .then((response) => {
         if (response.status === 401) window.location.href = "/login.html";
-        else if (!response.ok && generation === requestGeneration) showNotice(connectionNotice);
+        else if (!response.ok && generation === requestGeneration) showPendingJobNotice();
       })
       .catch(() => {
-        if (generation === requestGeneration) showNotice(connectionNotice);
+        if (generation === requestGeneration) showPendingJobNotice();
       });
   }
-  return { onOpen, onError };
+  return { onOpen, onError, clearNotice };
 }
 
 export function openJobEventStream({

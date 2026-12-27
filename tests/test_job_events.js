@@ -60,12 +60,14 @@ async function main() {
 
   let notice = "";
   let time = 10_000;
+  let pendingJobs = true;
   const requests = [];
   const browser = { location: {}, bureauI18n: { t: (key) => key } };
   const network = { onLine: true };
   const connection = createJobConnectionStatus({
     window: browser, navigator: network, now: () => time,
     showNotice: (message) => { notice = message; }, getNotice: () => notice,
+    hasPendingJobs: () => pendingJobs,
     fetch: () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
   });
   connection.onError();
@@ -86,7 +88,31 @@ async function main() {
   network.onLine = true;
   time += 6000;
   connection.onError();
-  requests[1].resolve({ status: 401 });
+  assert.equal(notice, "job.connection.suspended");
+  pendingJobs = false;
+  connection.clearNotice();
+  assert.equal(notice, "");
+  requests[1].reject(new Error("failed auth check after the last job completed"));
+  await new Promise(setImmediate);
+  assert.equal(notice, "");
+
+  notice = "altro avviso";
+  time += 6000;
+  connection.onError();
+  assert.equal(notice, "altro avviso");
+  requests[2].resolve({ ok: false, status: 503 });
+  await new Promise(setImmediate);
+  assert.equal(notice, "altro avviso");
+  network.onLine = false;
+  connection.onError();
+  assert.equal(notice, "altro avviso");
+  assert.equal(requests.length, 3);
+
+  network.onLine = true;
+  time += 6000;
+  connection.onError();
+  assert.equal(notice, "altro avviso");
+  requests[3].resolve({ status: 401 });
   await new Promise(setImmediate);
   assert.equal(browser.location.href, "/login.html");
 
@@ -95,7 +121,7 @@ async function main() {
   const duringRestart = createJobConnectionStatus({
     window: browser, navigator: { onLine: false }, fetch: () => assert.fail("unexpected request"),
     showNotice: (message) => { notice = message; }, getNotice: () => notice,
-    isServiceRestarting: () => restarting,
+    hasPendingJobs: () => true, isServiceRestarting: () => restarting,
   });
   duringRestart.onError();
   assert.equal(notice, "restart");

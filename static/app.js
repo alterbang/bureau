@@ -884,7 +884,9 @@ const { loadSkills } = createSkillsSettings({
   document, window, skillsList, fetch, readApiResponse, jsonRequest, showNotice,
 });
 
-const { adoptRunningJob, persistActiveJobs, rememberJob, clearJob, restorePendingJob } = createJobState({
+const {
+  adoptRunningJob, persistActiveJobs, rememberJob, clearJob: clearJobState, restorePendingJob,
+} = createJobState({
   window, sessionStorage, activeJobs, chatContexts, terminalJobResults, staleChats,
   getCurrentChatId: () => currentChatId, getPendingChatId: () => pendingChatId,
   settingsView, statisticsView, searchView, renderJobProgress: (job) => renderJobProgress(job),
@@ -1374,8 +1376,13 @@ function handleJobResync() {
 
 const jobConnectionStatus = createJobConnectionStatus({
   window, navigator, fetch, showNotice, getNotice: () => chatNotice.textContent,
-  isServiceRestarting,
+  hasPendingJobs: () => activeJobs.size > 0, isServiceRestarting,
 });
+
+function clearJob(job) {
+  clearJobState(job);
+  if (!activeJobs.size) jobConnectionStatus.clearNotice();
+}
 
 function initializeJobEventStream() {
   if (jobEventStream) return;
