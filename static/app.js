@@ -48,6 +48,7 @@ import { createMessageActions } from "./modules/message-actions.js";
 import { createChatHistoryRenderer } from "./modules/chat-history.js";
 import { createRewindDialog } from "./modules/rewind-dialog.js";
 import { createClaudeToggleSetting } from "./modules/claude-toggle-settings.js";
+import { createScheduledTasks } from "./modules/scheduled-tasks.js";
 import { createWorktreeStart } from "./modules/worktree-start.js";
 import { createPromptSuggestion } from "./modules/prompt-suggestion.js";
 import { createSlashSuggestions } from "./modules/slash-suggestions.js";
@@ -101,6 +102,10 @@ const rewindCancel = document.getElementById("rewindCancel");
 const chatView = document.getElementById("chatView");
 const searchView = document.getElementById("searchView");
 const searchBtn = document.getElementById("searchBtn");
+const scheduleView = document.getElementById("scheduleView");
+const scheduleBtn = document.getElementById("scheduleBtn");
+// Views opened from the sidebar that cover the chat.
+const sidebarViews = { get hidden() { return searchView.hidden && scheduleView.hidden; } };
 const logoutBtn = document.getElementById("logoutBtn");
 const chatListEl = document.getElementById("chatList");
 const chatListViewOptions = document.querySelectorAll("[data-chat-list-view]");
@@ -452,6 +457,21 @@ function setSearchVisible(visible) {
   searchBtn.setAttribute("aria-expanded", String(visible));
 }
 
+function setScheduleVisible(visible) {
+  scheduleView.hidden = !visible;
+  scheduleBtn.classList.toggle("active", visible);
+  scheduleBtn.setAttribute("aria-expanded", String(visible));
+}
+
+function showScheduleView() {
+  showSettings(false);
+  chatOpenRequest += 1;
+  chatView.hidden = true;
+  setScheduleVisible(true);
+  renderChatHeaderTitle();
+  sidebar.classList.add("hidden");
+}
+
 function showSearchView() {
   showSettings(false);
   chatOpenRequest += 1;
@@ -464,6 +484,7 @@ function showSearchView() {
 function showSettings(open) {
   if (open) chatOpenRequest += 1;
   setSearchVisible(false);
+  setScheduleVisible(false);
   statisticsView.hidden = true;
   settingsView.hidden = !open;
   chatView.hidden = open;
@@ -516,7 +537,7 @@ document.addEventListener("keydown", (event) => {
   // An open dialog or popover consumes Escape first.
   if (document.querySelector("dialog[open], :popover-open")) return;
   if (!statisticsView.hidden) showSettings(true);
-  else if (!settingsView.hidden || !searchView.hidden) closeSettings();
+  else if (!settingsView.hidden || !sidebarViews.hidden) closeSettings();
   else return;
   event.preventDefault();
 });
@@ -905,7 +926,7 @@ const {
 } = createJobState({
   window, sessionStorage, activeJobs, chatContexts, terminalJobResults, staleChats,
   getCurrentChatId: () => currentChatId, getPendingChatId: () => pendingChatId,
-  settingsView, statisticsView, searchView, renderJobProgress: (job) => renderJobProgress(job),
+  settingsView, statisticsView, searchView: sidebarViews, renderJobProgress: (job) => renderJobProgress(job),
   removeJobProgress: (job) => removeJobProgress(job), updateChatBusyState: () => updateChatBusyState(),
   renderChatUsage, reconcileJob: (job) => reconcileJob(job), waitForJob: (job) => waitForJob(job),
   loadChatList: (...args) => loadChatList(...args), openChat, showNotice,
@@ -952,6 +973,19 @@ createChatSearch({
   document, window, searchView, chatView, searchBtn, messagesEl, jsonRequest, openChat,
   showNotice, showSearchView, closeView: closeSettings, formatChatTimestamp, providerDisplayName,
 });
+createScheduledTasks({
+  document, window, Option, view: scheduleView, button: scheduleBtn, jsonRequest, openChat,
+  showView: showScheduleView, closeView: closeSettings,
+  confirm: (options) => bureauDialog.confirm(options),
+  getProviders: () => [...providerDefinitions.values()]
+    .filter((provider) => providerAvailability?.[provider.id]),
+  getKnownDirectories: () => [...new Set(listedChats
+    .map((chat) => chat.worktree?.source || chat.cwd).filter(Boolean))],
+  getDefaults: () => ({
+    provider: activeChatProvider(),
+    directory: listedChats.find((chat) => chat.id === currentChatId)?.cwd,
+  }),
+});
 
 
 setChatListView(chatListView, false);
@@ -995,6 +1029,7 @@ function renderChatHeaderTitle() {
     actionsPanel: chatHeaderActionsPanel, currentChatId, listedChats, document,
     basePageTitle, i18n: window.bureauI18n, populateChatActionsMenu,
     sectionTitle: !searchView.hidden ? window.bureauI18n.t("chat.search.label")
+      : !scheduleView.hidden ? window.bureauI18n.t("schedule.title")
       : chatView.hidden ? window.bureauI18n.t("common.settings") : "",
   });
 }
@@ -1505,7 +1540,7 @@ async function approvePlanAsync() {
     if (currentChatId === chatId) pendingPlan = false;
     await loadChatList();
     if (currentChatId === chatId && settingsView.hidden && statisticsView.hidden
-        && searchView.hidden) {
+        && sidebarViews.hidden) {
       await openChat(chatId, true);
     } else {
       staleChats.add(chatId);

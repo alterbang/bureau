@@ -46,6 +46,17 @@
           </svg>
           <span data-i18n="chat.search.label">Cerca</span>
         </button>
+        <button id="scheduleBtn" class="new-chat-btn sidebar-icon-btn" type="button"
+                aria-controls="scheduleView" aria-expanded="false"
+                aria-label="Attività programmate" title="Attività programmate"
+                data-i18n-attr="aria-label=schedule.title;title=schedule.title">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 7v5l3 2"/>
+          </svg>
+          <span data-i18n="schedule.title">Attività programmate</span>
+        </button>
         <button id="settingsBtn" class="new-chat-btn sidebar-icon-btn" type="button"
                 aria-controls="settingsView" aria-expanded="false"
                 aria-label="Impostazioni" title="Impostazioni"
@@ -546,6 +557,46 @@
                  data-i18n-attr="aria-label=chat.search.input;placeholder=chat.search.input">
           <p id="searchStatus" role="status" aria-live="polite"></p>
           <div id="searchResults"></div>
+        </div>
+      </section>
+      <section id="scheduleView" class="settings-view" aria-label="Attività programmate"
+               data-i18n-attr="aria-label=schedule.title" hidden>
+        <div class="settings-grid">
+          <button id="scheduleCreateBtn" type="button" data-i18n="schedule.create">Nuova attività</button>
+          <p id="scheduleStatus" role="status" aria-live="polite"></p>
+          <form id="scheduleForm" class="settings-card schedule-form" hidden>
+            <label><span data-i18n="schedule.name">Nome</span>
+              <input id="scheduleName" type="text" maxlength="120" required></label>
+            <label><span data-i18n="schedule.prompt">Prompt</span>
+              <textarea id="schedulePrompt" rows="5" maxlength="50000" required></textarea></label>
+            <label><span data-i18n="provider.label">Provider</span>
+              <select id="scheduleProvider"></select></label>
+            <label><span data-i18n="schedule.model">Modello</span>
+              <select id="scheduleModel"></select></label>
+            <label><span data-i18n="schedule.mode">Modalità</span>
+              <select id="scheduleMode"></select></label>
+            <label><span data-i18n="schedule.directory">Cartella</span>
+              <input id="scheduleDirectory" type="text" list="scheduleDirectories" autocomplete="off" spellcheck="false"></label>
+            <datalist id="scheduleDirectories"></datalist>
+            <label><span data-i18n="schedule.frequency">Frequenza</span>
+              <select id="scheduleKind">
+                <option value="hourly" data-i18n="schedule.kind.hourly">Ogni ora</option>
+                <option value="daily" data-i18n="schedule.kind.daily">Ogni giorno</option>
+                <option value="weekdays" data-i18n="schedule.kind.weekdays">Giorni feriali</option>
+                <option value="weekly" data-i18n="schedule.kind.weekly">Ogni settimana</option>
+              </select></label>
+            <label><span data-i18n="schedule.weekday">Giorno</span>
+              <select id="scheduleWeekday"></select></label>
+            <label><span data-i18n="schedule.time">Ora</span>
+              <input id="scheduleTime" type="time" required></label>
+            <label><span data-i18n="schedule.minute">Minuto</span>
+              <input id="scheduleMinute" type="number" min="0" max="59" step="1" required></label>
+            <div class="schedule-actions">
+              <button id="scheduleSave" type="submit" data-i18n="common.save">Salva</button>
+              <button id="scheduleCancel" type="button" data-i18n="common.cancel">Annulla</button>
+            </div>
+          </form>
+          <div id="scheduleList" class="schedule-list"></div>
         </div>
       </section>
       <div id="chatView" class="chat-view">

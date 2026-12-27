@@ -30,6 +30,7 @@ their contents.
 | Native Copilot history | `providers/copilot/history.py`, adapters in `providers/` | `openChat`, `renderChatMessages` |
 | Sidebar, list, and folders | `bureau/web/runtime.py`: `/api/chats`, services in `bureau/core/` | `renderChatList`, `setChatListView` |
 | Search across chats | `bureau/services/chat_search.py` | `modules/chat-search.js` |
+| Scheduled tasks | `bureau/services/scheduled_tasks.py`, routes in `bureau/web/runtime.py` | `modules/scheduled-tasks.js` |
 | Copilot SDK turn | `providers/copilot/`, `bureau/core/jobs.py` | `modules/chat-submit.js`, `job-controller.js`, `job-progress.js` |
 | Claude provider | `providers/claude/`, adapters in `providers/` | as above |
 | Codex provider | `providers/codex/`, adapters in `providers/` | as above |

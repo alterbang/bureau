@@ -315,6 +315,17 @@ quella del servizio se manca o non esiste più. La risposta riporta la directory
 così la barra in basso la mostra prima del primo messaggio. Le righe delle chat
 Copilot mai avviate non compaiono nell'elenco, costruito dalle sessioni native.
 
+#### Attività programmate
+
+Il lifespan avvia un controllo ogni 20 secondi sul loop condiviso; SQLite e invii
+restano su un worker. Un'attività scaduta viene prenotata aggiornando
+`next_run_at` prima dell'avvio, poi crea una chat e la invia con gli stessi servizi
+delle route, fuori da una richiesta HTTP. Gli orari sono quelli locali dell'host.
+Se il servizio era fermo si recupera una sola esecuzione, entro sette giorni; se la
+precedente è ancora in corso, la nuova è registrata come saltata. L'esito è quello
+del job; `scheduled_runs` aggiunge solo i mancati avvii e conserva le ultime 50
+esecuzioni. Le modalità che chiedono conferma attendono l'utente come in ogni chat.
+
 #### Worktree separati
 
 `/api/new-chat` con `worktree: true` crea un worktree dall'`HEAD` della directory

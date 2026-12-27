@@ -370,6 +370,24 @@ def migrate_schema_9(connection):
     )
 
 
+def migrate_schema_10(connection):
+    connection.execute(
+        """CREATE TABLE scheduled_tasks (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, prompt TEXT NOT NULL,
+            provider TEXT NOT NULL, model TEXT NOT NULL, mode TEXT NOT NULL,
+            directory TEXT, schedule TEXT NOT NULL, enabled INTEGER NOT NULL,
+            next_run_at REAL, created_at REAL NOT NULL
+        )"""
+    )
+    connection.execute(
+        """CREATE TABLE scheduled_runs (
+            task_id TEXT NOT NULL, chat_id TEXT, job_id TEXT, started_at REAL NOT NULL,
+            status TEXT NOT NULL, error TEXT
+        )"""
+    )
+    connection.execute("CREATE INDEX scheduled_runs_task ON scheduled_runs(task_id, started_at)")
+
+
 def apply_migrations(path: Path, migrations: Sequence[Migration]) -> int:
     initialize_journal(path)
     with closing(connect_db(path)) as db:

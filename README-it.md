@@ -350,6 +350,17 @@ dal computer su cui gira Bureau (PNG, JPEG, GIF, WebP o AVIF; fino a 32 MiB).
 Restano locali e devono essere ancora presenti nel percorso originale. Gli utenti
 autenticati possono accedere alle immagini locali leggibili dal servizio Bureau.
 
+### Programmare prompt ricorrenti
+
+Apri **Attività programmate** nella barra laterale per eseguire un prompt ogni ora,
+ogni giorno, nei giorni feriali o ogni settimana. Ogni esecuzione apre una nuova
+chat con provider, modello, modalità e cartella scelti. Gli orari sono quelli del
+computer che ospita Bureau, che deve essere acceso con il servizio attivo; un orario
+mancato viene recuperato una sola volta al riavvio, entro sette giorni. Le modalità
+che chiedono conferma aspettano la tua risposta: scegline una che possa finire da
+sola, e solo per cartelle fidate. Le esecuzioni consumano limiti o crediti del
+provider.
+
 ### Lavorare in un worktree separato
 
 In una nuova chat dentro un repository Git, scegli **Usa un worktree separato**

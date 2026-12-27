@@ -55,13 +55,8 @@ richiede un virtualenv in formato Unix e aggiornerebbe tutte le dipendenze.
 Modalità Accept edits e Auto, contesto e limiti d'uso, task e subagent in
 background, invio di file e notifiche, menzioni `@file`,
 Claude nel browser, suggerimento del prossimo prompt,
-chat in worktree separati. I dettagli sono in
+chat in worktree separati, attività programmate. I dettagli sono in
 [ARCHITECTURE](../ARCHITECTURE.md#provider-claude).
-
-## Prossimi passi, nell'ordine deciso
-
-1. **Attività programmate:** voce di primo livello nella barra laterale, sotto
-   Nuova chat e Cerca.
 
 La vista delle modifiche con commenti è esclusa per ora.
 

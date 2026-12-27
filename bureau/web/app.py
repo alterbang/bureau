@@ -19,7 +19,7 @@ from bureau.core.db import connect_db
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
     migrate_schema_4, migrate_schema_5, migrate_schema_6, migrate_schema_7,
-    migrate_schema_8, migrate_schema_9,
+    migrate_schema_8, migrate_schema_9, migrate_schema_10,
 )
 from bureau.web.http import as_response
 from providers.registry import BUILTIN_PROVIDERS
@@ -44,6 +44,7 @@ def initialize_runtime(config, app, host):
             migrate_schema_7,
             migrate_schema_8,
             migrate_schema_9,
+            migrate_schema_10,
         ],
     )
     with closing(connect_db(config.db_path)) as db:
@@ -161,6 +162,7 @@ def create_app(config: Config) -> FastAPI:
             runtime = await anyio.to_thread.run_sync(initialize_runtime, config, app, host)
             app.state.runtime = runtime
             app.state.close_event_streams = runtime.JOB_EVENT_HUB.close
+            runtime.SCHEDULED_TASKS.start()
             yield
         finally:
             with anyio.CancelScope(shield=True):
@@ -168,6 +170,7 @@ def create_app(config: Config) -> FastAPI:
                     if app.state.request_workers:
                         await asyncio.gather(*app.state.request_workers, return_exceptions=True)
                     if runtime is not None:
+                        await runtime.SCHEDULED_TASKS.stop()
                         await anyio.to_thread.run_sync(runtime.shutdown_runtime)
                     else:
                         await anyio.to_thread.run_sync(host.close)

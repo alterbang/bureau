@@ -339,6 +339,16 @@ Bureau (PNG, JPEG, GIF, WebP or AVIF; up to 32 MiB). They remain local and
 must still exist at their original path. Authenticated users can access local
 images readable by the Bureau service.
 
+### Schedule recurring prompts
+
+Open **Scheduled tasks** in the sidebar to run a prompt every hour, every day, on
+weekdays or every week. Each run opens a new chat with the provider, model, mode
+and folder you chose. Times follow the clock of the computer running Bureau, which
+must be on with the service running; a missed time runs once at the next start,
+within seven days. Modes that ask for approval wait for your answer, so pick one
+that can finish unattended and only for folders you trust. Runs use your
+provider's limits or credits.
+
 ### Work in a separate worktree
 
 In a new chat inside a Git repository, select **Use a separate worktree** before

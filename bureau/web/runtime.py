@@ -176,7 +176,8 @@ from bureau.core import db as database
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
     migrate_schema_4, migrate_schema_5, migrate_schema_6, migrate_schema_7,
-    migrate_schema_8, migrate_schema_9, startup_recovery,
+    migrate_schema_8, migrate_schema_9, migrate_schema_10,
+    startup_recovery,
 )
 from bureau.core.jobs import JobRuntimeService
 from bureau.core.job_events import JobEventHub
@@ -203,6 +204,7 @@ from bureau.services.provider_status import ProviderStatusService
 from bureau.services.chat_images import ChatImageService
 from bureau.services.generated_images import GeneratedImages
 from bureau.services.project_files import ProjectFilesService
+from bureau.services.scheduled_tasks import ScheduledTaskService
 from bureau.services.shared_files import SharedFiles
 from bureau.services.worktrees import WorktreeService
 from bureau.services.chat_submission import (
@@ -821,6 +823,7 @@ def migrate_database():
             migrate_schema_7,
             migrate_schema_8,
             migrate_schema_9,
+            migrate_schema_10,
         ],
     )
     startup_recovery(
@@ -3925,6 +3928,57 @@ def new_chat():
     session["copilot_session_id"] = payload["chat_id"]
     payload["in_bureau"] = in_bureau_directory(payload["cwd"])
     return jsonify(payload)
+
+
+def submit_scheduled_message(data):
+    """Submit outside a request: there is no session to update nor stream to return."""
+    result = chat_submission_service().submit(data, [], None, lambda _chat_id: None)
+    if result.response is None:
+        return result.payload or {}, result.status
+    response, status = (
+        result.response if isinstance(result.response, tuple) else (result.response, 200)
+    )
+    return response.data if isinstance(response, ServicePayload) else response, status
+
+
+SCHEDULED_TASKS = ScheduledTaskService(
+    database_scope=DATABASE_SCOPE.open, get_db=get_db, provider_registry=PROVIDER_REGISTRY,
+    create_chat=lambda data: chat_creation_service().create(data),
+    submit=submit_scheduled_message, logger=LOGGER,
+)
+
+
+@route("/api/scheduled-tasks", methods=["GET", "POST"])
+def scheduled_tasks():
+    if request.method == "POST":
+        payload, status = SCHEDULED_TASKS.save(request.get_json(silent=True))
+    else:
+        payload, status = SCHEDULED_TASKS.list_tasks()
+    return jsonify(payload), status
+
+
+@route("/api/scheduled-tasks/<task_id>", methods=["PUT", "DELETE"])
+def scheduled_task(task_id):
+    payload, status = (
+        SCHEDULED_TASKS.delete(task_id) if request.method == "DELETE"
+        else SCHEDULED_TASKS.save(request.get_json(silent=True), task_id)
+    )
+    return jsonify(payload), status
+
+
+@route("/api/scheduled-tasks/<task_id>/enabled", methods=["PUT"])
+def scheduled_task_enabled(task_id):
+    data = request.get_json(silent=True)
+    payload, status = SCHEDULED_TASKS.set_enabled(
+        task_id, data.get("enabled") if isinstance(data, dict) else None,
+    )
+    return jsonify(payload), status
+
+
+@route("/api/scheduled-tasks/<task_id>/run", methods=["POST"])
+def run_scheduled_task(task_id):
+    payload, status = SCHEDULED_TASKS.run_now(task_id)
+    return jsonify(payload), status
 
 
 for provider_id in PROVIDER_REGISTRY.ids():
