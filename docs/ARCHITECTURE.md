@@ -211,6 +211,19 @@ resta nel DB per essere condiviso tra browser. `GET /api/chats` espone cwd e
 `job_id` dei lavori in corso, che il frontend adotta aprendo una chat attiva da
 un'altra scheda o dopo un reload.
 
+`searchindex.db` è la copia ricercabile di titoli, messaggi utente, risposte e
+piani delle chat in elenco, in chiaro e separata da `bureau.db`. Non è una fonte
+della cronologia: si può eliminare a servizio fermo e viene ricostruita.
+`POST /api/chats/search` interroga l'indice e, al massimo ogni 10 secondi, avvia
+in un thread la rilettura delle sole sessioni con `last_message_at` cambiato; le
+chat in esecuzione già indicizzate attendono la fine del lavoro. Le chat non
+leggibili vengono riprovate solo dopo una modifica o un riavvio. La posizione
+salvata è l'indice nella risposta di `GET /api/chats/<chat_id>`, che il frontend
+usa per raggiungere il messaggio: cambiando la proiezione della cronologia o i
+ruoli indicizzati, incrementare `INDEX_VERSION`. Elenco della sidebar e
+indicizzazione condividono un lock, perché i provider possono tenere aperta una
+transazione di scrittura mentre leggono i file.
+
 Solo le chat Studio hanno cronologia propria (`studio_messages`) e token di
 conversazione cifrati. Le cronologie non si convertono tra provider: cambiare
 provider avvia una nuova chat; le modalità disponibili dipendono dal provider.
@@ -225,6 +238,11 @@ modalità della chat di origine.
 ### Comandi locali
 
 `/help`, `/cwd`, `/git` e `/autoname` sono gestiti da `/api/command`.
+
+I comandi nativi di un provider arrivano al selettore già filtrati e ordinati
+nel campo `commands`: dai metadati della chat dopo un turno, altrimenti dal
+catalogo modelli. Per Claude la selezione è in `providers/claude/commands.py`;
+`/clear` è escluso perché cambia l'ID di sessione e il turno verrebbe rifiutato.
 
 #### Copia di una sessione
 
@@ -399,7 +417,9 @@ inizializzato resta indisponibile, senza prompt di inizializzazione.
 La UI invia FormData a `/api/chat/stream` con `async=true` e un `request_id`
 UUID; il backend registra il job, risponde `202` e avvia un task. Una sola
 connessione SSE autenticata per pagina riceve lo stato dei job di tutte le
-chat, senza polling periodico in condizioni normali. Lo stesso ID recupera il
+chat, senza polling periodico in condizioni normali. Lo stesso stream segnala
+con `chats` le chat ricevute da un altro Bureau; la revisione inclusa nello
+snapshot recupera quelle arrivate a stream chiuso. Lo stesso ID recupera il
 job invece di duplicarlo; un indice SQLite ammette un solo job attivo per chat,
 mentre chat distinte procedono in parallelo. Al termine la UI rilegge la
 cronologia. `sessionStorage` conserva solo i job della scheda e lo stato visuale
@@ -460,6 +480,16 @@ derivate degli originali (PNG, JPEG o WebP, massimo 32 MiB) in
 `images/generated-<sha256>.<ext>` serve la copia anche con `?download=1`. La
 cronologia nativa permette di ricostruire la cache; eliminando la chat da
 Bureau vengono rimosse le copie.
+
+`/badge`, con il sinonimo `/bureau`, passa dalla normale rotta chat senza
+testo né allegati: il messaggio nativo contiene una breve introduzione e il
+percorso di `docs/awareness.md`. La cronologia nativa resta intatta: la risposta
+HTTP lo riporta a `/badge`, che l'interfaccia mostra come illustrazione. Non usa il system prompt,
+che peserebbe su ogni sessione e resterebbe registrato riprendendola da CLI.
+Richiede la capability `working_directory`, cioè un agente su questo host.
+Se `/badge` apre la chat, `chats.pending_title` attende il messaggio seguente:
+il suo inizio diventa il titolo a fine turno, senza chiamate al modello. Una
+rinomina manuale o `/autoname` annulla l'attesa. Vale per i provider con `rename`.
 
 `/image` passa dalla normale rotta chat, non da `/api/command`: aggiunge
 istruzioni di generazione al prompt nativo e rifiuta l'esito testuale senza
@@ -829,6 +859,11 @@ Bureau; il job passa a `observed` solo quando il CLI riporta quel messaggio
 (`replay-user-messages`, attivo in tutte le modalità). Gli steering senza eco
 entro la fine del turno diventano `uncertain`, senza retry.
 
+La coda Claude usa `chat_queue` e lo stesso dispatcher (capability `queue`): il
+modulo crea lo snapshot (`queue_settings`) e la richiesta (`queued_request`).
+L'eco del prompt porta l'elemento a `sent`. Con un piano in attesa la coda resta
+ferma e riparte dopo l'annullamento o al termine del turno approvato.
+
 Gli allegati Claude sono immagini PNG, JPEG, GIF, WebP e PDF, inviati come
 blocchi `image` o `document`; gli altri binari sono rifiutati esplicitamente.
 
@@ -964,7 +999,9 @@ Uvicorn è l'unico server, identico su Linux e Windows: un processo, un solo
 listener HTTPS sulla porta configurata, senza porta HTTP di ripiego o header proxy
 fidati. Un problema TLS o di bind interrompe l'avvio con esito non zero;
 l'access log Uvicorn è disattivato per evitare duplicati e `bureau.access`
-registra richieste e status. `SessionMiddleware` usa `bureau_secret` e cookie
+registra richieste e status. Allo spegnimento gli stream SSE dei job si chiudono
+prima dell'attesa di Uvicorn, altrimenti una pagina aperta la prolungherebbe
+fino al limite di 10 secondi, che resta per i client irraggiungibili. `SessionMiddleware` usa `bureau_secret` e cookie
 firmati Secure, HttpOnly e SameSite=Lax.
 
 Su Windows Uvicorn usa il loop di `bureau/services/windows_loop.py`: il

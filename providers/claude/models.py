@@ -122,6 +122,30 @@ def claude_message_text(content):
                        and isinstance(block.get("text"), str) and block["text"].strip())
 
 
+_COMMAND_TAGS = re.compile(
+    r"\s*(?:<command-(?:name|message|args)>.*?</command-(?:name|message|args)>\s*)+", re.S,
+)
+_COMMAND_OUTPUT = re.compile(
+    r"\s*<local-command-(stdout|stderr)>(.*)</local-command-\1>\s*", re.S,
+)
+_ANSI_STYLE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def claude_command_text(text):
+    """Return a slash command as typed, undoing the tags Claude stores it with."""
+    name = re.search(r"<command-name>(.*?)</command-name>", text, re.S)
+    if name is None or not _COMMAND_TAGS.fullmatch(text):
+        return text
+    arguments = re.search(r"<command-args>(.*?)</command-args>", text, re.S)
+    return f"{name[1].strip()} {arguments[1].strip() if arguments else ''}".strip()
+
+
+def claude_command_output(text):
+    """Return the output of a local command, or None for any other text."""
+    match = _COMMAND_OUTPUT.fullmatch(text) if isinstance(text, str) else None
+    return _ANSI_STYLE.sub("", match[2]).strip() if match else None
+
+
 def claude_session_title(info):
     title = re.sub(r"\s+", " ", info.custom_title or info.summary or "").strip()
     return title[:120]

@@ -268,7 +268,7 @@ Switch between English and Italian in **Settings → General → Instance langua
 Open the **Session inspector** on the right to see Git status, tools used
 and queued messages. Select a section heading to expand or collapse it.
 Your browser remembers each section's state. Find a conversation again under
-**Folders** or **History**.
+**Folders** or **History**. **Search**, below Settings, finds words in the titles and messages of all chats and opens the exact message.
 
 For GitHub Copilot, **Session instructions** lists the files reported by the
 SDK at the end of the last completed turn in Bureau, in the SDK's merge order.
@@ -290,6 +290,18 @@ before writes and commands instead. Each approval applies to one invocation.
 
 For Claude, the bar above the composer shows context use and plan limits after
 each turn. Select either value for details. Limits require a Claude subscription.
+
+### Tell the agent about Bureau
+
+Agents do not know they are running in Bureau. Type `/badge`,
+or its synonym `/bureau`, or select **Start session in the Bureau** in an empty chat
+(hidden when the chat works in Bureau's own folder),
+to send a short introduction that points the agent to
+[docs/awareness.md](docs/awareness.md). The agent replies and waits for your
+instructions; this uses one turn. If it opens the chat, your next message
+becomes the title where renaming is supported. Once per chat is enough. Bureau shows an
+illustrated badge; the full text stays in the native history. In Ask mode, some agents cannot read the file.
+Not available for Copilot Studio.
 
 ### Generate images
 

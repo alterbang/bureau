@@ -7,7 +7,7 @@ export function createModelCatalog({
   isCopilotProvider, loadAutoTiers, savedProviderModel, chatModels, chatAutoTiers,
   localStorage, AUTO_TIER_STORAGE_KEY, modelSelect, autoTiersAvailable, Option,
   fusionHighTierId, FUSION_HIGH_SELECTION, providerDefinition, modelSelectionForChat,
-  setModelControls, syncReasoningControls, showNotice,
+  setModelControls, syncReasoningControls, showNotice, setProviderCommands,
 }) {
 async function loadModels(provider = activeChatProvider()) {
   state.modelCatalogProvider = provider;
@@ -23,6 +23,7 @@ async function loadModels(provider = activeChatProvider()) {
     if (isCopilotProvider(provider)) await loadAutoTiers();
     if (state.modelCatalogProvider !== provider) return;
     state.modelCatalogMetadata = data.model_options || {};
+    setProviderCommands?.(provider, data.commands || []);
     state.reasoningCatalogAvailable = data.reasoning_available === true;
     const selectedModel = state.currentChatId
       ? chatModels.get(state.currentChatId) || savedProviderModel(provider)

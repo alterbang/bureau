@@ -12,8 +12,22 @@ export function restoreChatListView({ localStorage, showNotice, window }) {
   return view;
 }
 
+function folderBaseName(cwd) {
+  return cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd;
+}
+
 export function createChatList({ chatListEl, chatListViewOptions, localStorage, showNotice, window, document, getChatListView, setChatListViewValue, getListedChats, getCurrentChatId, renderChatHeaderTitle, createChatListItem, providerSupports, providerDisplayName }) {
+  let selectedFolder = null;
+
+  function clearSelectedFolder() {
+    selectedFolder = null;
+    for (const summary of chatListEl.querySelectorAll(".chat-folder > summary")) {
+      summary.classList.remove("selected");
+    }
+  }
+
   function setChatListView(view, persist = true) {
+    if (view !== "folders") clearSelectedFolder();
     setChatListViewValue(view);
     for (const option of chatListViewOptions) {
       option.setAttribute("aria-pressed", String(option.dataset.chatListView === view));
@@ -125,14 +139,23 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
         : chats.some((chat) => chat.id === getCurrentChatId());
       const summary = document.createElement("summary");
       summary.textContent = noWorkingDirectory ? providerDisplayName(chats[0].provider) : cwd
-        ? cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd
+        ? folderBaseName(cwd)
         : window.bureauI18n.t("chat.folder.noDirectory");
       summary.title = noWorkingDirectory
         ? window.bureauI18n.t("chat.folder.providerSessions", {
           provider: providerDisplayName(chats[0].provider),
         })
         : cwd || window.bureauI18n.t("chat.folder.noDirectoryTitle");
-      if (destinationPick && !noWorkingDirectory && cwd) makeDestinationFolder(summary, cwd);
+      if (destinationPick && !noWorkingDirectory && cwd) {
+        makeDestinationFolder(summary, cwd);
+      } else if (!destinationPick) {
+        if (selectedFolder?.key === key) summary.classList.add("selected");
+        summary.addEventListener("click", () => {
+          clearSelectedFolder();
+          selectedFolder = !noWorkingDirectory && cwd ? { key, cwd } : null;
+          if (selectedFolder) summary.classList.add("selected");
+        });
+      }
       folder.appendChild(summary);
       appendChatListItems(folder, chats, key, olderState);
       chatListEl.appendChild(folder);
@@ -140,12 +163,21 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
     if (preserveFolders) chatListEl.scrollTop = scrollTop;
   }
 
+  // The history view has no folder headings, so each chat names its own folder.
+  function historyFolderName(chat) {
+    if (!providerSupports(chat.provider, "working_directory")) return "";
+    return typeof chat.cwd === "string" ? folderBaseName(chat.cwd.trim()) : "";
+  }
+
   function appendChatListItems(container, chats, key, olderState) {
+    const createItem = (chat) => createChatListItem(
+      chat, key === "history" ? historyFolderName(chat) : "",
+    );
     // Le chat fissate restano in cima, sempre visibili, nell'ordine di recenza.
     const pinnedChats = chats.filter((chat) => chat.pinned);
     const otherChats = chats.filter((chat) => !chat.pinned);
     for (const chat of [...pinnedChats, ...otherChats.slice(0, 20)]) {
-      container.appendChild(createChatListItem(chat));
+      container.appendChild(createItem(chat));
     }
     const olderChats = otherChats.slice(20);
     if (!olderChats.length) return;
@@ -157,8 +189,12 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
     const summary = document.createElement("summary");
     summary.textContent = window.bureauI18n.t("chat.sort.oldest");
     group.appendChild(summary);
-    for (const chat of olderChats) group.appendChild(createChatListItem(chat));
+    for (const chat of olderChats) group.appendChild(createItem(chat));
     container.appendChild(group);
   }
-  return { setChatListView, renderChatList, pickCopyDestination };
+  return {
+    setChatListView, renderChatList, pickCopyDestination,
+    getSelectedFolderCwd: () => selectedFolder?.cwd || null,
+    clearSelectedFolder,
+  };
 }

@@ -18,6 +18,7 @@ const providers = ids.map((id, index) => ({
     : id === "codex" ? ["codex_account"] : [],
   capabilities: id === "studio" ? ["rename"]
     : ["permissions", "images", "text_files", "model_catalog",
+      "working_directory",
       ...(id === "claude" ? [] : ["image_generation"]),
       ...(id === "copilot" ? ["image_generation_quality", "copilot_sdk_runner"] : []),
       ...(id === "copilot" || id === "claude" ? ["plan"] : []),
@@ -269,7 +270,9 @@ context = {
   const suggestions = element("div");
   const selector = { value: "copilot" };
   const { updateSlashSuggestions } = createSlashSuggestions({
-    input, slashSuggestions: suggestions, document: context.document,
+    window: { ...context.window, matchMedia: () => ({ matches: false }) },
+    input, slashSuggestions: suggestions, slashBtn: element("button"), document: context.document,
+    providerDefinition: () => null,
     canUseMcpMentions: () => false, getCurrentChatId: () => null,
     getPendingChatId: () => null, providerSelect: selector,
     providerSupports: context.providerSupports,
@@ -278,7 +281,9 @@ context = {
     input.value = text;
     input.selectionStart = text.length;
     updateSlashSuggestions();
-    return suggestions.children.map((button) => button.textContent);
+    const list = suggestions.children[0]?.children[0];
+    return (list?.children || []).map(({ children: [name] }) => name.textContent
+      || name.children.map((part) => part.textContent ?? part).join(""));
   }
   assert.deepEqual(slashOptions("/im"), ["/image"]);
   assert.deepEqual(slashOptions("/image "), ["/image low", "/image medium", "/image high"]);
@@ -289,6 +294,10 @@ context = {
   }
   selector.value = "claude";
   assert.deepEqual(slashOptions("/im"), []);
+  assert.deepEqual(slashOptions("/ba"), ["/badge"]);
+  assert.deepEqual(slashOptions("/bu"), ["/bureau"]);
+  selector.value = "studio";
+  assert.deepEqual(slashOptions("/ba"), []);
 
   const { createChatSubmit } = await import("../static/modules/chat-submit.js");
   const submitContext = {

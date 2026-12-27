@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from py_vapid import Vapid, VapidException
 from pywebpush import WebPushException, webpush
 
+from bureau.core.badge_command import is_badge_title
 from bureau.core.service_result import (
     LocalizedError, LocalizedRuntimeError, LocalizedValueError, localized_message,
     resolve_localized_value,
@@ -331,6 +332,8 @@ class WebPushService:
         folder = self.display_text(folder, 80) or self.locale_service.translate(
             "push.no_folder", language,
         )
+        if is_badge_title(title):
+            title = self.locale_service.translate("chat.badge.title", language)
         title = self.display_text(title, 120) or self.locale_service.translate(
             "push.no_title", language,
         )

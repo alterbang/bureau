@@ -316,6 +316,17 @@ def resolve_server_certificate(tls_dir, subject_alt_names, cert_file=None, key_f
     return None, cert_file, key_file
 
 
+class BureauServer(uvicorn.Server):
+    """End idle event streams first: they never finish on their own and would
+    hold every shutdown for the whole graceful timeout."""
+
+    async def shutdown(self, sockets=None):
+        close_event_streams = getattr(self.config.app.state, "close_event_streams", None)
+        if close_event_streams is not None:
+            close_event_streams()
+        await super().shutdown(sockets)
+
+
 def build_https_server(app, tls_dir, port, cert_file=None, key_file=None):
     """Build the HTTPS ASGI server without starting the listener."""
     ca_cert, server_cert, server_key = resolve_server_certificate(
@@ -325,10 +336,10 @@ def build_https_server(app, tls_dir, port, cert_file=None, key_file=None):
         "bureau.services.windows_loop:new_event_loop"
         if sys.platform == "win32" else "asyncio"
     )
-    server = uvicorn.Server(uvicorn.Config(
+    server = BureauServer(uvicorn.Config(
         app, host="0.0.0.0", port=port, loop=loop, http="h11",
         lifespan="on", workers=1, reload=False, proxy_headers=False,
-        ws="none", access_log=False, log_config=None, timeout_graceful_shutdown=30,
+        ws="none", access_log=False, log_config=None, timeout_graceful_shutdown=10,
         ssl_certfile=str(server_cert), ssl_keyfile=str(server_key),
     ))
     logger.info(

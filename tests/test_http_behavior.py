@@ -29,7 +29,6 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chat-transfer/test [POST]",
     "/api/chat-transfer/token [POST]",
     "/api/chat-transfers [POST]",
-    "/api/chat-transfers/revision [GET]",
     "/api/chat-transfers/test [POST]",
     "/api/chat/jobs/<job_id> [GET]",
     "/api/chat/jobs/<job_id>/abort [POST]",
@@ -41,6 +40,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chat/plan/cancel [POST]",
     "/api/chat/stream [POST]",
     "/api/chats [GET]",
+    "/api/chats/search [POST]",
     "/api/chats/<chat_id> [DELETE]",
     "/api/chats/<chat_id> [GET]",
     "/api/chats/<chat_id>/auto-tier [PUT]",
@@ -57,6 +57,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chats/<chat_id>/queue [GET,POST]",
     "/api/chats/<chat_id>/queue/<item_id>/cancel [POST]",
     "/api/chats/<chat_id>/queue/<item_id>/resume [POST]",
+    "/api/chats/<chat_id>/read [PUT]",
     "/api/chats/<chat_id>/reasoning-effort [PUT]",
     "/api/chats/<chat_id>/rewind [POST]",
     "/api/chats/<chat_id>/rewind-operations/<request_id> [GET]",
@@ -239,6 +240,7 @@ class HttpBehaviorTests(unittest.TestCase):
         self.assertIn("@&lt;host&amp;name&gt;", body)
         self.assertNotIn("@<host&name>", body)
         self.assertNotIn("{{hostname}}", body)
+        self.assertNotIn("{{in_bureau}}", body)
 
     def test_api_errors_remain_json_with_non_success_status(self):
         response = self.server.request(f"/api/chats/{uuid.uuid4()}")

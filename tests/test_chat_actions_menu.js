@@ -98,6 +98,12 @@ context.providerDisplayName = (provider) => {
 
   const inactive = context.createChatListItem({ id: "inactive", title: "Altra", provider: "cli" });
   assert.equal(inactive.children.length, 3);
+  const unread = context.createChatListItem({ id: "unread", title: "Altra", provider: "cli", unread: true });
+  assert.equal(unread.children[0].className, "chat-unread-dot");
+  const running = context.createChatListItem({
+    id: "running", title: "Altra", provider: "cli", unread: true, running: true,
+  });
+  assert.equal(running.children.length, 3, "A running chat keeps only the running dot");
   assert.equal(inactive.children[0].children[1].textContent, "GitHub Copilot");
   const [, inactiveTrigger, inactivePanel] = inactive.children;
   let stoppedInactive = false;

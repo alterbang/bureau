@@ -26,4 +26,4 @@ Use a minimal synthetic example, not a real session or profile.
 
 ## Logs / Diagnostics
 Paste only relevant, redacted error lines.
-**Do NOT attach `bureau.db`, `bureau_auth`, `bureau_secret`, TLS keys, API tokens, or real session transcripts.**
+**Do NOT attach `bureau.db`, `searchindex.db`, `bureau_auth`, `bureau_secret`, TLS keys, API tokens, or real session transcripts.**

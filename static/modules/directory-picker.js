@@ -27,7 +27,7 @@ export function createEnsureCwdChat({
   };
 }
 
-export function createDirectoryPicker({ window, document, fetch, readApiResponse, showNotice, providerSupports, providerDisplayName, providerSelect, getCurrentChatId, getPendingChatId, getCurrentChatProvider, getPendingChatProvider, directoryPicker, directoryPickerSelect, directoryPickerCancel, directoryPickerStatus, directoryPickerCurrent, directoryPickerRoots, directoryPickerParent, directoryPickerList, copyChat, jsonRequest, chatCwdNames, directoryName, renderChatUsage, refreshInspector }) {
+export function createDirectoryPicker({ window, document, fetch, readApiResponse, showNotice, providerSupports, providerDisplayName, providerSelect, getCurrentChatId, getPendingChatId, getCurrentChatProvider, getPendingChatProvider, directoryPicker, directoryPickerSelect, directoryPickerCancel, directoryPickerStatus, directoryPickerCurrent, directoryPickerRoots, directoryPickerParent, directoryPickerList, copyChat, jsonRequest, chatCwdNames, directoryName, setInBureauDirectory, renderChatUsage, refreshInspector }) {
   async function loadDirectoryPicker(path = null) {
     const chatId = directoryPicker.dataset.chatId;
     const action = directoryPicker.dataset.action;
@@ -171,6 +171,7 @@ export function createDirectoryPicker({ window, document, fetch, readApiResponse
       });
       directoryPicker.close();
       chatCwdNames.set(chatId, directoryName(result.cwd));
+      setInBureauDirectory(chatId, result.in_bureau);
       renderChatUsage();
       refreshInspector();
       showNotice(window.bureauI18n.t("directory.projectSet", {

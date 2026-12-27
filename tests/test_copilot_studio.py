@@ -569,6 +569,15 @@ class CopilotStudioTests(unittest.TestCase):
         })
         self.assertEqual(plan.status_code, 400)
 
+    def test_studio_rejects_badge_command(self):
+        self.configure_secret()
+        chat_id = self.create_studio_chat()
+        response = self.client.post("/api/chat/stream", data={
+            "message": "/badge ciao", "chat_id": chat_id, "permissions": "[]",
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("/badge", response.json()["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

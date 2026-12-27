@@ -276,7 +276,7 @@ Puoi scegliere tra italiano e inglese in **Impostazioni → Generali → Lingua 
 Apri l’**Ispettore sessione** a destra per vedere lo stato Git, gli strumenti
 usati e i messaggi in coda. Seleziona il titolo di un riquadro per espanderlo
 o comprimerlo: il browser ricorda lo stato di ogni riquadro.
-Ritrovi le conversazioni in **Cartelle** o **Cronologia**.
+Ritrovi le conversazioni in **Cartelle** o **Cronologia**. **Cerca**, sotto Impostazioni, trova parole nei titoli e nei messaggi di tutte le chat e apre il punto esatto.
 
 Per GitHub Copilot, **Istruzioni della sessione** elenca i file riportati
 dall’SDK alla fine dell’ultimo turno completato in Bureau, nell’ordine in cui
@@ -302,6 +302,16 @@ sola chiamata.
 Per Claude, la barra sopra il composer mostra dopo ogni turno l’uso del contesto e
 i limiti del piano. Seleziona un valore per i dettagli. I limiti richiedono un
 abbonamento Claude.
+
+### Far conoscere Bureau all’agente
+
+Gli agenti non sanno di essere usati da Bureau. Scrivi `/badge`,
+il sinonimo `/bureau`, oppure premi **Avvia sessione nel Bureau** in una chat vuota
+(nascosto se la chat lavora nella cartella di Bureau), per inviare una breve introduzione che rimanda l’agente a
+[docs/awareness.md](docs/awareness.md). L’agente risponde e attende istruzioni:
+consuma un turno. Se apre la chat, il messaggio successivo ne diventa il titolo,
+dove la rinomina è supportata. Basta una volta per chat. Bureau mostra un
+tesserino illustrato; il testo completo resta nella cronologia nativa. In modalità Ask alcuni agenti non possono leggere il file. Non disponibile per Copilot Studio.
 
 ### Generare immagini
 

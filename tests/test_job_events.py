@@ -37,6 +37,7 @@ class JobEventHubTests(unittest.TestCase):
             service.cleanup_job_files = lambda _attachments: None
             service.database_scope = nullcontext
             service.dispatch_queued_callback = Mock()
+            service._apply_pending_title = Mock()
             push = SimpleNamespace(schedule_event=Mock())
             service.web_push_service = lambda: push
             started = asyncio.Event()

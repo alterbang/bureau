@@ -198,6 +198,15 @@ class ChatMetadataService:
         db.commit()
         return {"pinned": pinned}, 200
 
+    def mark_read(self, chat_id):
+        db = self.get_db()
+        db.execute(
+            "UPDATE chat_jobs SET unread = 0 WHERE chat_id = ? AND unread = 1",
+            (chat_id,),
+        )
+        db.commit()
+        return {"unread": False}, 200
+
     def update_title(self, chat_id, data):
         data = data or {}
         title = (data.get("title") or "").strip()
@@ -231,4 +240,6 @@ class ChatMetadataService:
                 else str(exc) or localized_message("api.chat.renameFailed"),
                 getattr(exc, "status_code", None) or 503,
             )
+        db.execute("UPDATE chats SET pending_title = NULL WHERE id = ?", (chat_id,))
+        db.commit()
         return {"ok": True, "title": title}, 200

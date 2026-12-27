@@ -4,7 +4,10 @@ import json
 import os
 from pathlib import Path
 
-from .models import claude_iso_from_ms, claude_message_text, claude_session_title
+from .models import (
+    claude_command_output, claude_command_text, claude_iso_from_ms,
+    claude_message_text, claude_session_title,
+)
 
 
 def session_file(chat_id, projects_dir, valid_session):
@@ -58,7 +61,9 @@ def read_chat(chat_id, session_file, *, translate, logger):
     if info is None:
         return None
     # SessionMessage does not expose timestamps: read them from transcript lines.
+    # It also omits the output of local commands, stored as system entries.
     transcript_metadata = {}
+    command_outputs = {}
     with path.open(encoding="utf-8") as transcript:
         for line in transcript:
             try:
@@ -73,6 +78,13 @@ def read_chat(chat_id, session_file, *, translate, logger):
                     "timestamp": entry.get("timestamp") or "",
                     "origin_kind": origin.get("kind") if isinstance(origin, dict) else None,
                 }
+                if entry.get("type") == "system" and entry.get("subtype") == "local_command":
+                    output = claude_command_output(entry.get("content"))
+                    if output:
+                        command_outputs.setdefault(entry.get("parentUuid"), []).append({
+                            "role": "bot", "content": output, "model": None,
+                            "ts": entry.get("timestamp") or "", "event_id": entry["uuid"],
+                        })
     session_messages = get_session_messages(chat_id)
     directory = session_directory(info, session_file)
     subagents_by_tool = {}
@@ -100,15 +112,21 @@ def read_chat(chat_id, session_file, *, translate, logger):
         timestamp = metadata.get("timestamp", "")
         if item.type == "user":
             text = claude_message_text(payload.get("content"))
-            if text.strip():
-                message = {"role": "user", "content": text, "model": None,
-                           "ts": timestamp, "event_id": item.uuid}
+            output = claude_command_output(text)
+            if output is not None:
+                if output:
+                    messages.append({"role": "bot", "content": output, "model": None,
+                                     "ts": timestamp, "event_id": item.uuid})
+            elif text.strip():
+                message = {"role": "user", "content": claude_command_text(text),
+                           "model": None, "ts": timestamp, "event_id": item.uuid}
                 if metadata.get("origin_kind") == "task-notification":
                     message.update(
                         role="status",
                         status_title=translate("provider.claude.history.taskNotification"),
                     )
                 messages.append(message)
+            messages.extend(command_outputs.get(item.uuid, ()))
             continue
         content = payload.get("content") if isinstance(payload.get("content"), list) else []
         thought = "\n\n".join(block["thinking"] for block in content

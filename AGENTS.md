@@ -29,6 +29,7 @@ their contents.
 | Schema, migrations, recovery | `bureau/core/db.py`, `bureau/core/migrations.py`; factory in `bureau/web/app.py` | — |
 | Native Copilot history | `providers/copilot/history.py`, adapters in `providers/` | `openChat`, `renderChatMessages` |
 | Sidebar, list, and folders | `bureau/web/runtime.py`: `/api/chats`, services in `bureau/core/` | `renderChatList`, `setChatListView` |
+| Search across chats | `bureau/services/chat_search.py` | `modules/chat-search.js` |
 | Copilot SDK turn | `providers/copilot/`, `bureau/core/jobs.py` | `modules/chat-submit.js`, `job-controller.js`, `job-progress.js` |
 | Claude provider | `providers/claude/`, adapters in `providers/` | as above |
 | Codex provider | `providers/codex/`, adapters in `providers/` | as above |
@@ -64,7 +65,8 @@ Installation, configuration, and usage: [README](README.md).
 - Language: code, identifiers, comments, and docstrings in English.
   Public user guides (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `CHANGELOG.md`) in English, with `README-it.md` kept in sync in Italian;
-  internal development docs (`docs/`) in Italian. Every new Bureau UI text
+  internal development docs (`docs/`) in Italian, except
+  `docs/awareness.md`, which agents read after `/badge`, in English. Every new Bureau UI text
   uses a catalog key with translations in at least Italian and English; do not
   translate external outputs and diagnostics.
 - Backend in `app.py`, side modules, `providers/`, and `bureau/`; UI in

@@ -338,8 +338,27 @@ def migrate_schema_5(connection):
 
 
 def migrate_schema_6(connection):
-    # Claude's Approve mode was replaced by Accept edits.
+    # NULL: nothing to do; empty: /badge opened the chat; text: title to apply.
+    connection.execute("ALTER TABLE chats ADD COLUMN pending_title TEXT")
+
+
+def migrate_schema_7(connection):
+    connection.execute(
+        "ALTER TABLE chat_jobs ADD COLUMN unread INTEGER NOT NULL DEFAULT 0"
+    )
+    connection.execute(
+        "CREATE INDEX chat_jobs_unread ON chat_jobs(chat_id) WHERE unread = 1"
+    )
+
+
+def migrate_schema_8(connection):
+    # Claude's Approve mode was replaced by Accept edits. Queued messages keep
+    # their own mode, and an unknown one would run without asking.
     connection.execute("UPDATE chats SET mode = 'accept_edits' WHERE mode = 'approve'")
+    connection.execute(
+        "UPDATE chat_queue SET request_json = json_set(request_json, '$.mode', 'accept_edits') "
+        "WHERE json_valid(request_json) AND json_extract(request_json, '$.mode') = 'approve'"
+    )
 
 
 def apply_migrations(path: Path, migrations: Sequence[Migration]) -> int:

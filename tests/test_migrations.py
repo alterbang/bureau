@@ -10,7 +10,7 @@ from unittest.mock import Mock
 from bureau.core.db import connect_db
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
-    migrate_schema_4, migrate_schema_6,
+    migrate_schema_4, migrate_schema_8,
     startup_recovery,
 )
 
@@ -137,12 +137,21 @@ class MigrationTests(unittest.TestCase):
     def test_approve_chats_move_to_accept_edits(self):
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("CREATE TABLE chats (id TEXT PRIMARY KEY, mode TEXT NOT NULL)")
+            db.execute("CREATE TABLE chat_queue (id TEXT PRIMARY KEY, request_json TEXT NOT NULL)")
+            db.executemany("INSERT INTO chat_queue VALUES (?, ?)", [
+                ("approve", '{"model": "auto", "mode": "approve"}'),
+                ("agent", '{"mode": "agent"}'), ("broken", "non json"),
+            ])
             db.executemany("INSERT INTO chats VALUES (?, ?)", [
                 ("approve", "approve"), ("agent", "agent"), ("ask", "ask"),
             ])
-        apply_migrations(self.database, [migrate_schema_6])
+        apply_migrations(self.database, [migrate_schema_8])
         with closing(connect_db(self.database)) as db:
             modes = dict(map(tuple, db.execute("SELECT id, mode FROM chats")))
+            queued = dict(map(tuple, db.execute("SELECT id, request_json FROM chat_queue")))
+        self.assertEqual(json.loads(queued["approve"]), {"model": "auto", "mode": "accept_edits"})
+        self.assertEqual(json.loads(queued["agent"]), {"mode": "agent"})
+        self.assertEqual(queued["broken"], "non json")
         self.assertEqual(modes, {"approve": "accept_edits", "agent": "agent", "ask": "ask"})
 
     def test_future_schema_version_blocks_startup(self):

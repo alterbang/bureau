@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -218,6 +219,12 @@ class FakeClient:
             {"value": "default"}, {"value": "opus", "displayName": "Opus Test"},
             {"value": "sonnet"},
             {"value": "opus[1m]"}, {"value": "haiku"},
+        ], "commands": [
+            {"name": "pdf", "description": "Work with\n PDF files"},
+            {"name": "clear", "description": "New session"},
+            {"name": "__internal"}, {"name": "bad name"}, None,
+            {"name": "context", "description": "x" * 500},
+            {"name": "compact"}, {"name": "pdf", "description": "Duplicate"},
         ]}
 
     async def get_context_usage(self):
@@ -561,6 +568,11 @@ class ClaudeProviderTests(unittest.TestCase):
         metadata = self.backend.PROVIDER_REGISTRY.module("claude").session_metadata(chat_id)
         self.assertEqual(metadata, {
             "tools": ["Read"], "slash_commands": ["compact"], "skills": ["review"],
+            "commands": [
+                {"name": "/compact", "description": ""},
+                {"name": "/context", "description": "x" * 160},
+                {"name": "/pdf", "description": "Work with PDF files"},
+            ],
         })
         options = FakeClient.created[0]
         self.assertEqual(options.session_id, chat_id)
@@ -900,6 +912,9 @@ class ClaudeProviderTests(unittest.TestCase):
                 servers=(("files", {"command": "files-mcp"}),),
             ), cli_bin="claude")
 
+        for mode in ("ask", "agent", "plan", "accept_edits", "auto"):
+            self.assertEqual(options(mode).max_buffer_size, 64 * 1024 * 1024)
+
         ask = options("ask")
         self.assertEqual((ask.permission_mode, ask.tools), ("dontAsk", []))
         self.assertNotIn("mcp_servers", ask.__dict__)
@@ -945,7 +960,8 @@ class ClaudeProviderTests(unittest.TestCase):
             ("auto", "provider.claude.auto_mode"),
         ))
         self.assertTrue({
-            "background_tasks", "live_mcp", "turn_settings", "steering", "binary_files",
+            "background_tasks", "live_mcp", "turn_settings", "steering", "queue",
+            "binary_files",
         } <= claude.capabilities)
         self.assertTrue({
             "stop_task", "mcp_status", "toggle_mcp_server", "reconnect_mcp_server",
@@ -1253,6 +1269,108 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertEqual(responses["codex"].status_code, 409)
         self.assertNotEqual(responses["claude"].json()["error"], responses["codex"].json()["error"])
 
+    def start_queue_turn(self, chat_id, release, mode="agent"):
+        async def wait(_options):
+            while not release.is_set():
+                await asyncio.sleep(0.01)
+
+        FakeClient.script = [
+            UserMessage([], uuid="prompt-uuid"), wait,
+            AssistantMessage([TextBlock("ok")], "claude-test"),
+            ResultMessage("success", False, chat_id, result="ok"),
+        ]
+        permissions = list(self.backend.CHAT_MODE_PERMISSIONS[mode])
+        response = self.client.post("/api/chat/stream", data={
+            "chat_id": chat_id, "message": "primo", "mode": mode, "async": "true",
+            "permissions": json.dumps(permissions), "request_id": str(uuid.uuid4()),
+        })
+        self.assertEqual(response.status_code, 202, response.text)
+        job_id = response.json()["job_id"]
+        self.wait_until(lambda: job_id in self.backend.claude_manager.clients)
+        return job_id
+
+    def wait_until(self, condition):
+        deadline = time.monotonic() + 10
+        while not condition():
+            self.assertLess(time.monotonic(), deadline, "condition not reached")
+            time.sleep(0.01)
+
+    def enqueue(self, chat_id, text):
+        item_id = str(uuid.uuid4())
+        response = self.client.post(f"/api/chats/{chat_id}/queue", json={
+            "request_id": item_id, "text": text,
+        })
+        self.assertEqual(response.status_code, 202, response.text)
+        return item_id
+
+    def queue_statuses(self, chat_id):
+        items = self.client.get(f"/api/chats/{chat_id}/queue").json()["items"]
+        return [item["status"] for item in items]
+
+    def test_queued_messages_run_in_order_with_the_saved_settings(self):
+        chat_id, release = self.create_chat(), threading.Event()
+        self.addCleanup(release.set)
+        self.start_queue_turn(chat_id, release)
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute("UPDATE chats SET reasoning_effort = 'high' WHERE id = ?", (chat_id,))
+            db.commit()
+        items = [self.enqueue(chat_id, "secondo"), self.enqueue(chat_id, "terzo")]
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute("UPDATE chats SET reasoning_effort = 'low' WHERE id = ?", (chat_id,))
+            db.commit()
+        self.assertEqual(self.queue_statuses(chat_id), ["queued", "queued"])
+        release.set()
+        self.wait_until(lambda: self.queue_statuses(chat_id) == ["completed", "completed"])
+        self.assertEqual(FakeClient.prompts, ["primo", "secondo", "terzo"])
+        self.assertEqual([options.effort for options in FakeClient.created[-2:]], ["high", "high"])
+        queue = self.client.get(f"/api/chats/{chat_id}/queue").json()["items"]
+        self.assertEqual([item["message_id"] for item in queue], ["prompt-uuid"] * 2)
+        with self.backend.DATABASE_SCOPE.open():
+            runner = self.backend.get_db().execute(
+                "SELECT runner FROM chat_jobs WHERE id = ?", (items[0],),
+            ).fetchone()["runner"]
+        self.assertEqual(runner, "claude")
+
+    def test_failed_queued_turn_is_marked_failed_after_acceptance(self):
+        chat_id, release = self.create_chat(), threading.Event()
+        self.addCleanup(release.set)
+        self.start_queue_turn(chat_id, release)
+        self.enqueue(chat_id, "secondo")
+        FakeClient.script = [
+            UserMessage([], uuid="second-uuid"),
+            ResultMessage("error", True, chat_id, errors=["limit"]),
+        ]
+        release.set()
+        self.wait_until(lambda: self.queue_statuses(chat_id) == ["failed"])
+
+    def test_abort_cancels_undelivered_queue(self):
+        chat_id, release = self.create_chat(), threading.Event()
+        self.addCleanup(release.set)
+        job_id = self.start_queue_turn(chat_id, release)
+        self.enqueue(chat_id, "secondo")
+        FakeClient.script[-1].terminal_reason = "aborted_streaming"
+        response = self.client.post(f"/api/chat/jobs/{job_id}/abort", json={})
+        self.assertEqual(response.status_code, 202, response.text)
+        self.assertEqual(self.queue_statuses(chat_id), ["cancelled"])
+
+    def test_queue_waits_for_a_pending_plan(self):
+        chat_id, release = self.create_chat(), threading.Event()
+        self.addCleanup(release.set)
+        job_id = self.start_queue_turn(chat_id, release, mode="plan")
+        self.enqueue(chat_id, "secondo")
+        release.set()
+        self.wait_until(
+            lambda: self.client.get(f"/api/chat/jobs/{job_id}").json()["status"] == "done",
+        )
+        self.backend.dispatch_next_queued_chat(chat_id)
+        self.assertEqual(self.queue_statuses(chat_id), ["queued"])
+        self.assertEqual(FakeClient.prompts, ["primo"])
+        self.assertEqual(self.client.post("/api/chat/plan/cancel", json={}).status_code, 200)
+        self.wait_until(lambda: self.queue_statuses(chat_id) == ["completed"])
+        self.assertEqual(FakeClient.prompts, ["primo", "secondo"])
+
     def test_history_projects_transcript_without_archived_usage(self):
         chat_id = self.create_chat()
         fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Riassunto", 1_700_000_000_000,
@@ -1321,6 +1439,45 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertEqual(italian[1]["status_title"], "Notifica attività Claude")
         self.assertEqual(italian[1]["content"], text)
         self.assertEqual(italian[2]["content"], text)
+
+    def test_history_shows_slash_commands_with_their_local_output(self):
+        chat_id = self.create_chat()
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Comandi", 1_700_000_000_000)
+        self.write_session(chat_id, [("u1", "2026-01-01T10:00:00Z")])
+        path = self.projects / "-progetto" / f"{chat_id}.jsonl"
+        with path.open("a", encoding="utf-8") as transcript:
+            for uuid_, content in (
+                ("o1", "<local-command-stdout>\x1b[1mSession\x1b[22m: 64%\nWeek: 15%"
+                       "</local-command-stdout>"),
+                ("o2", "<local-command-stdout></local-command-stdout>"),
+            ):
+                transcript.write(json.dumps({
+                    "uuid": uuid_, "parentUuid": "u1", "type": "system",
+                    "subtype": "local_command", "content": content,
+                    "timestamp": "2026-01-01T10:00:01Z",
+                }) + "\n")
+        quoted = "Cosa vuol dire <command-name>/usage</command-name>?"
+        fake_sdk.messages[chat_id] = [
+            SessionMessage("user", "u1", chat_id, {"content": (
+                "<command-name>/usage</command-name>\n"
+                "   <command-message>usage</command-message>\n"
+                "   <command-args></command-args>")}),
+            SessionMessage("user", "u2", chat_id, {"content": (
+                "<command-message>code-review</command-message>\n"
+                "<command-name>/code-review</command-name>\n"
+                "<command-args>high\nsolo auth</command-args>")}),
+            SessionMessage("user", "u3", chat_id, {"content":
+                "<local-command-stderr>Errore</local-command-stderr>"}),
+            SessionMessage("user", "u4", chat_id, {"content": quoted}),
+        ]
+
+        messages = self.client.get(f"/api/chats/{chat_id}").json()
+        self.assertEqual([(item["role"], item["content"]) for item in messages], [
+            ("user", "/usage"), ("bot", "Session: 64%\nWeek: 15%"),
+            ("user", "/code-review high\nsolo auth"), ("bot", "Errore"),
+            ("user", quoted),
+        ])
+        self.assertEqual(messages[1]["ts"], "2026-01-01T10:00:01Z")
 
     def test_history_groups_subagent_messages_with_parent_tool(self):
         chat_id = self.create_chat()
@@ -1670,6 +1827,10 @@ class ClaudeProviderTests(unittest.TestCase):
         options = response.json()["model_options"]
         self.assertEqual(options["opus"]["label"], "Opus Test")
         self.assertNotIn("label", options["sonnet"])
+        self.assertEqual(
+            [item["name"] for item in response.json()["commands"]],
+            ["/compact", "/context", "/pdf"],
+        )
         chat_id = self.create_chat()
         FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
         job_id, response = self.send(chat_id, files={"files": ("foto.png", b"\x89PNG")})

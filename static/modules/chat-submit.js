@@ -95,6 +95,11 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
       await openDirectoryPicker();
       return;
     }
+    if (/^\/(?:badge|bureau)(?:\s|$)/i.test(text)
+      && (/\s/.test(text) || state.attachedFiles.length)) {
+      showNotice(window.bureauI18n.t("chat.badge.syntax"));
+      return;
+    }
     const submittedChatId = state.currentChatId || state.pendingChatId;
     const submittedWithoutChat = !submittedChatId;
     const modelSelection = modelSelect.value;

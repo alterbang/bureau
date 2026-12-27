@@ -18,12 +18,11 @@ class SettingsService:
     }
 
     def __init__(
-        self, *, providers=(), copilot_providers=(), provider_registry=None,
+        self, *, providers=(), provider_registry=None,
         logger=None, activation_error=None, provider_load_error=None,
         clock=time.time,
     ):
         self.providers = frozenset(providers)
-        self.copilot_providers = frozenset(copilot_providers)
         self.provider_registry = provider_registry
         self.logger = logger
         self.activation_error = activation_error
@@ -107,7 +106,7 @@ class SettingsService:
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (f"provider_enabled_{provider}", "1" if enabled else "0"),
             )
-            if provider in self.copilot_providers and not enabled:
+            if not enabled:
                 db.execute(
                     "UPDATE chat_queue SET status = 'paused', updated_at = ? "
                     "WHERE status = 'queued' AND chat_id IN "

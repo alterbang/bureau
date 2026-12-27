@@ -297,6 +297,13 @@ class ChatFeatureTests(unittest.TestCase):
         })
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json()["cwd"], str(working_directory.resolve()))
+        self.assertIs(result.json()["in_bureau"], False)
+        service_directory = self.backend.SERVICE_DIRECTORY
+        for directory, expected in (
+            (service_directory, True), (service_directory / "docs", True),
+            (service_directory.parent, False), (None, False),
+        ):
+            self.assertIs(self.backend.in_bureau_directory(directory), expected)
 
         response = self.client.post("/api/chat/stream", data={
             "message": "prova directory", "chat_id": chat_id, "permissions": "[]"
@@ -341,6 +348,34 @@ class ChatFeatureTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/new-chat", json={
             "provider": "cli", "source_chat_id": "non-un-uuid",
         }).status_code, 400)
+
+    def test_new_chat_uses_selected_folder_instead_of_open_chat(self):
+        source_directory = Path(self.home.name) / "source project"
+        selected_directory = Path(self.home.name) / "selected project"
+        source_directory.mkdir(exist_ok=True)
+        selected_directory.mkdir(exist_ok=True)
+        source_id = self.client.post("/api/new-chat").json()["chat_id"]
+        self.client.post("/api/command", json={
+            "command": f"/cwd {source_directory}", "chat_id": source_id,
+        })
+        response = self.client.post("/api/new-chat", json={
+            "provider": "cli", "source_chat_id": source_id,
+            "cwd": str(selected_directory),
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["cwd"], str(selected_directory.resolve()))
+        chat_id = response.json()["chat_id"]
+        response = self.client.post("/api/chat/stream", data={
+            "message": "test selected directory", "chat_id": chat_id, "permissions": "[]",
+        })
+        self.assertEqual(self.events(response)[-1]["type"], "done")
+        self.assertEqual(self.sdk.requests[-1].working_directory, str(selected_directory.resolve()))
+
+        for invalid in ("", "relative/path", str(selected_directory / "missing"), "\x00", 42):
+            with self.subTest(cwd=invalid):
+                response = self.client.post("/api/new-chat", json={"cwd": invalid})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("error", response.json())
 
     def test_migration_preserves_existing_chats(self):
         legacy_path = Path(self.home.name) / "legacy.db"

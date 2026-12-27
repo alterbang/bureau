@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
+from bureau.core.badge_command import badge_prompt, has_badge_arguments, is_badge_command
 from bureau.core.image_commands import ImageCommand
 from bureau.core.service_result import LocalizedValueError, localized_message
 
@@ -96,6 +97,7 @@ class ChatSubmissionService:
         image_types, run_sdk_operation, list_sdk_models, build_chat_args,
         selected_mcp_servers, start_chat_job, dispatch_copilot_stream, sse,
         service_control, job_runtime, logger, current_directory, create_chat_id,
+        awareness_file, badge_language,
     ):
         self.validator = validator
         self.database_factory = database_factory
@@ -125,6 +127,8 @@ class ChatSubmissionService:
         self.logger = logger
         self.current_directory = current_directory
         self.create_chat_id = create_chat_id
+        self.awareness_file = awareness_file
+        self.badge_language = badge_language
 
     @staticmethod
     def _json(payload, status=200):
@@ -220,6 +224,21 @@ class ChatSubmissionService:
             }, 503)
         if hasattr(module, "normalize_mode"):
             mode = module.normalize_mode(mode)
+        if is_badge_command(message):
+            error = None
+            # The context describes this host: remote agents cannot use it.
+            if not module.supports("working_directory"):
+                error = "chat.badge.unsupported"
+            elif has_badge_arguments(message) or uploaded:
+                error = "chat.badge.syntax"
+            if error:
+                self.cleanup_attachments(attachments)
+                return self._json({"error": localized_message(error)}, 400)
+            message = badge_prompt(self.awareness_file, self.badge_language(db))
+            data = {**data, "opens_chat": (
+                is_new if module.supports("copilot_sdk_runner")
+                else not module.history(chat_id, working_directory)
+            )}
         if image_command:
             error = None
             if not module.supports("image_generation"):

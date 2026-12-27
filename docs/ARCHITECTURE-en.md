@@ -186,6 +186,18 @@ Copilot index reuses title, dates, and model until the size or mtime of
 `events.jsonl` or `workspace.yaml` changes. `GET /api/chats` includes cwd
 and the active `job_id`, allowing another tab or a reload to adopt the job.
 
+`searchindex.db` is the searchable copy of titles, user messages, replies and
+plans of the listed chats, in plain text and separate from `bureau.db`. It is
+not a history source: it can be deleted while the service is stopped and is
+rebuilt. `POST /api/chats/search` queries the index and, at most every 10
+seconds, starts a thread that rereads only sessions whose `last_message_at`
+changed; running chats already indexed wait for the job to end. Unreadable
+chats are retried only after a change or a restart. The stored position is the
+index in the `GET /api/chats/<chat_id>` response, which the frontend uses to
+reach the message: when changing the history projection or the indexed roles,
+increase `INDEX_VERSION`. The sidebar list and indexing share a lock, because
+providers may keep a write transaction open while reading files.
+
 Copilot lists native sessions with `list_sessions()` and reads
 `session-state/<id>/events.jsonl` unless the transcript is missing or a
 turn is active, in which case it uses `get_events()`. Sessions created
@@ -197,6 +209,11 @@ outside Bureau are resumed as native sessions. Titles remain in
 ### Local commands
 
 `/help`, `/cwd`, `/git`, and `/autoname` use `/api/command`.
+
+Native provider commands reach the selector already filtered and ordered in
+the `commands` field: from chat metadata after a turn, otherwise from the model
+catalog. Claude's selection is in `providers/claude/commands.py`; `/clear` is
+excluded because it changes the session ID and the turn would be rejected.
 
 #### Session copy
 
@@ -350,7 +367,9 @@ bounded replay of 512 events and 4 MB. A snapshot captures its cursor
 before reading, coordinated with state publication without blocking the
 provider. `Last-Event-ID` enables resume; a stale cursor, overflow, or a
 new process requires resynchronization via GET. Normal operation needs no
-job polling. On errors, the browser reconciles known jobs and retries the
+polling. The same stream announces chats received from another Bureau with
+`chats`; the revision in each snapshot recovers those received while the
+stream was closed. On errors, the browser reconciles known jobs and retries the
 stream every five seconds for five attempts, then every thirty seconds
 while disconnected. Returning online or to the foreground also reconciles
 and reopens it. A reopened stream receives a snapshot, and known jobs are
@@ -392,6 +411,16 @@ PNG, JPEG, or WebP copies up to 32 MiB in `generated-images/<chat>`.
 The authenticated `images/generated-<sha256>.<ext>` route also accepts
 `?download=1`. Native history can rebuild the cache; deleting the chat
 from Bureau removes the copies.
+
+`/badge`, or its synonym `/bureau`, uses the chat route without text or
+attachments. The native message holds a short introduction and the path of
+`docs/awareness.md`. Native history is untouched: the HTTP response maps it back
+to `/badge`, which the interface shows as an illustration. It avoids the system prompt, which would weigh on every session and
+stay recorded when resuming from the CLI. It requires the `working_directory`
+capability, meaning an agent on this host.
+When `/badge` opens the chat, `chats.pending_title` waits for the next message:
+its start becomes the title when that turn ends, without a model call. A manual
+rename or `/autoname` cancels it. This applies to providers with `rename`.
 
 `/image` uses the chat route, not `/api/command`. It adds generation
 instructions to the native prompt, hides them in history, and rejects a
@@ -653,6 +682,11 @@ The usual path is `queued -> dispatching -> sent -> completed`, with
 `cancelled`, `failed`, `uncertain`, and `paused` as alternatives.
 `GET /api/chats/<id>/queue` restores the queue after reload.
 
+Claude shares `chat_queue` and the dispatcher through the `queue` capability:
+its module builds the snapshot (`queue_settings`) and the request
+(`queued_request`), and the prompt echo marks the entry `sent`. A pending plan
+holds the queue until it is cancelled or the approved turn completes.
+
 ### Claude provider
 
 `chats.provider = 'claude'` identifies Claude chats, which never fall back
@@ -809,7 +843,9 @@ UTF-8 and runtime-written files use LF.
 Uvicorn is the sole server on Linux and Windows: one process, one HTTPS
 listener on the configured port, no fallback HTTP port, and no trusted
 proxy headers. TLS or bind failure stops startup with nonzero status.
-Uvicorn's access log is disabled in favor of `bureau.access`.
+Uvicorn's access log is disabled in favor of `bureau.access`. Shutdown
+closes job SSE streams before Uvicorn's graceful wait, which an open page
+would otherwise hold for its full 10 seconds; unreachable clients still can.
 `SessionMiddleware` uses `bureau_secret` and Secure, HttpOnly,
 SameSite=Lax signed cookies. The service worker is network-only: it does
 not cache APIs, credentials, or conversations.

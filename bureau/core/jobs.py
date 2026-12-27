@@ -9,6 +9,7 @@ import time
 from contextlib import aclosing
 
 from .job_results import interrupted_job_result
+from .badge_command import is_badge_command, message_title
 from .image_commands import ImageCommand
 from .operation_lock import OperationLock
 from .service_result import LocalizedError, LocalizedRuntimeError, ServicePayload, localized_message
@@ -340,10 +341,16 @@ class JobRuntimeService:
             }
             self.retain_transient_result(job_id, transient)
 
+        if not interrupted:
+            try:
+                await asyncio.to_thread(self._apply_pending_title, chat_id)
+            except Exception:
+                self.logger.exception("Titolo della chat %s non aggiornato", chat_id)
+
         def finish(db):
             db.execute(
-                "UPDATE chat_jobs SET status = ?, result = ? WHERE id = ?",
-                (status, json.dumps(outcome), job_id),
+                "UPDATE chat_jobs SET status = ?, result = ?, unread = ? WHERE id = ?",
+                (status, json.dumps(outcome), int(status == "done"), job_id),
             )
             if queue_id:
                 queue_row = db.execute(
@@ -479,6 +486,8 @@ class JobRuntimeService:
                 "error": localized_message("api.job.noPendingPlan"),
             }), 409
         db.commit()
+        if self.queue_module(self.chat_provider(db, chat_id)):
+            self.dispatch_queued_callback(chat_id)
         return ServicePayload({"ok": True})
 
     def job_response(self, job_id):
@@ -575,6 +584,9 @@ class JobRuntimeService:
                     getattr(args, "model", None),
                 ),
             )
+            self._track_title(
+                db, chat_id, data.get("message"), data.get("opens_chat") is True,
+            )
             db.commit()
         except sqlite3.IntegrityError:
             db.rollback()
@@ -596,13 +608,56 @@ class JobRuntimeService:
             }), 500
         return ServicePayload({"job_id": job_id, "chat_id": chat_id}), 202
 
+    @staticmethod
+    def _track_title(db, chat_id, message, opens_chat=False):
+        if not isinstance(message, str):
+            return
+        if is_badge_command(message):
+            if opens_chat:
+                db.execute(
+                    "UPDATE chats SET pending_title = '' WHERE id = ?", (chat_id,),
+                )
+            return
+        title = message_title(message)
+        if title:
+            db.execute(
+                "UPDATE chats SET pending_title = ? "
+                "WHERE id = ? AND pending_title IS NOT NULL",
+                (title, chat_id),
+            )
+
+    def _apply_pending_title(self, chat_id):
+        with self.database_scope():
+            db = self.get_db()
+            row = db.execute(
+                "SELECT provider, pending_title FROM chats WHERE id = ?", (chat_id,),
+            ).fetchone()
+            if not row or not row["pending_title"]:
+                return
+            # One attempt only: a failed rename keeps the current title.
+            db.execute(
+                "UPDATE chats SET pending_title = NULL WHERE id = ?", (chat_id,),
+            )
+            db.commit()
+            module = self.provider_registry.module(row["provider"])
+            if module and self.provider_supports(row["provider"], "rename"):
+                module.rename(chat_id, row["pending_title"])
+
+    def queue_module(self, provider):
+        """Module preparing its own queued requests; None for the Copilot runner."""
+        if provider in self.copilot_providers:
+            return None
+        module = self.provider_registry.module(provider)
+        return module if module and module.supports("queue") else None
+
     def dispatch_next_queued_chat(self, chat_id):
         with self.database_scope():
             db = self.get_db()
             try:
                 db.execute("BEGIN IMMEDIATE")
                 provider = self.chat_provider(db, chat_id)
-                if provider not in self.copilot_providers:
+                queue_module = self.queue_module(provider)
+                if provider not in self.copilot_providers and queue_module is None:
                     db.rollback()
                     return
                 if self.provider_disabled_error(db, provider):
@@ -626,6 +681,13 @@ class JobRuntimeService:
                 ).fetchone():
                     db.rollback()
                     return
+                # The queue resumes when the plan is approved or cancelled.
+                if queue_module and db.execute(
+                    "SELECT 1 FROM chats WHERE id = ? AND pending_plan IS NOT NULL",
+                    (chat_id,),
+                ).fetchone():
+                    db.rollback()
+                    return
                 item = db.execute(
                     "SELECT * FROM chat_queue WHERE chat_id = ? AND status = 'queued' "
                     "ORDER BY sequence LIMIT 1",
@@ -645,19 +707,38 @@ class JobRuntimeService:
                 db.execute(
                     "INSERT INTO chat_jobs "
                     "(id, chat_id, status, owner_pid, runner, runtime_generation, model) "
-                    "VALUES (?, ?, 'running', ?, 'sdk', ?, ?)",
+                    "VALUES (?, ?, 'running', ?, ?, ?, ?)",
                     (
                         item["id"], chat_id, self.process_id,
-                        self.runtime_for("sdk").generation,
+                        queue_module.runner_id if queue_module else "sdk",
+                        queue_module.generation if queue_module
+                        else self.runtime_for("sdk").generation,
                         json.loads(item["request_json"])["model"],
                     ),
                 )
+                self._track_title(db, chat_id, item["content"])
                 db.commit()
             except sqlite3.IntegrityError:
                 db.rollback()
                 return
 
             saved = json.loads(item["request_json"])
+            if queue_module:
+                async def module_events(job_id):
+                    request = await asyncio.to_thread(
+                        queue_module.queued_request, chat_id, saved,
+                    )
+                    async with aclosing(queue_module.stream_async(
+                        request, item["content"], (), job_id,
+                    )) as stream:
+                        async for event in stream:
+                            yield event
+
+                self.launch_worker(
+                    item["id"], chat_id, module_events, queue_id=item["id"],
+                )
+                self.publish_current_job(item["id"])
+                return
             args = self.sdk_chat_request(
                 chat_id=chat_id, is_new=False, model=saved["model"],
                 permissions=tuple(saved["permissions"]), attachments=(),
@@ -762,7 +843,8 @@ class JobRuntimeService:
                 "error": localized_message("api.queue.invalidSession"),
             }), 400
         provider = self.chat_provider(db, chat_id)
-        if provider not in self.copilot_providers:
+        queue_module = self.queue_module(provider)
+        if provider not in self.copilot_providers and queue_module is None:
             return ServicePayload({
                 "error": localized_message("api.queue.sdkOnly"),
             }), 409
@@ -819,7 +901,7 @@ class JobRuntimeService:
                 return ServicePayload({
                     "error": localized_message("api.queue.jobEnded"),
                 }), 409
-            if active_job["runner"] != "sdk":
+            if active_job["runner"] != (queue_module.runner_id if queue_module else "sdk"):
                 db.rollback()
                 return ServicePayload({
                     "error": localized_message("api.queue.sdkOnly"),
@@ -870,14 +952,25 @@ class JobRuntimeService:
                         "api.queue.full", {"maximum": self.queue_limit},
                     ),
                 }), 409
-            saved_args = self.chat_args(
-                chat_id, False, active_job["model"] or "auto",
-                json.loads(chat["permissions"]), (), json.loads(chat["tool_permissions"]),
-                self.selected_mcp_servers(db, chat_id), False,
-                working_directory=chat["working_directory"],
-                mode=chat["mode"], auto_tier=chat["auto_tier"],
-                reasoning_effort=chat["reasoning_effort"],
-            )
+            model = active_job["model"] or "auto"
+            if queue_module:
+                settings = queue_module.queue_settings(db, chat_id, model)
+            else:
+                saved_args = self.chat_args(
+                    chat_id, False, model,
+                    json.loads(chat["permissions"]), (), json.loads(chat["tool_permissions"]),
+                    self.selected_mcp_servers(db, chat_id), False,
+                    working_directory=chat["working_directory"],
+                    mode=chat["mode"], auto_tier=chat["auto_tier"],
+                    reasoning_effort=chat["reasoning_effort"],
+                )
+                settings = {
+                    "model": saved_args.model, "permissions": saved_args.permissions,
+                    "tools": saved_args.tools, "servers": saved_args.servers,
+                    "working_directory": saved_args.working_directory,
+                    "mode": saved_args.mode, "auto_tier": saved_args.auto_tier,
+                    "reasoning_effort": saved_args.reasoning_effort,
+                }
             now = self.clock()
             db.execute(
                 "INSERT INTO chat_queue "
@@ -885,13 +978,8 @@ class JobRuntimeService:
                 "created_at, updated_at) "
                 "VALUES ((SELECT COALESCE(MAX(sequence), 0) + 1 FROM chat_queue), "
                 "?, ?, ?, ?, 'queued', ?, ?, ?)",
-                (request_id, chat_id, content, json.dumps({
-                    "model": saved_args.model, "permissions": saved_args.permissions,
-                    "tools": saved_args.tools, "servers": saved_args.servers,
-                    "working_directory": saved_args.working_directory,
-                    "mode": saved_args.mode, "auto_tier": saved_args.auto_tier,
-                    "reasoning_effort": saved_args.reasoning_effort,
-                }), self.process_id, now, now),
+                (request_id, chat_id, content, json.dumps(settings),
+                 self.process_id, now, now),
             )
             db.commit()
         except sqlite3.IntegrityError:
