@@ -352,7 +352,7 @@ autenticati possono accedere alle immagini locali leggibili dal servizio Bureau.
 
 ### Programmare prompt ricorrenti
 
-Apri **Attività programmate** nella barra laterale per eseguire un prompt ogni ora,
+Apri **Pianificate** nella barra laterale per eseguire un prompt ogni ora,
 ogni giorno, nei giorni feriali o ogni settimana. Ogni esecuzione apre una nuova
 chat con provider, modello, modalità e cartella scelti. Gli orari sono quelli del
 computer che ospita Bureau, che deve essere acceso con il servizio attivo; un orario

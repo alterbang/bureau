@@ -341,7 +341,7 @@ images readable by the Bureau service.
 
 ### Schedule recurring prompts
 
-Open **Scheduled tasks** in the sidebar to run a prompt every hour, every day, on
+Open **Scheduled** in the sidebar to run a prompt every hour, every day, on
 weekdays or every week. Each run opens a new chat with the provider, model, mode
 and folder you chose. Times follow the clock of the computer running Bureau, which
 must be on with the service running; a missed time runs once at the next start,

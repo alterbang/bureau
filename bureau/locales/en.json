@@ -647,7 +647,7 @@
   "chat.worktree.kept": "Worktree kept, it has changes or cannot be removed: {path}",
   "worktree.gitFailed": "The Git worktree operation failed: {error}",
   "worktree.unsupported": "Worktrees are unavailable with this provider",
-  "schedule.title": "Scheduled tasks",
+  "schedule.title": "Scheduled",
   "schedule.create": "New task",
   "schedule.name": "Name",
   "schedule.prompt": "Prompt",
