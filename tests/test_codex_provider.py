@@ -499,13 +499,14 @@ class CodexProviderTests(unittest.TestCase):
     def test_windows_default_path_is_unchanged(self):
         with tempfile.TemporaryDirectory() as home:
             expected = Path(home) / "AppData" / "Local" / "Programs" / "OpenAI" / "Codex" / "bin" / "codex.exe"
-            config = Config.from_environment(
-                environ={
-                    "CODEX_BIN": "", "HOME": home,
-                    "LOCALAPPDATA": str(Path(home) / "LocalAppData"),
-                },
-                platform_name="win32", home=Path(home), which=lambda _name: None,
-            )
+            with patch("bureau.core.config._find_windows_codex_cli", return_value=None):
+                config = Config.from_environment(
+                    environ={
+                        "CODEX_BIN": "", "HOME": home,
+                        "LOCALAPPDATA": str(Path(home) / "LocalAppData"),
+                    },
+                    platform_name="win32", home=Path(home), which=lambda _name: None,
+                )
             self.assertEqual(config.codex_bin, str(expected))
 
     def test_text_and_images_reach_native_turn_and_are_cleaned_up(self):

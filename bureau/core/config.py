@@ -30,6 +30,46 @@ def _read_tls_port(config_dir: Path) -> int:
         raise ValueError(f"Invalid HTTPS port configuration at {path}: {error}") from error
 
 
+def _find_windows_codex_cli() -> str | None:
+    try:
+        import winreg
+    except ImportError:
+        return None
+
+    packages_path = (
+        r"Software\Classes\Local Settings\Software\Microsoft\Windows"
+        r"\CurrentVersion\AppModel\Repository\Packages"
+    )
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, packages_path) as packages:
+            package_count = winreg.QueryInfoKey(packages)[0]
+            installations = []
+            for index in range(package_count):
+                package_name = winreg.EnumKey(packages, index)
+                if not package_name.startswith("OpenAI.Codex_"):
+                    continue
+                try:
+                    with winreg.OpenKey(packages, package_name) as package:
+                        package_root = winreg.QueryValueEx(
+                            package, "PackageRootFolder",
+                        )[0]
+                except FileNotFoundError:
+                    continue
+
+                cli = Path(package_root) / "app" / "resources" / "codex.exe"
+                if cli.is_file():
+                    version = package_name[len("OpenAI.Codex_"):].split("_", 1)[0]
+                    installations.append(
+                        (tuple(int(part) for part in version.split(".")), cli)
+                    )
+    except FileNotFoundError:
+        return None
+
+    if not installations:
+        return None
+    return str(max(installations, key=lambda installation: installation[0])[1])
+
+
 @dataclass(frozen=True, slots=True)
 class Config:
     home: Path
@@ -94,7 +134,7 @@ class Config:
         codex_bin = environ.get("CODEX_BIN") or which("codex")
         if not codex_bin:
             if platform_name == "win32":
-                codex_bin = str(
+                codex_bin = _find_windows_codex_cli() or str(
                     home / "AppData" / "Local" / "Programs" / "OpenAI"
                     / "Codex" / "bin" / "codex.exe"
                 )

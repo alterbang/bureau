@@ -1,7 +1,9 @@
 import isolated_env
 from pathlib import Path
+import sys
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 
 from bureau.core.config import Config
 
@@ -105,12 +107,13 @@ class ConfigTests(unittest.TestCase):
     def test_windows_paths_and_required_localappdata(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
-            config = Config.from_environment(
-                {"LOCALAPPDATA": str(home / "local")},
-                platform_name="win32",
-                home=home,
-                which=lambda name: None,
-            )
+            with patch("bureau.core.config._find_windows_codex_cli", return_value=None):
+                config = Config.from_environment(
+                    {"LOCALAPPDATA": str(home / "local")},
+                    platform_name="win32",
+                    home=home,
+                    which=lambda name: None,
+                )
 
             self.assertEqual(config.config_dir, home / "local" / "Bureau")
             self.assertEqual(
@@ -119,6 +122,51 @@ class ConfigTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(RuntimeError, "LOCALAPPDATA"):
                 Config.from_environment({}, platform_name="win32", home=home)
+
+    def test_windows_finds_codex_desktop_cli_from_registered_package(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            packages = {
+                "OpenAI.Codex_26.1.2.0_x64__publisher": home / "old",
+                "OpenAI.Codex_26.10.2.0_x64__publisher": home / "current",
+            }
+            for package_root in packages.values():
+                cli = package_root / "app" / "resources" / "codex.exe"
+                cli.parent.mkdir(parents=True)
+                cli.touch()
+
+            class RegistryKey:
+                def __init__(self, name):
+                    self.name = name
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *_args):
+                    return False
+
+            registry = MagicMock()
+            registry.HKEY_CURRENT_USER = object()
+            registry.OpenKey.side_effect = lambda _root, name: RegistryKey(name)
+            registry.QueryInfoKey.side_effect = lambda _key: (len(packages), 0, 0)
+            registry.EnumKey.side_effect = lambda _key, index: list(packages)[index]
+            registry.QueryValueEx.side_effect = lambda key, _name: (
+                str(packages[key.name]), None,
+            )
+
+            with patch.dict(sys.modules, {"winreg": registry}):
+                config = Config.from_environment(
+                    {"LOCALAPPDATA": str(home / "local")},
+                    platform_name="win32",
+                    home=home,
+                    which=lambda _name: None,
+                )
+
+            self.assertEqual(
+                config.codex_bin,
+                str(packages["OpenAI.Codex_26.10.2.0_x64__publisher"]
+                    / "app" / "resources" / "codex.exe"),
+            )
 
 
 if __name__ == "__main__":
