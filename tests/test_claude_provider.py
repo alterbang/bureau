@@ -979,8 +979,10 @@ class ClaudeProviderTests(unittest.TestCase):
         self.backend.claude_manager.usage_limits = None
         url = f"/api/chats/{chat_id}/usage-status"
         self.assertEqual(self.client.get(url).json(), {
-            "context": None, "usage_limits": None, "suggestion": None,
+            "context": None, "suggestion": None,
         })
+        limits_url = "/api/statistics/claude/limits"
+        self.assertEqual(self.client.get(limits_url).json(), {"usage_limits": None})
         FakeClient.script = [
             RateLimitEvent(RateLimitInfo({"unifiedWindows": {
                 "seven_day": {"utilization": 0.12, "resetsAt": 2000},
@@ -1007,7 +1009,7 @@ class ClaudeProviderTests(unittest.TestCase):
             "current_tokens": 7, "token_limit": 100,
             "categories": [{"name": "Messages", "tokens": 5}],
         })
-        self.assertEqual(status["usage_limits"]["windows"], [
+        self.assertEqual(self.client.get(limits_url).json()["usage_limits"]["windows"], [
             {"id": "five_hour", "used_percent": 41, "resets_at": 1000},
             {"id": "seven_day", "used_percent": 12, "resets_at": 2000},
         ])

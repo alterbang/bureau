@@ -79,7 +79,24 @@
   border-color: var(--accent-border, var(--accent));
   background: color-mix(in srgb, var(--accent) 24%, var(--bubble-bot));
 }
-#interactionChoices.inline-choices { margin: 0 0 8px; }
+#interactionChoices.inline-choices,
+#promptSuggestion.inline-choices { margin: 0 0 8px; }
+#promptSuggestion { flex-wrap: nowrap; align-items: center; gap: 0; }
+#promptSuggestion button:first-child { min-width: 0; padding-right: 38px; overflow-wrap: anywhere; }
+#promptSuggestion #promptSuggestionDismiss {
+  flex: none;
+  width: 32px;
+  min-width: 0;
+  height: 32px;
+  margin: 0 3px 0 -35px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+#promptSuggestion #promptSuggestionDismiss:hover { color: var(--text); }
 .inline-choices button:focus-visible {
   outline: 2px solid var(--accent-border, var(--accent));
   outline-offset: 2px;
@@ -1163,6 +1180,41 @@ html[data-light="true"] .chat-notice:has(> .is-pending) { --notice-color: var(--
   outline: 2px solid var(--accent-border, var(--accent));
   outline-offset: 2px;
 }
+.unread-filter {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.unread-filter[hidden] { display: none; }
+.unread-filter::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.unread-filter:hover { background: var(--control-hover); }
+.unread-filter.active { background: color-mix(in srgb, var(--accent) 20%, var(--control-bg)); }
+.unread-filter:focus-visible {
+  outline: 2px solid var(--accent-border, var(--accent));
+  outline-offset: -2px;
+}
+.unread-filter [data-unread-filter="action"] {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
 .chat-destination-banner {
   position: sticky;
   top: 0;
@@ -1836,7 +1888,7 @@ header h1,
   font-family: var(--mono);
   overflow-wrap: anywhere;
 }
-.chat-credits, .chat-context, .chat-limits { white-space: nowrap; }
+.chat-credits, .chat-context { white-space: nowrap; }
 .chat-usage-summary > button {
   border: 0;
   padding: 0;

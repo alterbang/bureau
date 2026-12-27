@@ -49,11 +49,17 @@ const chatListViewOptions = ["folders", "history"].map((view) => ({
   addEventListener() {},
   setAttribute(name, value) { this.attributes[name] = value; },
 }));
+const unreadLabels = [new Element("span"), new Element("span")];
+const unreadFilterBtn = Object.assign(new Element("button"), {
+  hidden: true, querySelectorAll: () => unreadLabels,
+});
+unreadFilterBtn.classList.toggle = function (name, on) { on ? this.add(name) : this.remove(name); };
 (async () => {
 const { createChatList, restoreChatListView } = await import("../static/modules/chat-list.js");
 const context = {
   chatListEl,
   chatListViewOptions,
+  unreadFilterBtn,
   currentChatId: "chat-2",
   renderChatHeaderTitle() {},
   window: { bureauI18n: { t: (key, parameters = {}) => {
@@ -343,6 +349,64 @@ assert.deepEqual(requests.pop(), { provider: "copilot", cwd: "/progetti/due" });
 context.clearSelectedFolder();
 await newChatHandler();
 assert.deepEqual(requests.pop(), { provider: "copilot", source_chat_id: "active-chat" });
+
+const chat = (id, project, state = {}) => ({ id, cwd: `/progetti/${project}`, ...state });
+const shownFolders = () => chatListEl.children.map((folder) => [
+  folder.children[0].textContent, folder.open, folder.children.slice(1).map((item) => item.chatId),
+]);
+const toggleFilter = () => unreadFilterBtn.listeners.click();
+context.currentChatId = "a1";
+context.listedChats = [chat("a1", "alfa"), chat("a2", "alfa", { unread: true }),
+  chat("b1", "beta", { unread: true }), chat("b2", "beta", { unread: true, running: true }),
+  chat("c1", "gamma", { pinned: true })];
+context.setChatListView("folders");
+assert.equal(unreadFilterBtn.hidden, false);
+assert.equal(shownFolders().length, 3);
+chatListEl.children[0].open = false;
+chatListEl.children[2].open = true;
+chatListEl.children[2].children[0].listeners.click();
+toggleFilter();
+assert.equal(unreadFilterBtn.classList.has("active"), true);
+assert.deepEqual(shownFolders(), [["alfa", true, ["a2"]], ["beta", true, ["b1"]]]);
+assert.equal(context.getSelectedFolderCwd(), null);
+context.setChatListView("history");
+assert.deepEqual(chatListEl.children.map((item) => item.chatId), ["a2", "b1"]);
+
+// The opened chat stays listed until another one is opened.
+context.listedChats[1].unread = false;
+context.currentChatId = "a2";
+context.renderChatList();
+context.renderChatList(true);
+assert.deepEqual(chatListEl.children.map((item) => item.chatId), ["a2", "b1"]);
+context.currentChatId = "c1";
+context.renderChatList();
+assert.deepEqual(chatListEl.children.map((item) => item.chatId), ["b1"]);
+
+// Copying a chat needs every folder, even with the filter on.
+const filteredPick = context.pickCopyDestination();
+assert.equal(chatListEl.children.length, 4);
+assert.equal(unreadFilterBtn.hidden, true);
+chatListEl.children[0].children[2].listeners.click();
+assert.equal(await filteredPick, null);
+assert.deepEqual(chatListEl.children.map((item) => item.chatId), ["b1"]);
+
+// Reading the last reply ends the filter and restores the folders as they were.
+context.setChatListView("folders");
+context.listedChats[2].unread = false;
+context.renderChatList(true);
+assert.equal(unreadFilterBtn.hidden, true);
+assert.equal(unreadFilterBtn.classList.has("active"), false);
+assert.deepEqual(shownFolders().map(([name, open]) => [name, open]),
+  [["alfa", false], ["beta", false], ["gamma", true]]);
+context.listedChats[2].unread = true;
+context.renderChatList(true);
+assert.equal(unreadFilterBtn.hidden, false);
+assert.equal(shownFolders().length, 3);
+
+context.listedChats = Array.from({ length: 25 }, (_, i) => chat(`u${i}`, "alfa", { unread: true }));
+toggleFilter();
+assert.equal(chatListEl.children[0].children.length, 26);
+assert.match(html, /id="unreadFilterBtn"[^>]*hidden/);
 
 console.log("Sidebar: cronologia, raggruppamento per cwd e chat fissate");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -98,6 +98,26 @@ assert.ok(!render('<img src=x onerror="alert(1)">').includes("<img "));
 assert.ok(render('![x" onerror="alert(1)](https://e.test/x.png)').includes('alt="x&quot; onerror=&quot;alert(1)"'));
 assert.ok(render("@@MARKDOWN_FRAGMENT_0@@ ![X](https://e.test/x.png)").startsWith("@@MARKDOWN_FRAGMENT_0@@ "));
 assert.ok(render('![X](https://e.test/$&.png)').includes('src="https://e.test/$&amp;.png"'));
+const bareLink = (href, label = href) => `<a class="markdown-link" href="${href}" target="_blank" `
+  + `rel="noopener noreferrer" referrerpolicy="no-referrer">${label}</a>`;
+const page = "https://e.test/a_b.html";
+for (const [source, expected] of [
+  [`**${page}**`, `<strong>${bareLink(page)}</strong>`],
+  [`Vedi ${page}, poi (${page}).`, `Vedi ${bareLink(page)}, poi (${bareLink(page)}).`],
+  [`<${page}>`, `&lt;${bareLink(page)}&gt;`],
+  [`"${page}"; «${page}»`, `"${bareLink(page)}"; «${bareLink(page)}»`],
+  ["https://e.test/?a=1&b=2;", `${bareLink("https://e.test/?a=1&amp;b=2")};`],
+  ["https://e.test/Roma_(Italia)", bareLink("https://e.test/Roma_(Italia)")],
+  [`${page}\`x\``, `${bareLink(page)}<code>x</code>`],
+  [`> ${page}`, `<blockquote>${bareLink(page)}</blockquote>`],
+  [`[${page}](${page})`, bareLink(page)],
+]) assert.equal(render(source), expected);
+assert.ok(render(`|A|B|\n|---|---|\n|${page}|x|`).includes(`<td>${bareLink(page)}</td><td>x</td>`));
+for (const source of [`\`${page}\``, `\`\`\`\n${page}\n\`\`\``, "https://", "https://user:secret@e.test/",
+  "javascript:alert(1)", "ftp://e.test/a"]) {
+  assert.ok(!render(source).includes("<a "), source);
+}
+assert.ok(!render('https://e.test/" onclick="alert(1)').includes('href="https://e.test/" onclick'));
 console.log("Markdown: immagini e link sicuri verificati");
 }
 

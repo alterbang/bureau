@@ -17,8 +17,8 @@ Bureau.
 - **Network traffic.** Hosting Bureau does not make provider requests offline.
   Prompts, code and tool output may be sent to the provider. Release checks
   contact GitHub. Review your providers' data retention and sync settings.
-- **Certificates and transfers.** Share only the [public CA certificate](README.md#connect-from-your-browser),
-  never its private key. [Session forwarding](README.md#forward-sessions-between-instances)
+- **Certificates and transfers.** Share only the [public CA certificate](docs/guide/connect.md),
+  never its private key. [Session forwarding](docs/guide/sessions.md#forward-sessions-between-instances)
   does not verify the receiving server's certificate. An impostor on the
   network could intercept both the shared token and the chat history.
 - **Images.** Local chat images require authentication. External images load

@@ -251,9 +251,11 @@ class ClaudeProvider:
             return {"error": localized_message("api.chat.usageStatusUnsupported")}, 409
         return {
             "context": self.manager.context_usage.get(chat_id),
-            "usage_limits": self.manager.usage_limits,
             "suggestion": self.manager.suggestions.get(chat_id),
         }, 200
+
+    def plan_limits(self):
+        return {"usage_limits": self.manager.usage_limits}, 200
 
     def mcp_status(self, chat_id):
         return self._mcp_operation(chat_id, "status")

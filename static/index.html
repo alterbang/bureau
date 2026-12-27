@@ -78,6 +78,10 @@
         <button type="button" data-chat-list-view="history" aria-pressed="false"
                 data-i18n="chat.view.history">Cronologia</button>
       </div>
+      <button id="unreadFilterBtn" class="unread-filter" type="button" hidden>
+        <span data-unread-filter="count"></span>
+        <span data-unread-filter="action"></span>
+      </button>
       <div id="chatList" class="chat-list"></div>
       <div class="sidebar-selects">
         <label class="model-select">
@@ -489,6 +493,11 @@
             <p id="codexAccountStatisticsStatus" role="status" aria-live="polite"></p>
             <div id="codexAccountStatisticsSummary" class="statistics-summary"></div>
           </section>
+          <section id="planLimitsCard" class="statistics-card" aria-labelledby="planLimitsTitle" hidden>
+            <h3 id="planLimitsTitle" data-i18n="provider.capability.usageLimits">Limiti d'uso del piano</h3>
+            <p id="planLimitsStatus" role="status" aria-live="polite"></p>
+            <div id="planLimitsSummary" class="statistics-summary"></div>
+          </section>
           <section id="localStatisticsCard" class="statistics-card" aria-labelledby="localStatisticsTitle">
             <div class="statistics-section-header">
               <h3 id="localStatisticsTitle" data-i18n="stats.local.title">Consumi giornalieri locali</h3>
@@ -642,7 +651,10 @@
                 data-i18n-attr="aria-label=chat.quick_replies"></div>
               <div id="promptSuggestion" class="interaction-choices inline-choices" role="group"
                 aria-label="Prossimo messaggio suggerito" hidden
-                data-i18n-attr="aria-label=chat.suggestion.label"></div>
+                data-i18n-attr="aria-label=chat.suggestion.label">
+                <button id="promptSuggestionDismiss" type="button" aria-label="Chiudi"
+                  data-i18n-attr="aria-label=common.close">×</button>
+              </div>
               <form id="chatForm" class="input-bar">
                 <textarea id="input" placeholder="Scrivi un messaggio..." rows="1" autofocus
                           data-i18n-attr="placeholder=chat.message.placeholder"></textarea>

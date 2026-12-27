@@ -257,6 +257,7 @@ BUILTIN_PROVIDERS = (
         ),
         mono_icon="/api/providers/claude/mono-icon",
         model_storage_key="claude-model",
+        statistics=("plan_limits",),
         short_label="Claude",
         label_key="provider.claude.label",
         labels=(
@@ -280,7 +281,7 @@ BUILTIN_PROVIDERS = (
             "update_turn_settings",
             "mcp_status", "toggle_mcp_server", "reconnect_mcp_server", "steer_turn",
             "queue_settings", "queued_request",
-            "preview_rewind", "restore_files", "prompt", "usage_status",
+            "preview_rewind", "restore_files", "prompt", "usage_status", "plan_limits",
         }),
         capability_operations=(
             ("abort", ("abort",)),
@@ -291,7 +292,7 @@ BUILTIN_PROVIDERS = (
             ("model_catalog", ("list_models",)),
             ("submission", ("submit_chat",)),
             *SERVICE_TASK_OPERATIONS,
-            ("usage_limits", ("usage_status",)),
+            ("usage_limits", ("usage_status", "plan_limits")),
             ("native_session_metadata", ("session_metadata",)),
             ("background_tasks", ("stop_task",)),
             ("turn_settings", ("get_turn_settings", "update_turn_settings")),
@@ -307,6 +308,7 @@ BUILTIN_PROVIDERS = (
             ProviderRoute(
                 "/api/chats/<chat_id>/usage-status", ("GET",), "usage_status",
             ),
+            ProviderRoute("/api/statistics/claude/limits", ("GET",), "plan_limits"),
             ProviderRoute(
                 "/api/chats/<chat_id>/mcp-status", ("GET",), "mcp_status",
             ),

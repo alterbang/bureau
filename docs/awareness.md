@@ -39,5 +39,5 @@ Do not restart or stop the Bureau service: it may interrupt this session.
 
 ## More
 
-For installation and usage, search the relevant section of
-[README](../README.md) instead of reading it all.
+For installation and usage, open only the relevant chapter of the
+[guide](guide/README.md).

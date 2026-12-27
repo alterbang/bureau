@@ -195,7 +195,7 @@ dei provider, l'autenticazione remota o il servizio installato. I test del
 riavvio Windows simulano la supervisione: dopo modifiche al deployment provare
 su un Windows di prova avvio all'accesso senza finestre visibili, migrazione
 del task precedente, log del lanciatore, arresto dell'albero di processi,
-riavvio dalla UI e HTTPS (vedere [gestione del servizio](../README-it.md#gestione-del-servizio)).
+riavvio dalla UI e HTTPS (vedere [gestione del servizio](guide/README-it.md#gestione-del-servizio)).
 Per modifiche di integrazione verificare help e flag della CLI installata e,
 su dati di prova, nuova sessione, ripresa e consumi.
 

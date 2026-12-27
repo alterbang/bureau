@@ -304,11 +304,10 @@ export function createMessageRenderer({ window, document, messagesEl, renderMark
     if (Number.isFinite(usage.cost_usd)) {
       // Costo stimato da Claude in dollari, distinto dai crediti AI di Copilot.
       const usdFormat = new Intl.NumberFormat(window.bureauI18n.language, {
-        style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4,
-        currencyDisplay: compact ? "narrowSymbol" : "symbol",
+        style: "currency", currency: "USD", currencyDisplay: "narrowSymbol",
+        minimumFractionDigits: 2, maximumFractionDigits: usage.cost_usd < 0.01 ? 4 : 2,
       });
-      return compact ? usdFormat.format(usage.cost_usd)
-        : `${usdFormat.format(usage.cost_usd)} (stima Claude)`;
+      return usdFormat.format(usage.cost_usd);
     }
     return null;
   }

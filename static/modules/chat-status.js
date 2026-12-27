@@ -1,32 +1,21 @@
-const LIMIT_LABELS = {
-  five_hour: "usage.limits.five_hour",
-  seven_day: "usage.limits.seven_day",
-  seven_day_opus: "usage.limits.seven_day_opus",
-  seven_day_sonnet: "usage.limits.seven_day_sonnet",
-};
-const LIMIT_SHORT_LABELS = {
-  five_hour: "usage.limits.short.five_hour",
-  seven_day: "usage.limits.short.seven_day",
-};
-
 export function createChatStatus({
   document, window, chatUsageEl, messagesEl, chatCwdNames, chatBranches,
   chatBranchDirty, chatUsages, chatContexts, chatQueues, formatChatUsage,
   getCurrentChatId, getPendingChatId, renderInspector, jsonRequest,
-  loadChatQueue, loadChatList, showNotice, chatProviders, providerSupports, setPromptSuggestion,
+  loadChatQueue, loadChatList, showNotice, chatProviders, providerSupports,
+  beginSuggestionSync = () => () => {},
 }) {
-const usageLimits = new Map();
 const usagePanels = new Map();
 let renderedUsage;
 
 async function loadUsageStatus(chatId) {
   const provider = chatProviders.get(chatId);
   if (!providerSupports(provider, "usage_limits")) return;
+  const syncSuggestion = beginSuggestionSync(chatId);
   try {
     const data = await jsonRequest(`/api/chats/${chatId}/usage-status`, "GET");
     if (data.context) chatContexts.set(chatId, data.context);
-    if (data.suggestion) setPromptSuggestion(chatId, data.suggestion);
-    if (data.usage_limits) usageLimits.set(provider, data.usage_limits);
+    syncSuggestion(data.suggestion);
   } catch (error) {
     if (getCurrentChatId() === chatId) {
       showNotice(window.bureauI18n.t("usage.status.loadFailed", { error: error.message }));
@@ -75,43 +64,16 @@ function usageDetailButton(kind, label, rows) {
   return button;
 }
 
-function currentUsageLimits(chatId) {
-  const limits = usageLimits.get(chatProviders?.get(chatId));
-  // A window that has already reset no longer describes the current usage.
-  const windows = (limits?.windows || []).filter((item) => item.resets_at * 1000 > Date.now());
-  return windows.length ? { ...limits, windows } : null;
-}
-
-function usageLimitsElement(limits) {
-  const { t, language } = window.bureauI18n;
-  const percent = (value) => new Intl.NumberFormat(language, { style: "percent" }).format(value / 100);
-  const time = (seconds) => new Date(seconds * 1000).toLocaleString(language, {
-    day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-  });
-  const summary = limits.windows.filter((item) => LIMIT_SHORT_LABELS[item.id])
-    .map((item) => `${t(LIMIT_SHORT_LABELS[item.id])} ${percent(item.used_percent)}`).join(" · ");
-  if (!summary) return null;
-  const button = usageDetailButton("limits", `${t("usage.limits.aria")}: ${summary}`, [
-    ...limits.windows.map((item) => [t(LIMIT_LABELS[item.id]), t("usage.limits.value", {
-      percent: percent(item.used_percent), time: time(item.resets_at),
-    })]),
-    [t("usage.limits.updated"), time(limits.updated_at)],
-  ]);
-  button.textContent = summary;
-  return button;
-}
-
 function renderChatUsage() {
   const currentChatId = getCurrentChatId();
   const pendingChatId = getPendingChatId();
   // Even a chat not yet started shows the inherited directory.
   const chatId = currentChatId || pendingChatId;
-  const limits = currentUsageLimits(currentChatId);
   // Unchanged content keeps its elements, and with them the keyboard focus.
   const signature = JSON.stringify([
     chatId, currentChatId, chatCwdNames.get(chatId), chatBranches.get(currentChatId),
     chatBranchDirty.get(currentChatId), chatUsages.get(currentChatId),
-    chatContexts.get(currentChatId), limits,
+    chatContexts.get(currentChatId),
   ]);
   if (signature === renderedUsage) {
     if (chatId) renderInspector?.();
@@ -144,11 +106,11 @@ function renderChatUsage() {
     );
     chatUsageEl.append(branchEl);
   }
-  const usage = formatChatUsage(chatUsages.get(currentChatId));
+  const usage = formatChatUsage(chatUsages.get(currentChatId), true);
   if (usage) {
     const usageEl = document.createElement("span");
     usageEl.className = "chat-credits";
-    usageEl.textContent = `✦ ${usage}`;
+    usageEl.textContent = usage;
     chatUsageEl.append(usageEl);
   }
   const context = chatContexts.get(currentChatId);
@@ -156,13 +118,11 @@ function renderChatUsage() {
     && Number.isInteger(context.token_limit) && context.token_limit > 0
     && context.current_tokens <= context.token_limit) {
     const compactTokens = new Intl.NumberFormat(window.bureauI18n.language, {
-      notation: "compact", maximumFractionDigits: 1,
+      notation: "compact", maximumSignificantDigits: 3,
     });
     const formatTokens = (value) => value.toLocaleString(window.bureauI18n.language);
-    const contextText = window.bureauI18n.t("inspector.context.value", {
-      current: compactTokens.format(context.current_tokens),
-      limit: compactTokens.format(context.token_limit),
-    });
+    const contextText = `${compactTokens.format(context.current_tokens)} / ${compactTokens.format(context.token_limit)}`;
+    const fill = "○◔◑◕●"[Math.round(context.current_tokens / context.token_limit * 4)];
     let contextEl;
     if (context.categories?.length) {
       contextEl = usageDetailButton("context", `${window.bureauI18n.t("usage.context.aria")}: ${contextText}`,
@@ -171,15 +131,13 @@ function renderChatUsage() {
       contextEl = document.createElement("span");
       contextEl.className = "chat-context";
     }
-    contextEl.textContent = contextText;
+    contextEl.textContent = `${fill} ${contextText}`;
     contextEl.title = window.bureauI18n.t("inspector.context.title", {
       current: formatTokens(context.current_tokens),
       limit: formatTokens(context.token_limit),
     });
     chatUsageEl.append(contextEl);
   }
-  const limitsEl = limits && usageLimitsElement(limits);
-  if (limitsEl) chatUsageEl.append(limitsEl);
   if (typeof renderInspector === "function") renderInspector();
 }
 

@@ -107,6 +107,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/skills/remove [POST]",
     "/api/skills/state [PUT]",
     "/api/statistics/account [GET]",
+    "/api/statistics/claude/limits [GET]",
     "/api/statistics/codex/account [GET]",
     "/api/statistics/local [GET]",
     "/api/statistics/models [GET]",
@@ -168,6 +169,7 @@ class HttpBehaviorTests(unittest.TestCase):
                     "/api/chat/jobs/<job_id>/tasks/<task_id>/stop [POST]",
                     "/api/chats/<chat_id>/mcp-status [GET]",
                     "/api/chats/<chat_id>/usage-status [GET]",
+                    "/api/statistics/claude/limits [GET]",
                     "/api/chats/<chat_id>/mcp-servers/<server_name>/toggle [PUT]",
                     "/api/chats/<chat_id>/mcp-servers/<server_name>/reconnect [POST]",
                 })

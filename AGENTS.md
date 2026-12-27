@@ -53,7 +53,7 @@ their contents.
 
 Non-obvious constraints and technical decisions: [ARCHITECTURE](docs/ARCHITECTURE.md).
 Verification commands and precautions: [TESTING](docs/TESTING.md).
-Installation, configuration, and usage: [README](README.md).
+Installation, configuration, and usage: [guide](docs/guide/README.md).
 
 ## Constraints and Conventions
 
@@ -65,8 +65,9 @@ Installation, configuration, and usage: [README](README.md).
   and accessible feedback.
 - Language: code, identifiers, comments, and docstrings in English.
   Public user guides (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
-  `CHANGELOG.md`) in English, with `README-it.md` kept in sync in Italian;
-  internal development docs (`docs/`) in Italian, except
+  `CHANGELOG.md`, `docs/guide/`) in English, with `README-it.md` and
+  `docs/guide/README-it.md` kept in sync in Italian;
+  internal development docs (the rest of `docs/`) in Italian, except
   `docs/awareness.md`, which agents read after `/badge`, in English. Every new Bureau UI text
   uses a catalog key with translations in at least Italian and English; do not
   translate external outputs and diagnostics.
@@ -81,7 +82,7 @@ Installation, configuration, and usage: [README](README.md).
   present, and never branch on provider IDs. Bootstrap and statistics must
   remain usable if a module or its dependency is missing; selective
   requirements and installation are described in [ARCHITECTURE](docs/ARCHITECTURE.md)
-  and [README](README.md).
+  and the [guide](docs/guide/install.md).
 - In chat responses, link resources served by Bureau using the instance's
   HTTPS hostname and port, never its IP address, and omit `/static/`.
   In documentation examples, use the placeholder `hostname`, not a real
@@ -132,7 +133,7 @@ Installation, configuration, and usage: [README](README.md).
 
 ## Verification and Wrap-Up
 
-- For installation and service management, use the [service scripts](README.md#manage-the-service).
+- For installation and service management, use the [service scripts](docs/guide/service.md).
   Set up the [test environment](CONTRIBUTING.md#1-set-up-a-test-environment) separately.
 - Verification commands:
   `.venv/bin/python -m unittest discover -s tests`;
@@ -154,7 +155,8 @@ Installation, configuration, and usage: [README](README.md).
   the Bureau instance hosting the current session.
 - Update documentation only when durable project knowledge changes, not on
   every edit: ARCHITECTURE for flows, constraints, and decisions; README /
-  README-it.md for purpose, installation, and usage; TESTING for verification.
+  README-it.md for purpose and first steps; `docs/guide/` for installation and
+  usage; TESTING for verification.
   Keep a single source for each detail and link to it from other files. No
   activity logs, handoff notes, or descriptions duplicating code and tests.
 - Review the full diff, including new files, checking for contradictions,
@@ -163,4 +165,4 @@ Installation, configuration, and usage: [README](README.md).
 - After backend changes, tell the user to go to Settings and select Restart
   service, using the interface labels in the user's language (in Italian:
   "Vai in Impostazioni e seleziona Riavvia servizio"). Restart prerequisites
-  and limits are in the README.
+  and limits are in the [service guide](docs/guide/service.md).

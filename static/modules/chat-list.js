@@ -22,8 +22,11 @@ function projectDirectory(chat) {
   return typeof directory === "string" ? directory.trim() : "";
 }
 
-export function createChatList({ chatListEl, chatListViewOptions, localStorage, showNotice, window, document, getChatListView, setChatListViewValue, getListedChats, getCurrentChatId, renderChatHeaderTitle, createChatListItem, providerSupports, providerDisplayName }) {
+export function createChatList({ chatListEl, chatListViewOptions, unreadFilterBtn, localStorage, showNotice, window, document, getChatListView, setChatListViewValue, getListedChats, getCurrentChatId, renderChatHeaderTitle, createChatListItem, providerSupports, providerDisplayName }) {
   let selectedFolder = null;
+  let unreadOnly = false;
+  let unfilteredGroups = null;
+  let filteredChatIds = new Set();
 
   function clearSelectedFolder() {
     selectedFolder = null;
@@ -111,25 +114,67 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
     });
   }
 
+  function readGroupState() {
+    const read = (selector, key) => new Map([...chatListEl.querySelectorAll(selector)]
+      .map((group) => [group.dataset[key], group.open]));
+    return { folders: read(".chat-folder", "folderKey"), older: read(".chat-older", "groupKey") };
+  }
+
+  function toggleUnreadFilter() {
+    unreadOnly = !unreadOnly;
+    if (unreadOnly) {
+      unfilteredGroups = readGroupState();
+      filteredChatIds = new Set();
+    }
+    renderChatList();
+  }
+  unreadFilterBtn.addEventListener("click", toggleUnreadFilter);
+
+  // Matches the dot in the list: a running chat is not yet to be read.
+  const isUnread = (chat) => Boolean(chat.unread && !chat.running);
+
+  function updateUnreadFilter() {
+    const count = getListedChats().filter(isUnread).length;
+    if (!count) unreadOnly = false;
+    unreadFilterBtn.hidden = !count || Boolean(destinationPick);
+    unreadFilterBtn.classList.toggle("active", unreadOnly);
+    const [label, action] = unreadFilterBtn.querySelectorAll("[data-unread-filter]");
+    label.textContent = window.bureauI18n.t("chat.unreadFilter.count", { count });
+    action.textContent = window.bureauI18n.t(
+      unreadOnly ? "chat.unreadFilter.showAll" : "chat.unreadFilter.apply",
+    );
+  }
+
+  function visibleChats(filtered) {
+    if (!filtered) return getListedChats();
+    // A chat opened from the filtered list stays there until another one is opened.
+    const chats = getListedChats().filter((chat) => isUnread(chat)
+      || (chat.id === getCurrentChatId() && filteredChatIds.has(chat.id)));
+    filteredChatIds = new Set(chats.map((chat) => chat.id));
+    return chats;
+  }
+
   function renderChatList(preserveFolders = false) {
     renderChatHeaderTitle();
     const scrollTop = chatListEl.scrollTop;
-    const folderState = preserveFolders
-      ? new Map([...chatListEl.querySelectorAll(".chat-folder")]
-        .map((folder) => [folder.dataset.folderKey, folder.open]))
-      : new Map();
-    const olderState = new Map([...chatListEl.querySelectorAll(".chat-older")]
-      .map((group) => [group.dataset.groupKey, group.open]));
+    updateUnreadFilter();
+    const filtered = unreadOnly && !destinationPick;
+    const restored = unreadOnly ? null : unfilteredGroups;
+    if (restored) unfilteredGroups = null;
+    const groups = restored || readGroupState();
+    const folderState = preserveFolders || restored ? groups.folders : new Map();
+    const olderState = groups.older;
+    const listedChats = visibleChats(filtered);
     chatListEl.innerHTML = "";
     if (destinationPick) chatListEl.appendChild(createDestinationBanner());
     if (getChatListView() !== "folders" && !destinationPick) {
-      appendChatListItems(chatListEl, getListedChats(), "history", olderState);
+      appendChatListItems(chatListEl, listedChats, "history", olderState, filtered);
       if (preserveFolders) chatListEl.scrollTop = scrollTop;
       return;
     }
 
     const folders = new Map();
-    for (const chat of getListedChats()) {
+    for (const chat of listedChats) {
       const noWorkingDirectory = !providerSupports(chat.provider, "working_directory");
       const cwd = projectDirectory(chat);
       const key = noWorkingDirectory
@@ -137,12 +182,13 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
       if (!folders.has(key)) folders.set(key, { cwd, noWorkingDirectory, chats: [] });
       folders.get(key).chats.push(chat);
     }
+    if (filtered && !folders.has(selectedFolder?.key)) selectedFolder = null;
     for (const [key, { cwd, noWorkingDirectory, chats }] of folders) {
       const folder = document.createElement("details");
       folder.className = "chat-folder";
       folder.dataset.folderKey = key;
       folder.open = folderState.has(key) ? folderState.get(key)
-        : chats.some((chat) => chat.id === getCurrentChatId());
+        : filtered || chats.some((chat) => chat.id === getCurrentChatId());
       const summary = document.createElement("summary");
       summary.textContent = noWorkingDirectory ? providerDisplayName(chats[0].provider) : cwd
         ? folderBaseName(cwd)
@@ -163,7 +209,7 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
         });
       }
       folder.appendChild(summary);
-      appendChatListItems(folder, chats, key, olderState);
+      appendChatListItems(folder, chats, key, olderState, filtered);
       chatListEl.appendChild(folder);
     }
     if (preserveFolders) chatListEl.scrollTop = scrollTop;
@@ -175,17 +221,18 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
     return folderBaseName(projectDirectory(chat));
   }
 
-  function appendChatListItems(container, chats, key, olderState) {
+  function appendChatListItems(container, chats, key, olderState, showAll) {
     const createItem = (chat) => createChatListItem(
       chat, key === "history" ? historyFolderName(chat) : "",
     );
     // Le chat fissate restano in cima, sempre visibili, nell'ordine di recenza.
     const pinnedChats = chats.filter((chat) => chat.pinned);
     const otherChats = chats.filter((chat) => !chat.pinned);
-    for (const chat of [...pinnedChats, ...otherChats.slice(0, 20)]) {
+    const recentCount = showAll ? otherChats.length : 20;
+    for (const chat of [...pinnedChats, ...otherChats.slice(0, recentCount)]) {
       container.appendChild(createItem(chat));
     }
-    const olderChats = otherChats.slice(20);
+    const olderChats = otherChats.slice(recentCount);
     if (!olderChats.length) return;
     const group = document.createElement("details");
     group.className = "chat-older";

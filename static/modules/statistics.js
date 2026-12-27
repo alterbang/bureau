@@ -1,3 +1,10 @@
+const LIMIT_LABELS = {
+  five_hour: "usage.limits.five_hour",
+  seven_day: "usage.limits.seven_day",
+  seven_day_opus: "usage.limits.seven_day_opus",
+  seven_day_sonnet: "usage.limits.seven_day_sonnet",
+};
+
 export function createStatistics({
   document, window, fetch, providerDefinition, showSettings, invalidateChatOpen,
   statisticsMonth, statisticsChart, statisticsDaysTable, statisticsModelsTable,
@@ -50,6 +57,44 @@ async function loadCodexAccountStatistics() {
     status.textContent = window.bureauI18n.t(
       "stats.codex.error", { error: error.message },
     );
+  }
+}
+
+async function loadPlanLimits() {
+  const { t, language } = window.bureauI18n;
+  const provider = statisticsProvider;
+  const status = document.getElementById("planLimitsStatus");
+  const summary = document.getElementById("planLimitsSummary");
+  summary.replaceChildren();
+  status.textContent = t("common.loading");
+  const time = (seconds) => new Date(seconds * 1000).toLocaleString(language, {
+    day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
+  try {
+    const { usage_limits: limits } = await statisticsRequest(
+      `/api/statistics/${encodeURIComponent(provider)}/limits`,
+    );
+    if (provider !== statisticsProvider) return;
+    // A window that has already reset no longer describes the current usage.
+    const windows = (limits?.windows || []).filter((item) => item.resets_at * 1000 > Date.now());
+    summary.replaceChildren(...windows.map((item) => {
+      const card = document.createElement("div");
+      card.className = "statistics-summary-item";
+      const heading = document.createElement("span");
+      heading.textContent = t(LIMIT_LABELS[item.id]);
+      const amount = document.createElement("strong");
+      amount.textContent = t("usage.limits.value", {
+        percent: new Intl.NumberFormat(language, { style: "percent" }).format(item.used_percent / 100),
+        time: time(item.resets_at),
+      });
+      card.append(heading, amount);
+      return card;
+    }));
+    status.textContent = windows.length
+      ? `${t("usage.limits.updated")}: ${time(limits.updated_at)}` : t("common.unavailable");
+  } catch (error) {
+    if (provider !== statisticsProvider) return;
+    status.textContent = error.message;
   }
 }
 
@@ -502,6 +547,7 @@ async function refreshStatistics(refresh = false) {
   await Promise.all([
     ...(statistics.includes("copilot_account") ? [loadAccountStatistics()] : []),
     ...(statistics.includes("codex_account") ? [loadCodexAccountStatistics()] : []),
+    ...(statistics.includes("plan_limits") ? [loadPlanLimits()] : []),
     ...(statistics.includes("local") ? [loadLocalStatistics(refresh)] : []),
   ]);
   updated.textContent = window.bureauI18n.t("stats.updated", {
@@ -535,6 +581,8 @@ function openStatistics(provider = "copilot") {
     window.bureauI18n.t("stats.account.loading");
   document.getElementById("codexAccountStatisticsCard").hidden =
     !statistics.includes("codex_account");
+  document.getElementById("planLimitsCard").hidden =
+    !statistics.includes("plan_limits");
   document.getElementById("accountStatisticsCard").hidden =
     !statistics.includes("copilot_account");
   document.getElementById("localStatisticsCard").hidden =

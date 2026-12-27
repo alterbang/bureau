@@ -843,7 +843,7 @@ const { renderChatUsage, renderChatQueue, loadUsageStatus } = createChatStatus({
   renderInspector: () => renderInspector(), jsonRequest,
   loadChatQueue: (...args) => loadChatQueue(...args),
   loadChatList: (...args) => loadChatList(...args), showNotice, chatProviders, providerSupports,
-  setPromptSuggestion: (...args) => setPromptSuggestion(...args),
+  beginSuggestionSync: (...args) => beginSuggestionSync(...args),
 });
 
 async function loadChatBranch(chatId) {
@@ -962,7 +962,7 @@ for (const option of chatListViewOptions) {
 
 let chatActions = null;
 const { setChatListView, renderChatList, pickCopyDestination, getSelectedFolderCwd, clearSelectedFolder } = createChatList({
-  chatListEl, chatListViewOptions, localStorage, showNotice, window, document,
+  chatListEl, chatListViewOptions, unreadFilterBtn: document.getElementById("unreadFilterBtn"), localStorage, showNotice, window, document,
   getChatListView: () => chatListView, setChatListViewValue: (view) => { chatListView = view; },
   getListedChats: () => listedChats, getCurrentChatId: () => currentChatId,
   renderChatHeaderTitle, createChatListItem, providerSupports, providerDisplayName,
@@ -1377,8 +1377,9 @@ const { renderWorktreeStart, refreshWorktreeStart } = createWorktreeStart({
   ),
 });
 
-const { renderPromptSuggestion, setPromptSuggestion } = createPromptSuggestion({
-  document, input, container: document.getElementById("promptSuggestion"), autoResize,
+const { renderPromptSuggestion, setPromptSuggestion, beginSuggestionSync } = createPromptSuggestion({
+  document, sessionStorage, input, container: document.getElementById("promptSuggestion"),
+  dismissButton: document.getElementById("promptSuggestionDismiss"), autoResize,
   getCurrentChatId: () => currentChatId,
   isAvailable: () => !isCurrentChatBusy() && !busy && !pendingPlan,
 });

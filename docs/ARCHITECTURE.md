@@ -6,7 +6,7 @@ Bureau è il livello di controllo web tra il browser e i runtime dei provider.
 Quasi tutti girano sul computer host; Copilot Studio è raggiunto tramite
 Direct Line. Bureau serve una sola persona su una LAN fidata: non ospita i
 modelli, non isola i processi degli agenti e non è pensato per Internet.
-Per installazione e uso vedi il [README](../README-it.md); per sviluppare,
+Per installazione e uso vedi la [guida](guide/README-it.md); per sviluppare,
 parti da [CONTRIBUTING](../CONTRIBUTING.md), [AGENTS](../AGENTS.md) e
 [TESTING](TESTING.md). Codice e test prevalgono sulla documentazione.
 
@@ -860,8 +860,9 @@ selezione multipla, usano le interazioni persistenti dei job.
 `ToolResultBlock` completa gli eventi dei tool e `get_context_usage()` aggiorna
 il contesto al termine del turno; errori nel calcolo del contesto restano nei
 log senza fallire la risposta. `GET /api/chats/<id>/usage-status` restituisce
-l'ultimo contesto della chat, con le sole categorie in uso, e gli ultimi limiti
-del piano ricevuti con `RateLimitEvent`, comuni all'account. Entrambi restano in
+l'ultimo contesto della chat, con le sole categorie in uso;
+`GET /api/statistics/claude/limits` gli ultimi limiti del piano ricevuti con
+`RateLimitEvent`, comuni all'account e mostrati nelle statistiche. Entrambi restano in
 memoria e tornano disponibili dopo un riavvio solo con il turno successivo; la UI
 nasconde le finestre già azzerate. Hook e task in background producono eventi di
 progresso; i task terminano al primo messaggio terminale e possono essere
@@ -1077,10 +1078,10 @@ cache di API, credenziali o conversazioni.
 
 Con la CA locale, al riavvio il servizio rigenera il certificato server se
 cambiano gli indirizzi. Per forzare il rinnovo a servizio fermo, rinominare
-`server.crt` e riavviare tramite gli [script di gestione](../README-it.md#gestione-del-servizio).
+`server.crt` e riavviare tramite gli [script di gestione](guide/README-it.md#gestione-del-servizio).
 Rinominare invece l'intera directory `bureau_tls/` genera una nuova CA al
 riavvio: proteggere il backup delle chiavi e ripetere la
-[verifica sui dispositivi](../README-it.md#accedi-dal-browser).
+[verifica sui dispositivi](guide/README-it.md#accedi-dal-browser).
 
 ## Notifiche Web Push
 

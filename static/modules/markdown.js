@@ -63,6 +63,21 @@ function markdownLinkUrl(source, baseUrl) {
   }
 }
 
+// Drops punctuation that belongs to the sentence rather than to a bare URL.
+function trimBareUrl(source) {
+  let url = source;
+  for (;;) {
+    const last = url.at(-1);
+    const unbalanced = (open) => url.split(last).length > url.split(open).length;
+    const trailing = last === ";" ? !/&amp;$/.test(url)
+      : last === ")" ? unbalanced("(")
+        : last === "]" ? unbalanced("[")
+          : /[.,:!?'’”»…_~]/.test(last);
+    if (!trailing) return url;
+    url = url.slice(0, -1);
+  }
+}
+
 function parseTableRow(line) {
   const trimmed = line.trim();
   if (!trimmed.includes("|")) return null;
@@ -177,6 +192,13 @@ export function renderMarkdown(text, baseUrl = globalThis.location?.href, copyLa
     const key = label.trim().toLowerCase().replace(/\s+/g, " ");
     const reference = references.get(key);
     return reference ? createLink(label, reference) : match;
+  });
+  // Code, images and explicit links are already protected at this point.
+  const bareUrl = new RegExp(`\\bhttps?://(?:(?!&lt;|&gt;|${prefix})[^\\s<>"|*«»“”])+`, "gi");
+  html = html.replace(bareUrl, (match) => {
+    const source = trimBareUrl(match);
+    const href = markdownLinkUrl(source, baseUrl);
+    return href ? createLink(source, { href }) + match.slice(source.length) : match;
   });
   const lines = html.split("\n");
   const tableLines = [];

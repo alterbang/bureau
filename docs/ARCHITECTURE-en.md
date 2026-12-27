@@ -6,7 +6,7 @@ Bureau is the web control plane between your browser and provider runtimes.
 Most run on the host computer; Copilot Studio is reached through Direct Line.
 Bureau serves one person on a trusted LAN: it does not host the models,
 isolate agent processes, or support public Internet exposure.
-For installation and usage see the [README](../README.md); for development
+For installation and usage see the [guide](guide/README.md); for development
 start with [CONTRIBUTING](../CONTRIBUTING.md), [AGENTS](../AGENTS.md), and
 the [testing guide (Italian)](TESTING.md). Code and tests take precedence
 over documentation.
@@ -723,7 +723,8 @@ cached for ten minutes; `default` appears as Auto. Accept edits uses
 Bureau asks for a one-time decision on those it forwards, except recognized
 read tools. When a model lacks Auto support the CLI falls back to `default`.
 `GET /api/chats/<id>/usage-status` returns the chat's last context usage and
-the account's last plan limits, both kept in memory only. `AskUserQuestion`,
+`GET /api/statistics/claude/limits` the account's last plan limits, shown in
+Statistics; both are kept in memory only. `AskUserQuestion`,
 including multiselect, uses persistent job interactions. Claude rewind
 forks before the selected message, without modifying the original session
 or restoring files. The new chat is initialized natively on its first
@@ -869,10 +870,10 @@ after login.
 
 With a local CA, startup regenerates the server certificate when addresses
 change. To force a renewal, stop Bureau, rename `server.crt`, and
-[restart via the service scripts](../README.md#manage-the-service).
+[restart via the service scripts](guide/service.md).
 Renaming the entire `bureau_tls/` directory instead creates a new CA on
 restart. Protect backed-up keys and
-[repeat trust setup on client devices](../README.md#connect-from-your-browser).
+[repeat trust setup on client devices](guide/connect.md).
 
 ## Web Push notifications
 
