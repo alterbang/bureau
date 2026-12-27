@@ -11,6 +11,7 @@ from bureau.core.service_result import (
 from .commands import claude_commands
 from .interactions import ClaudeInteractionTurn
 from .models import claude_context_usage, claude_usage_limits
+from .tools import REPLACED_TOOLS, SERVER_NAME, TOOL_NAMES, bureau_server
 
 
 INTERRUPT_RESPONSE_GRACE_SECONDS = 2
@@ -59,6 +60,7 @@ class ClaudeSdkManager:
     def __init__(
         self, *, cli_bin, options, job_id, logger, model_cache_seconds, host,
         run_db, notify, publish, human_request_timeout, human_job_timeout, interaction_text_limit,
+        share_file=None, push_message=None,
     ):
         self.cli_bin = cli_bin
         self.options = options
@@ -72,6 +74,8 @@ class ClaudeSdkManager:
         self.human_request_timeout = human_request_timeout
         self.human_job_timeout = human_job_timeout
         self.interaction_text_limit = interaction_text_limit
+        self.share_file = share_file
+        self.push_message = push_message
         self.lock = threading.Lock()
         self.loop = None
         self.thread = None
@@ -228,6 +232,12 @@ class ClaudeSdkManager:
                     turn, request.mode, name, data, context,
                 )
                 self.turns[job_id] = turn
+            if job_id and self.share_file and request.mode not in ("ask", "plan"):
+                options.mcp_servers = {**options.mcp_servers, SERVER_NAME: bureau_server(
+                    request, emit, share_file=self.share_file,
+                    push_message=self.push_message, logger=self.logger,
+                )}
+                options.disallowed_tools = [*REPLACED_TOOLS]
             client = ClaudeSDKClient(options)
             await client.connect()
             try:
@@ -488,7 +498,7 @@ class ClaudeSdkManager:
                     message="Stay in plan mode and present the plan as your final response without implementing it."
                 )
             if mode in ("accept_edits", "auto"):
-                if name in {"Read", "Glob", "Grep", "WebSearch", "WebFetch"}:
+                if name in TOOL_NAMES or name in {"Read", "Glob", "Grep", "WebSearch", "WebFetch"}:
                     return PermissionResultAllow(updated_input=data)
                 import json
 

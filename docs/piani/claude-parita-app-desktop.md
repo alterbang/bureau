@@ -1,6 +1,6 @@
 # Piano: ridurre il divario tra Claude in Bureau e nell'app desktop
 
-Stato al 24/12/2026: fasi 1 e 2 eseguite, le successive sono proposte. Il preset di
+Stato al 27/12/2026. Il preset di
 sistema `claude_code` è già impostato in `providers/claude/config.py`.
 
 ## Punto di partenza
@@ -50,28 +50,24 @@ richiede un virtualenv in formato Unix e aggiornerebbe tutte le dipendenze.
 - Prova reale con le opzioni di Bureau: nuova chat, ripresa, domanda
   interattiva, rewind dei file e interruzione. Non provata dall'interfaccia.
 
-## Fase 3: piccole modifiche al codice
+## Eseguito dopo la fase 2
 
-- **Claude in Chrome:** il CLI ha l'opzione `--chrome`, passabile con
-  `extra_args`. Prima va provato che funzioni tramite SDK. Se sì, impostazione
-  del provider Claude, disattivata di default, in fondo alle impostazioni e con
-  testi in italiano e inglese. Chrome resta quello del PC che ospita Bureau,
-  anche quando si scrive da un altro dispositivo.
-- **`claude-code-guide`:** definibile con `ClaudeAgentOptions.agents`. Utilità
-  bassa: farlo solo se serve davvero.
+Modalità Accept edits e Auto, contesto e limiti d'uso, task e subagent in
+background, invio di file e notifiche. I dettagli sono in
+[ARCHITECTURE](../ARCHITECTURE.md#provider-claude).
 
-## Fase 4: strumenti propri di Bureau
+## Prossimi passi, nell'ordine deciso
 
-Un server MCP interno all'SDK (`create_sdk_mcp_server`), registrato dal
-provider Claude, per le funzioni dell'app che hanno senso da remoto:
+1. **Menzioni `@file`** nel composer.
+2. **Claude in Chrome:** `--chrome` si collega tramite SDK; le azioni sulle pagine
+   sono da provare. Impostazione disattivata di default: in Agent agirebbe senza
+   conferme sui siti con accesso già effettuato.
+3. **Suggerimento del prossimo prompt** a fine turno.
+4. **Chat in worktree separati.**
+5. **Attività programmate:** voce di primo livello nella barra laterale, sotto
+   Nuova chat e Cerca.
 
-1. **Invio di un file:** Claude pubblica un file e Bureau mostra il link HTTPS
-   per scaricarlo. Servono limiti sui percorsi consentiti, autenticazione e
-   nessun percorso arbitrario nell'URL.
-2. **Notifica:** riuso delle notifiche push esistenti.
-
-Widget grafici e pannelli richiedono rendering dedicato nel frontend: da
-valutare solo dopo, se emerge un bisogno concreto.
+La vista delle modifiche con commenti è esclusa per ora.
 
 ## Escluso
 
@@ -80,7 +76,7 @@ valutare solo dopo, se emerge un bisogno concreto.
 | Controllo del PC | Nessuna opzione nell'help del CLI incluso; richiederebbe un server MCP di terzi con accesso completo al desktop |
 | Gestione sessioni, finestre, terminale dell'app | Bureau ha già la propria interfaccia |
 | Strumenti per le PR dell'app | `gh` da shell copre l'uso |
-| Claude Docs, artifact, attività programmate dell'app | Dipendono da servizi dell'app; rivalutare i connettori dopo la fase 1 |
+| Claude Docs, artifact | Dipendono da servizi dell'app; rivalutare i connettori dopo la fase 1 |
 
 ## Sicurezza
 

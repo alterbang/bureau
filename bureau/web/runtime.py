@@ -202,6 +202,7 @@ from bureau.services.copilot_auto_tiers import CopilotAutoTierService
 from bureau.services.provider_status import ProviderStatusService
 from bureau.services.chat_images import ChatImageService
 from bureau.services.generated_images import GeneratedImages
+from bureau.services.shared_files import SharedFiles
 from bureau.services.chat_submission import (
     ChatSubmissionService, ChatSubmissionValidator,
 )
@@ -445,6 +446,7 @@ def apply_log_level(level):
 COPILOT_DIR = CONFIG.copilot_dir
 CONFIG_DIR = CONFIG.config_dir
 GENERATED_IMAGES = GeneratedImages(CONFIG_DIR / "generated-images", LOGGER)
+SHARED_FILES = SharedFiles(CONFIG_DIR / "shared-files", LOGGER)
 
 CONFIG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
 COPILOT_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -2035,7 +2037,13 @@ if provider_is_loaded("claude"):
                 human_request_timeout=HUMAN_REQUEST_TIMEOUT,
                 human_job_timeout=HUMAN_JOB_TIMEOUT,
                 interaction_text_limit=INTERACTION_TEXT_LIMIT,
+                share_file=SHARED_FILES.share,
+                push_message=claude_push_message,
             )
+
+    def claude_push_message(chat_id, message):
+        with DATABASE_SCOPE.open():
+            return web_push_service().schedule_message(chat_id, message)
 
     def claude_question_notification(chat_id, interaction_id):
         with DATABASE_SCOPE.open():
@@ -2149,6 +2157,7 @@ def read_claude_chat(chat_id):
         chat_id, claude_session_file,
         translate=LOCALE_SERVICE.translator(language),
         logger=LOGGER,
+        shared_files=SHARED_FILES,
     )
 
 
@@ -2289,6 +2298,21 @@ def chat_image(chat_id, filename):
     response.headers["Cache-Control"] = "private, no-store"
     if result.get("download") and request.args.get("download") == "1":
         response.headers["Content-Disposition"] = f'attachment; filename="{result["download"]}"'
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return response
+
+
+@route("/api/chats/<chat_id>/files/<file_id>")
+def chat_file(chat_id, file_id):
+    path = SHARED_FILES.find(chat_id, file_id)
+    if path is None:
+        return localized_api_error("api.file.notFound", 404)
+    # Always a download: the content comes from an agent and must not run in this origin.
+    response = send_file(
+        path, media_type="application/octet-stream", download_name=path.name, conditional=False,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
@@ -3578,6 +3602,7 @@ def delete_chat(chat_id):
     payload, status = chat_deletion_service().delete(chat_id)
     if status == 200:
         GENERATED_IMAGES.discard(chat_id)
+        SHARED_FILES.discard(chat_id)
         COMPONENTS["bureau.chat_search"].remove(chat_id)
     if status == 200 and session.get("copilot_session_id") == chat_id:
         session.pop("copilot_session_id", None)

@@ -270,6 +270,8 @@ fake_sdk.get_subagent_messages = lambda session_id, agent_id, directory=None: (
 fake_sdk.rename_session = lambda session_id, title: fake_sdk.renamed.append((session_id, title))
 fake_sdk.delete_session = lambda session_id: fake_sdk.deleted.append(session_id)
 fake_sdk.project_key_for_directory = lambda directory: "project-key"
+fake_sdk.tool = lambda name, description, schema: lambda handler: (name, handler)
+fake_sdk.create_sdk_mcp_server = lambda name, tools: dict(tools)
 fake_types = types.ModuleType("claude_agent_sdk.types")
 for item in (TextBlock, ThinkingBlock, ToolUseBlock, SystemMessage, AssistantMessage,
              ToolResultBlock, UserMessage, TaskStartedMessage, TaskProgressMessage,
@@ -1406,6 +1408,104 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertTrue(all("usage" not in message for message in bots))
         self.assertTrue(all(message["model"] == "claude-test" for message in bots))
         self.assertEqual(self.client.get("/api/statistics/claude/local").status_code, 404)
+
+    def test_sent_files_are_downloadable_live_and_in_history(self):
+        chat_id = self.create_chat()
+        work = Path(self.home.name) / "lavoro"
+        work.mkdir()
+        (work / "relazione è.txt").write_text("contenuto", encoding="utf-8")
+        (Path(self.home.name) / "segreto.txt").write_text("no", encoding="utf-8")
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute("UPDATE chats SET working_directory = ? WHERE id = ?", (str(work), chat_id))
+            db.commit()
+        results = {}
+
+        async def send(options):
+            handler = options.mcp_servers["bureau"]["send_file"]
+            for key, path in (("ok", "relazione è.txt"), ("outside", "../segreto.txt"),
+                              ("missing", "assente.txt"), ("directory", "."), ("invalid", None)):
+                results[key] = await handler({"path": path})
+
+        FakeClient.script = [send, ResultMessage("success", False, chat_id, result="ok")]
+        job = self.wait_for_job(self.send(chat_id, mode="accept_edits")[0])
+        self.assertEqual(FakeClient.created[-1].disallowed_tools, ["PushNotification"])
+        self.assertEqual(
+            {key for key, result in results.items() if result.get("is_error")},
+            {"outside", "missing", "directory", "invalid"},
+        )
+        [file] = job["progress"]["files"]
+        self.assertEqual((file["name"], file["size"]), ("relazione è.txt", 9))
+        # La copia non segue le modifiche successive dell'originale.
+        (work / "relazione è.txt").write_text("cambiato", encoding="utf-8")
+        response = self.client.get(file["url"])
+        self.assertEqual((response.status_code, response.text), (200, "contenuto"))
+        self.assertIn("attachment", response.headers["content-disposition"])
+        self.assertEqual(response.headers["content-type"], "application/octet-stream")
+        self.assertEqual(self.client.get(
+            f"/api/chats/{chat_id}/files/{'0' * 32}").status_code, 404)
+
+        fork_id = str(uuid.uuid4())
+        call = {"content": [{"type": "tool_use", "id": "t1", "name": "mcp__bureau__send_file",
+                             "input": {"path": "relazione è.txt"}}]}
+        result = {"content": [{"type": "tool_result", "tool_use_id": "t1",
+                               "content": results["ok"]["content"]}]}
+        for session_id in (chat_id, fork_id):
+            fake_sdk.sessions[session_id] = SessionInfo(session_id, "File", 1_700_000_000_000)
+            self.write_session(session_id, [("a1", "2026-01-01T10:00:00.000Z"),
+                                            ("u1", "2026-01-01T10:00:01.000Z")])
+            fake_sdk.messages[session_id] = [
+                SessionMessage("assistant", "a1", session_id, call),
+                SessionMessage("user", "u1", session_id, result),
+            ]
+            messages = self.backend.read_claude_chat(session_id)["messages"]
+            self.assertEqual([(item["role"], item["file"]) for item in messages], [("file", file)])
+        # Un file inviato da un subagent non compare nel transcript principale.
+        fake_sdk.messages[chat_id] = []
+        messages = self.backend.read_claude_chat(chat_id)["messages"]
+        self.assertEqual([item["file"] for item in messages], [file])
+        self.assertEqual(self.client.delete(
+            f"/api/chats/{chat_id}", headers={"X-Bureau-Request": "1"}).status_code, 200)
+        self.assertEqual(self.client.get(file["url"]).status_code, 404)
+        messages = self.backend.read_claude_chat(fork_id)["messages"]
+        self.assertEqual(messages[0]["file"], {"name": file["name"], "url": file["url"]})
+
+    def test_bureau_tools_are_limited_to_operating_modes(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
+        for mode, permissions, offered in (
+            ("ask", "[]", False), ("agent", '["all"]', True), ("auto", '["all"]', True),
+        ):
+            with self.subTest(mode=mode):
+                job = self.wait_for_job(self.send(chat_id, mode=mode, permissions=permissions)[0])
+                self.assertEqual(job["status"], "done", job)
+                servers = getattr(FakeClient.created[-1], "mcp_servers", {})
+                self.assertEqual("bureau" in servers, offered)
+
+    def test_notify_tool_reports_delivery_and_limits(self):
+        from providers.claude.models import ClaudeChatRequest
+        from providers.claude.tools import MAX_NOTIFICATIONS, bureau_server
+
+        delivered, reachable = [], [False]
+
+        def push(chat_id, message):
+            if reachable[0]:
+                delivered.append(message)
+            return reachable[0]
+
+        async def exercise():
+            notify = bureau_server(
+                ClaudeChatRequest("chat", True, "auto", "agent", self.home.name),
+                None, share_file=None, push_message=push, logger=self.backend.LOGGER,
+            )["notify"]
+            first = [await notify({"message": " "}), await notify({"message": "ciao"})]
+            reachable[0] = True
+            return first, [await notify({"message": "ciao"}) for _ in range(MAX_NOTIFICATIONS)]
+
+        first, later = asyncio.run(exercise())
+        self.assertTrue(all(result["is_error"] for result in first))
+        self.assertEqual(len(delivered), MAX_NOTIFICATIONS - 1)
+        self.assertTrue(later[-1]["is_error"])
 
     def test_history_distinguishes_task_notifications_from_user_messages(self):
         chat_id = self.create_chat()

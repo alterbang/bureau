@@ -19,7 +19,7 @@ self.addEventListener("push", (event) => {
       console.error("Notifica push non leggibile:", error);
       return;
     }
-    const types = new Set(["question", "done", "error", "cancelled", "test"]);
+    const types = new Set(["question", "done", "error", "cancelled", "message", "test"]);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)
         || !types.has(payload.type)) {
       console.error("Tipo o payload di notifica push non valido");

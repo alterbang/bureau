@@ -1,3 +1,4 @@
+import { addFileMessage } from "./job-files.js";
 import { addImageMessage } from "./job-images.js";
 
 export function createChatHistoryRenderer({ messagesEl, window, getCurrentChatId, chatHistoricalTools, toolActivityName, createJobActivityElement, showActivity, displayUserMessage, transientClaudeUsage, addMessage, attachPlanActions, activeJobs, renderChatQueue, renderInspector }) {
@@ -16,6 +17,10 @@ export function createChatHistoryRenderer({ messagesEl, window, getCurrentChatId
       const message = messages[index];
       if (message.role === "image") {
         addImageMessage(message, addMessage);
+        continue;
+      }
+      if (message.role === "file") {
+        addFileMessage({ ...message.file, ts: message.ts }, addMessage);
         continue;
       }
       if (message.role === "tool") {

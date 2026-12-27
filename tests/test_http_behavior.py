@@ -45,6 +45,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chats/<chat_id> [GET]",
     "/api/chats/<chat_id>/auto-tier [PUT]",
     "/api/chats/<chat_id>/copy [POST]",
+    "/api/chats/<chat_id>/files/<file_id> [GET]",
     "/api/chats/<chat_id>/images/<path:filename> [GET]",
     "/api/chats/<chat_id>/instructions [GET]",
     "/api/chats/<chat_id>/mcp-servers [PUT]",

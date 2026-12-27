@@ -313,6 +313,11 @@ consuma un turno. Se apre la chat, il messaggio successivo ne diventa il titolo,
 dove la rinomina è supportata. Basta una volta per chat. Bureau mostra un
 tesserino illustrato; il testo completo resta nella cronologia nativa. In modalità Ask alcuni agenti non possono leggere il file. Non disponibile per Copilot Studio.
 
+Nelle chat Claude puoi chiedere un file della cartella del progetto e scaricarlo
+da un link nella chat (fino a 100 MB), oppure chiedere una notifica push quando
+vuoi tu. Eliminando la chat si eliminano anche i file inviati. Ask e Plan non
+offrono questi strumenti.
+
 ### Generare immagini
 
 In modalità Agent usa `/image [low|medium|high] [descrizione]` per chiedere

@@ -730,6 +730,13 @@ or restoring files. The new chat is initialized natively on its first
 send. Claude reasoning passes `effort` even for Auto; Claude Code may
 apply a lower effort based on model or settings.
 
+Outside Ask and Plan, each job offers the in-process `bureau` MCP server.
+`send_file` copies a regular file (up to 100 MB, inside the chat's
+directories) to the profile's `shared-files` and exposes it only as an
+authenticated download; deleting the chat deletes the copies. `notify` queues
+a Web Push, at most ten per turn, and replaces the CLI's `PushNotification`,
+which needs Remote Control.
+
 `total_cost_usd` is session-cumulative; `usage` is per-turn. Bureau
 estimates turn cost from the difference between cumulative totals when
 both are known and calculates cache share as

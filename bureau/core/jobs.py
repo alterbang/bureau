@@ -260,6 +260,8 @@ class JobRuntimeService:
                                 subagent["content"] + content
                             )[-10000:]
                             progress["subagents"] = subagents[-100:]
+                    elif kind == "tool.file":
+                        progress["files"] = (progress.get("files", []) + [payload["file"]])[-100:]
                     elif kind == "tool.image":
                         progress["images"] = (progress.get("images", []) + [payload["image"]])[-100:]
                     elif kind in ("assistant.reasoning.delta", "assistant.reasoning"):

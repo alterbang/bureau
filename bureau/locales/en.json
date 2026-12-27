@@ -641,6 +641,8 @@
   "chat.image.unavailable": "Image unavailable",
   "chat.image.generated": "Generated image",
   "chat.image.download": "Download image",
+  "chat.file.unavailable": "File no longer available: {name}",
+  "api.file.notFound": "File unavailable",
   "chat.badge.image": "Bureau badge handed to the agent",
   "chat.badge.start": "Start session in the Bureau",
   "chat.badge.syntax": "Use /badge or /bureau on its own, without text or attachments.",

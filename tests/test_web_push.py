@@ -67,6 +67,27 @@ class WebPushTests(unittest.TestCase):
             "keys": {"p256dh": encode(public), "auth": encode(self.auth)},
         }
 
+    def test_agent_message_reaches_active_subscriptions(self):
+        chat_id = str(uuid.uuid4())
+        with self.backend.DATABASE_SCOPE.open():
+            self.assertFalse(self.push_service.schedule_message(chat_id, "nessuno"))
+        self.key()
+        self.assertLess(self.register().status_code, 300)
+        sent = []
+        self.push_service.deliver_push = lambda subscription, payload, ttl: sent.append(payload)
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute(
+                "INSERT INTO chats (id, title, created_at, provider) "
+                "VALUES (?, 'Titolo', '2026-01-01', 'studio')", (chat_id,),
+            )
+            db.commit()
+            self.assertTrue(self.push_service.schedule_message(chat_id, "Fatto\nil punto 1"))
+        self.push_service.executor.shutdown(wait=True)
+        self.assertEqual(sent[0]["type"], "message")
+        self.assertEqual(sent[0]["body"], "Fatto il punto 1")
+        self.assertIn("Titolo", sent[0]["title"])
+
     def key(self):
         response = self.client.get(BASE_URL + "/api/push/key")
         self.assertEqual(response.status_code, 200, response.json())

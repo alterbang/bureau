@@ -855,6 +855,16 @@ inattiva e con una sessione Claude già creata. I limiti per turno (`max_budget_
 `max_turns`, `fallback_model`, `add_dirs`) sono salvati per chat e inviati alle
 opzioni SDK a ogni turno.
 
+Fuori da Ask e Plan ogni turno con job offre il server MCP interno `bureau`
+(`providers/claude/tools.py`), consentito senza conferma. `send_file` copia un
+file regolare, entro 100 MB e dentro le directory della chat, in
+`shared-files/<chat>/<id>/` del profilo: il link non contiene percorsi, è sempre
+un download autenticato e non segue le modifiche dell'originale. La cronologia
+ricava i file dal transcript, e dalla cartella quelli inviati dai subagent;
+eliminando la chat si eliminano anche le copie, quindi i link nei fork risultano
+non disponibili. `notify` accoda una push alle iscrizioni attive, al massimo dieci
+per turno. Sostituisce `PushNotification` del CLI, che richiede Remote Control.
+
 Lo steering Claude invia un messaggio nel turno attivo con un UUID scelto da
 Bureau; il job passa a `observed` solo quando il CLI riporta quel messaggio
 (`replay-user-messages`, attivo in tutte le modalità). Gli steering senza eco

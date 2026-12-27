@@ -1,3 +1,5 @@
+import { renderJobFiles } from "./job-files.js";
+
 export function createJobProgressRenderer({ window, document, messagesEl, interactionChoicesEl, activeJobs, chatContexts, abortBtn, abortBtnLabel, abortSubmissions, getCurrentChatId, getPendingChatId, getModelCatalogMetadata, providerSupports, renderJobImagesModule, addMessage, renderMarkdown, rememberJob, restoreThinkingState, createJobActivityElement, showActivityName, renderChatUsage, renderJobInteractions, renderInspector, jsonRequest, reconcileJob, showNotice, updateChatBusyState }) {
   const taskStopSubmissions = new Set();
   function findJobThoughtElements(job) {
@@ -255,6 +257,7 @@ export function createJobProgressRenderer({ window, document, messagesEl, intera
     }
     renderJobThoughts(job, thoughts);
     renderJobImages(job);
+    renderJobFiles(job, messagesEl, addMessage);
     renderJobInteractions(job);
     renderJobControls(job);
     renderInspector?.();

@@ -73,6 +73,7 @@ export function createJobController({ window, jobFetch, showNotice, clearJob, re
       subagents: Array.isArray(data.progress?.subagents) ? data.progress.subagents : [],
       thoughts: Array.isArray(data.progress?.thoughts) ? data.progress.thoughts : [],
       images: Array.isArray(data.progress?.images) ? data.progress.images : [],
+      files: Array.isArray(data.progress?.files) ? data.progress.files : [],
       model: typeof data.progress?.model === "string" ? data.progress.model : "",
       context: data.progress?.context || null,
     };

@@ -4,10 +4,34 @@ import json
 import os
 from pathlib import Path
 
+from bureau.services.shared_files import FILE_URL
 from .models import (
     claude_command_output, claude_command_text, claude_iso_from_ms,
     claude_message_text, claude_session_title,
 )
+from .tools import SEND_FILE
+
+
+def _tool_result_file(block, shared_files):
+    """File sent with send_file; forks keep the link to the chat that sent it."""
+    content = block.get("content")
+    text = content if isinstance(content, str) else claude_message_text(content)
+    try:
+        result = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(result, dict) or not isinstance(result.get("sent"), str):
+        return None
+    url = result.get("url")
+    match = FILE_URL.fullmatch(url) if isinstance(url, str) else None
+    if not match:
+        return None
+    return shared_files.describe(*match.groups()) or {"name": result["sent"], "url": url}
+
+
+def _file_message(file, timestamp):
+    return {"role": "file", "content": file["name"], "file": file, "model": None,
+            "ts": timestamp, "event_id": None}
 
 
 def session_file(chat_id, projects_dir, valid_session):
@@ -47,7 +71,7 @@ def session_directory(info, session_file):
     return None
 
 
-def read_chat(chat_id, session_file, *, translate, logger):
+def read_chat(chat_id, session_file, *, translate, logger, shared_files):
     """Project the native Claude transcript into Bureau history format."""
     from claude_agent_sdk import (
         get_session_info, get_session_messages, get_subagent_messages,
@@ -106,11 +130,18 @@ def read_chat(chat_id, session_file, *, translate, logger):
     except (OSError, RuntimeError, ValueError):
         logger.exception("Impossibile leggere i subagent Claude per %s", chat_id)
     messages = []
+    file_calls = set()
     for item in session_messages:
         payload = item.message if isinstance(item.message, dict) else {}
         metadata = transcript_metadata.get(item.uuid, {})
         timestamp = metadata.get("timestamp", "")
         if item.type == "user":
+            blocks = payload.get("content")
+            for block in blocks if isinstance(blocks, list) else ():
+                if isinstance(block, dict) and block.get("tool_use_id") in file_calls:
+                    file = _tool_result_file(block, shared_files)
+                    if file:
+                        messages.append(_file_message(file, timestamp))
             text = claude_message_text(payload.get("content"))
             output = claude_command_output(text)
             if output is not None:
@@ -140,6 +171,8 @@ def read_chat(chat_id, session_file, *, translate, logger):
             if not isinstance(block, dict) or block.get("type") != "tool_use":
                 continue
             tool_id = block.get("id")
+            if block.get("name") == SEND_FILE:
+                file_calls.add(tool_id)
             child_messages = subagents_by_tool.pop(tool_id, [])
             if not child_messages:
                 continue
@@ -155,6 +188,13 @@ def read_chat(chat_id, session_file, *, translate, logger):
         if text.strip():
             messages.append({"role": "bot", "content": text, "model": payload.get("model"),
                              "ts": timestamp, "event_id": item.uuid})
+    # Files sent by subagents are not in the main transcript.
+    listed = {message["file"]["url"] for message in messages if message["role"] == "file"}
+    for file in shared_files.list(chat_id):
+        if file["url"] not in listed:
+            index = next((index for index, message in enumerate(messages)
+                          if (message.get("ts") or "") > file["ts"]), len(messages))
+            messages.insert(index, _file_message(file, file["ts"]))
     created_at = claude_iso_from_ms(info.created_at) or claude_iso_from_ms(info.last_modified)
     return {
         "id": chat_id,

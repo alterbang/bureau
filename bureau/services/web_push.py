@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -429,16 +430,44 @@ class WebPushService:
                 except PushDeliveryError:
                     continue
 
+    def _active_subscriptions(self, db):
+        return db.execute(
+            "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE invalidated = 0"
+        ).fetchall()
+
+    def schedule_message(self, chat_id, text):
+        """Queue a message written by the agent; False when no device can receive it."""
+        if not self._active_subscriptions(self.get_db()):
+            return False
+        self._submit(self.send_message, chat_id, str(uuid.uuid4()), text)
+        return True
+
+    def send_message(self, chat_id, event_id, text):
+        with self.database_scope():
+            db = self.get_db()
+            payload = {
+                "type": "message", "chat_id": chat_id, "event_id": event_id,
+                "title": self.chat_title(db, chat_id, self.locale_service.instance_language(db)),
+                "body": self.display_text(text, 240),
+            }
+            for subscription in self._active_subscriptions(db):
+                try:
+                    self.deliver_push(subscription, payload, 86400)
+                except PushDeliveryError:
+                    continue
+
     def schedule_event(self, kind, chat_id, event_id):
         try:
             if not self.get_db().execute(
                 "SELECT 1 FROM push_subscriptions WHERE invalidated = 0 LIMIT 1"
             ).fetchone():
                 return
-            future = self.executor.submit(self.send_event, kind, chat_id, event_id)
+            self._submit(self.send_event, kind, chat_id, event_id)
         except (sqlite3.Error, RuntimeError):
             self.logger.exception("Impossibile accodare la notifica push")
-            return
+
+    def _submit(self, send, *arguments):
+        future = self.executor.submit(send, *arguments)
 
         def log_failure(completed):
             try:

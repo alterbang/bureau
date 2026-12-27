@@ -303,6 +303,11 @@ becomes the title where renaming is supported. Once per chat is enough. Bureau s
 illustrated badge; the full text stays in the native history. In Ask mode, some agents cannot read the file.
 Not available for Copilot Studio.
 
+In Claude chats, ask for a file from the project folder to get a download link
+in the chat (up to 100 MB), or ask for a push notification at a point of your
+choice. Deleting the chat also deletes the files it sent. Ask and Plan do not
+offer these tools.
+
 ### Generate images
 
 In Agent mode, use `/image [low|medium|high] [description]` to request an
