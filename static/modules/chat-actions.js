@@ -43,6 +43,13 @@ export function createChatActions({ document, window, getCurrentChatId, formatCh
       metadata.prepend(icon);
     }
     titleWrap.appendChild(metadata);
+    if (c.unread && !c.running) {
+      const unread = document.createElement("span");
+      unread.className = "chat-unread-dot";
+      unread.setAttribute("role", "img");
+      unread.setAttribute("aria-label", window.bureauI18n.t("chat.unread"));
+      item.append(unread);
+    }
     item.append(titleWrap);
     const trigger = document.createElement("button");
     trigger.type = "button";

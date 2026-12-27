@@ -198,6 +198,15 @@ class ChatMetadataService:
         db.commit()
         return {"pinned": pinned}, 200
 
+    def mark_read(self, chat_id):
+        db = self.get_db()
+        db.execute(
+            "UPDATE chat_jobs SET unread = 0 WHERE chat_id = ? AND unread = 1",
+            (chat_id,),
+        )
+        db.commit()
+        return {"unread": False}, 200
+
     def update_title(self, chat_id, data):
         data = data or {}
         title = (data.get("title") or "").strip()

@@ -66,8 +66,14 @@ class ChatListingService:
                 "SELECT id FROM chats WHERE pinned_at IS NOT NULL",
             )
         }
+        unread_ids = {
+            row["chat_id"] for row in db.execute(
+                "SELECT chat_id FROM chat_jobs WHERE unread = 1 AND status = 'done'",
+            )
+        }
         for chat in chats:
             chat["pinned"] = chat["id"] in pinned_ids
+            chat["unread"] = chat["id"] in unread_ids
             if is_badge_title(chat.get("title")):
                 chat["title"] = self.badge_title(db)
         chats.sort(key=lambda chat: chat["last_message_at"], reverse=True)

@@ -342,6 +342,15 @@ def migrate_schema_6(connection):
     connection.execute("ALTER TABLE chats ADD COLUMN pending_title TEXT")
 
 
+def migrate_schema_7(connection):
+    connection.execute(
+        "ALTER TABLE chat_jobs ADD COLUMN unread INTEGER NOT NULL DEFAULT 0"
+    )
+    connection.execute(
+        "CREATE INDEX chat_jobs_unread ON chat_jobs(chat_id) WHERE unread = 1"
+    )
+
+
 def apply_migrations(path: Path, migrations: Sequence[Migration]) -> int:
     initialize_journal(path)
     with closing(connect_db(path)) as db:

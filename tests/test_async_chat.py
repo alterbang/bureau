@@ -57,6 +57,9 @@ class AsyncChatTests(unittest.TestCase):
         self.assertTrue(result["result"]["auto_model"])
         self.assertEqual(result["result"]["usage"], {"ai_credits": 1})
         with self.backend.DATABASE_SCOPE.open():
+            self.assertEqual(self.backend.get_db().execute(
+                "SELECT unread FROM chat_jobs WHERE id = ?", (job_id,),
+            ).fetchone()["unread"], 1)
             marked = self.backend.get_db().execute(
                 "SELECT count(*) FROM auto_model_responses WHERE chat_id = ?",
                 (chat_id,),

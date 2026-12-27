@@ -64,6 +64,38 @@ class VersionService:
         }
 
     @staticmethod
+    def version_key(value):
+        """Return a SemVer precedence key, or None if the version is not comparable."""
+        match = re.fullmatch(
+            r"(\d+(?:\.\d+){1,3})(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?", value,
+        )
+        if not match:
+            return None
+        numbers = [int(part) for part in match.group(1).split(".")]
+        numbers += [0] * (4 - len(numbers))
+        prerelease = match.group(2)
+        identifiers = [
+            (0, int(part), "") if part.isdigit() else (1, 0, part)
+            for part in (prerelease or "").split(".")
+        ]
+        return numbers, prerelease is None, identifiers
+
+    def compare_cli(self, installed, verified, error=None):
+        """Compare CLI versions, telling newer installations from older ones."""
+        result = self.compare(installed, verified, error)
+        if result["status"] == "diversa":
+            installed_key = self.version_key(installed)
+            verified_key = self.version_key(verified)
+            if installed_key and verified_key:
+                if installed_key == verified_key:
+                    result["status"] = "uguale"
+                else:
+                    result["status"] = (
+                        "piu_nuova" if installed_key > verified_key else "piu_vecchia"
+                    )
+        return result
+
+    @staticmethod
     def detect_cli_version(command, *options):
         if not command or not (Path(command).is_file() or shutil.which(command)):
             return None, None
@@ -118,7 +150,7 @@ class VersionService:
                 }
                 continue
             installed, error = self.detect_cli_version(*command)
-            components[name] = self.compare(
+            components[name] = self.compare_cli(
                 installed, compatibility["cli"][name], error,
             )
         for name in sdk_packages:

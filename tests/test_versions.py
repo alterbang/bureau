@@ -49,14 +49,30 @@ class VersionEndpointTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         components = response.json()["components"]
         self.assertEqual(components["copilot"]["status"], "uguale")
-        self.assertEqual(components["claude"]["status"], "diversa")
+        self.assertEqual(components["claude"]["status"], "piu_nuova")
         self.assertEqual(components["codex"]["status"], "assente")
         self.assertEqual(components["agy"]["status"], "errore")
         self.assertEqual(components["agy"]["error"], "tempo scaduto")
         self.assertEqual(components["microsoft-copilot-sdk"]["status"], "uguale")
         self.assertEqual(components["claude-agent-sdk"]["status"], "diversa")
-        self.assertEqual(response.json()["database_schema"], 6)
+        self.assertEqual(response.json()["database_schema"], 7)
         self.assertIn("no-store", response.headers["Cache-Control"])
+
+    def test_cli_comparison_distinguishes_newer_and_older(self):
+        service = self.backend.VERSION_SERVICE
+        for installed, verified, status in (
+            ("2.1.10", "2.1.9", "piu_nuova"),
+            ("2.1.9", "2.1.10", "piu_vecchia"),
+            ("1.0.0-beta.2", "1.0.0", "piu_vecchia"),
+            ("1.0.0-beta.10", "1.0.0-beta.2", "piu_nuova"),
+            ("1.0", "1.0.0", "uguale"),
+            ("1.0.0+build.2", "1.0.0", "uguale"),
+            ("1.0.1", "unknown", "diversa"),
+        ):
+            with self.subTest(installed=installed, verified=verified):
+                self.assertEqual(
+                    service.compare_cli(installed, verified)["status"], status,
+                )
 
     def test_unregistered_verified_version_is_not_an_error(self):
         compatibility = {

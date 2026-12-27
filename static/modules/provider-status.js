@@ -91,6 +91,8 @@ async function loadCodexSettings() {
       };
       const statusLabels = {
         uguale: window.bureauI18n.t("versions.status.verified"),
+        piu_nuova: window.bureauI18n.t("versions.status.newer"),
+        piu_vecchia: window.bureauI18n.t("versions.status.older"),
         diversa: window.bureauI18n.t("versions.status.different"),
         assente: window.bureauI18n.t("versions.status.absent"),
         non_registrata: window.bureauI18n.t("versions.status.notRegistered"),

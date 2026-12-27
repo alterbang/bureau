@@ -97,7 +97,7 @@ class ChatSubmissionService:
         image_types, run_sdk_operation, list_sdk_models, build_chat_args,
         selected_mcp_servers, start_chat_job, dispatch_copilot_stream, sse,
         service_control, job_runtime, logger, current_directory, create_chat_id,
-        awareness_file,
+        awareness_file, badge_language,
     ):
         self.validator = validator
         self.database_factory = database_factory
@@ -128,6 +128,7 @@ class ChatSubmissionService:
         self.current_directory = current_directory
         self.create_chat_id = create_chat_id
         self.awareness_file = awareness_file
+        self.badge_language = badge_language
 
     @staticmethod
     def _json(payload, status=200):
@@ -233,7 +234,7 @@ class ChatSubmissionService:
             if error:
                 self.cleanup_attachments(attachments)
                 return self._json({"error": localized_message(error)}, 400)
-            message = badge_prompt(self.awareness_file)
+            message = badge_prompt(self.awareness_file, self.badge_language(db))
             data = {**data, "opens_chat": (
                 is_new if module.supports("copilot_sdk_runner")
                 else not module.history(chat_id, working_directory)

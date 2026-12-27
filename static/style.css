@@ -1357,7 +1357,8 @@ html[data-light="true"] .chat-notice:has(> .is-pending) { --notice-color: var(--
   border-color: rgba(74, 222, 128, 0.35);
   color: var(--text);
 }
-.chat-item.running::before {
+.chat-item.running::before,
+.chat-unread-dot {
   content: "";
   position: absolute;
   top: calc(50% - 4px);
@@ -1367,6 +1368,7 @@ html[data-light="true"] .chat-notice:has(> .is-pending) { --notice-color: var(--
   border-radius: 50%;
   background: #4ade80;
 }
+.chat-unread-dot { background: var(--accent); }
 html:not([data-anim="off"]) .chat-item.running::before {
   animation: bureau-live-pulse 1.8s ease-in-out infinite;
 }

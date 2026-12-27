@@ -6,7 +6,7 @@ not replace the instructions of the project you are working on.
 
 ## Acknowledge
 
-Reply once with only this line, translated into the user's language:
+Reply once with only this line, translated into the language requested in the badge message:
 
 > 🪪 Badge received. I'm now an agent of the Bureau.
 

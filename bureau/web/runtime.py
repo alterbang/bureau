@@ -175,7 +175,8 @@ if "studio" in ACTIVE_PROVIDER_IDS:
 from bureau.core import db as database
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
-    migrate_schema_4, migrate_schema_5, migrate_schema_6, startup_recovery,
+    migrate_schema_4, migrate_schema_5, migrate_schema_6, migrate_schema_7,
+    startup_recovery,
 )
 from bureau.core.jobs import JobRuntimeService
 from bureau.core.job_events import JobEventHub
@@ -809,6 +810,7 @@ def migrate_database():
             migrate_schema_4,
             migrate_schema_5,
             migrate_schema_6,
+            migrate_schema_7,
         ],
     )
     startup_recovery(
@@ -3429,6 +3431,13 @@ def update_chat_pin(chat_id):
     return response if status == 200 else (response, status)
 
 
+@route("/api/chats/<chat_id>/read", methods=["PUT"])
+def mark_chat_read(chat_id):
+    payload, status = chat_metadata_service().mark_read(chat_id)
+    response = jsonify(payload)
+    return response if status == 200 else (response, status)
+
+
 @route("/api/chats/<chat_id>/title", methods=["PUT"])
 def update_chat_title(chat_id):
     data = request.get_json(force=True) or {}
@@ -3712,6 +3721,9 @@ def chat_submission_service():
             current_directory=lambda: str(Path.cwd()),
             create_chat_id=lambda: str(uuid.uuid4()),
             awareness_file=SERVICE_DIRECTORY / "docs" / "awareness.md",
+            badge_language=lambda db: LOCALE_SERVICE.translate(
+                "service.badge.language", current_language(db),
+            ),
         )
         COMPONENTS["bureau.chat_submission"] = service
     return service

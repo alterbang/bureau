@@ -787,6 +787,9 @@ class ClaudeProviderTests(unittest.TestCase):
                 servers=(("files", {"command": "files-mcp"}),),
             ), cli_bin="claude")
 
+        for mode in ("ask", "agent", "plan", "approve"):
+            self.assertEqual(options(mode).max_buffer_size, 64 * 1024 * 1024)
+
         ask = options("ask")
         self.assertEqual((ask.permission_mode, ask.tools), ("dontAsk", []))
         self.assertNotIn("mcp_servers", ask.__dict__)

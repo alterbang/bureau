@@ -8,7 +8,8 @@ _COMMAND = re.compile(r"^/(?:badge|bureau)(?=\s|$)", re.IGNORECASE)
 # The path is not fixed: chats may come from another Bureau installation.
 _PROMPT = re.compile(
     r"Bureau badge: I'm using you through Bureau, .+ now and follow it\. "
-    r"Then wait for my instructions\.", re.DOTALL,
+    r"Then wait for my instructions\. "
+    r"Reply in [^.\n]+ unless I write in another language\.", re.DOTALL,
 )
 
 
@@ -20,13 +21,14 @@ def has_badge_arguments(message):
     return len(message.split(maxsplit=1)) > 1
 
 
-def badge_prompt(awareness_file):
+def badge_prompt(awareness_file, language):
     # Chat titles may use the start of the message.
     return (
         "Bureau badge: I'm using you through Bureau, a self-hosted web interface "
         "for coding agents. I read your replies in a browser, possibly on a "
         "different device than the host you run on. If you can read local files, "
-        f"read `{awareness_file}` now and follow it. Then wait for my instructions."
+        f"read `{awareness_file}` now and follow it. Then wait for my instructions. "
+        f"Reply in {language} unless I write in another language."
     )
 
 

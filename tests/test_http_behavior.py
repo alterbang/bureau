@@ -56,6 +56,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chats/<chat_id>/queue [GET,POST]",
     "/api/chats/<chat_id>/queue/<item_id>/cancel [POST]",
     "/api/chats/<chat_id>/queue/<item_id>/resume [POST]",
+    "/api/chats/<chat_id>/read [PUT]",
     "/api/chats/<chat_id>/reasoning-effort [PUT]",
     "/api/chats/<chat_id>/rewind [POST]",
     "/api/chats/<chat_id>/rewind-operations/<request_id> [GET]",

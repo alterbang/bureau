@@ -1,5 +1,10 @@
 """Translation of Claude turn settings."""
 
+# Safety cap for one CLI message. The SDK default (1 MiB) rejects ordinary
+# images and large tool results; the API accepts 32 MB per request and the CLI
+# can repeat a tool result twice in the same message.
+MAX_MESSAGE_BYTES = 64 * 1024 * 1024
+
 
 def claude_options(request, *, cli_bin):
     from claude_agent_sdk import ClaudeAgentOptions
@@ -14,6 +19,7 @@ def claude_options(request, *, cli_bin):
         "system_prompt": {"type": "preset", "preset": "claude_code"},
         "thinking": {"type": "adaptive", "display": "summarized"},
         "cli_path": cli_bin,
+        "max_buffer_size": MAX_MESSAGE_BYTES,
     }
     if request.is_new:
         options["session_id"] = request.chat_id

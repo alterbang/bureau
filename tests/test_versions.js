@@ -53,7 +53,7 @@ function setup(response, createProviderStatus) {
     data: {
       components: {
         copilot: { installed: "1.0.0", verified: "1.0.0", status: "uguale" },
-        claude: { installed: "2.0.1", verified: "2.0.0", status: "diversa" },
+        claude: { installed: "2.0.1", verified: "2.0.0", status: "piu_nuova" },
         codex: { installed: null, verified: "3.0.0", status: "assente" },
         agy: { installed: null, verified: "4.0.0", status: "errore", error: "timeout" },
         "microsoft-copilot-sdk": { installed: "2.0.0", verified: null, status: "non_registrata" },
@@ -66,7 +66,18 @@ function setup(response, createProviderStatus) {
   assert.equal(rows.length, 6);
   assert.deepEqual(rows[0].children.map((cell) => cell.textContent),
     ["Copilot CLI", "1.0.0", "1.0.0", "Verificata"]);
-  assert.equal(rows[1].children[3].textContent, "Da verificare");
+  assert.equal(rows[1].children[3].textContent, "Più nuova");
+  for (const [status, label] of [["piu_vecchia", "Più vecchia"], ["diversa", "Non allineato"]]) {
+    const other = setup({
+      ok: true, status: 200,
+      data: {
+        components: { claude: { installed: "1.0.0", verified: "2.0.0", status } },
+        database_schema: null,
+      },
+    }, createProviderStatus);
+    await other.context.loadVersions();
+    assert.equal(other.rows[0].children[3].textContent, label);
+  }
   assert.equal(rows[2].children[1].textContent, "non installata");
   assert.equal(rows[3].children[3].textContent, "Errore: timeout");
   assert.deepEqual(rows[4].children.map((cell) => cell.textContent),

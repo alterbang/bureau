@@ -1,4 +1,4 @@
-export function createChatListLoader({ fetch, window, readApiResponse, showNotice, nextChatListRequest, getChatListRequest, getChatListLoad, setChatListLoad, getCurrentChatId, getPermissionModeSavingChatId, setListedChats, chatModels, chatProviders, chatAutoTiers, chatReasoningEfforts, chatUsages, chatModes, chatPlans, transientClaudeUsage, providerSupports, updateSlashSuggestions, setModelControls, modelSelect, renderChatUsage, adoptRunningJob, renderChatList }) {
+export function createChatListLoader({ fetch, window, readApiResponse, showNotice, nextChatListRequest, getChatListRequest, getChatListLoad, setChatListLoad, getCurrentChatId, getPermissionModeSavingChatId, setListedChats, chatModels, chatProviders, chatAutoTiers, chatReasoningEfforts, chatUsages, chatModes, chatPlans, transientClaudeUsage, providerSupports, updateSlashSuggestions, setModelControls, modelSelect, renderChatUsage, adoptRunningJob, renderChatList, isChatVisible, markChatRead }) {
   function loadChatList(preserveFolders = false) {
     const request = nextChatListRequest();
     const promise = applyChatList(request, preserveFolders);
@@ -51,6 +51,11 @@ export function createChatListLoader({ fetch, window, readApiResponse, showNotic
     }
     renderChatUsage();
     adoptRunningJob(chats.find((chat) => chat.id === getCurrentChatId()));
+    const current = chats.find((chat) => chat.id === getCurrentChatId());
+    if (current?.unread && isChatVisible()) {
+      current.unread = false;
+      markChatRead(current.id);
+    }
     setListedChats(chats);
     for (const c of chats) {
       if (c.mode && c.id !== getPermissionModeSavingChatId()) {

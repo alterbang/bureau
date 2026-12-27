@@ -498,6 +498,7 @@ function closeSettings() {
   if (chatId && staleChats.delete(chatId)) {
     refreshChatMessages(chatId).catch((error) => showNotice(error.message));
   }
+  refreshUnreadChats();
 }
 
 settingsBtn.addEventListener("click", () => {
@@ -904,7 +905,17 @@ const { loadChatList, syncChatRevision } = createChatListLoader({
   updateSlashSuggestions,
   setModelControls, modelSelect, renderChatUsage, adoptRunningJob,
   renderChatList: (preserveFolders) => renderChatList(preserveFolders),
+  isChatVisible: () => document.visibilityState === "visible" && !chatView.hidden,
+  markChatRead: (chatId) => {
+    jsonRequest(`/api/chats/${chatId}/read`, "PUT", {})
+      .catch((error) => showNotice(error.message));
+  },
 });
+
+// Clears the open chat's dot and picks up chats read on other devices.
+function refreshUnreadChats() {
+  if (listedChats.some((chat) => chat.unread)) void loadChatList(true);
+}
 
 for (const option of chatListViewOptions) {
   option.addEventListener("click", () => setChatListView(option.dataset.chatListView));
@@ -1384,7 +1395,9 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) jobEventStream?.recover();
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") jobEventStream?.recover();
+  if (document.visibilityState !== "visible") return;
+  jobEventStream?.recover();
+  refreshUnreadChats();
 });
 
 const { startJobRequest, applyIncomingJobState, reconcileJob, recoverKnownJobs, waitForJob } = createJobController({

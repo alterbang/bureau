@@ -227,6 +227,18 @@ class BureauTests(unittest.TestCase):
         self.assertEqual(self.client.put(url, json={"pinned": False}).status_code, 200)
         self.assertFalse(listed()["pinned"])
 
+        self.assertFalse(listed()["unread"])
+        with self.backend.DATABASE_SCOPE.open():
+            db = self.backend.get_db()
+            db.execute(
+                "INSERT INTO chat_jobs (id, chat_id, status, owner_pid, unread) "
+                "VALUES (?, ?, 'done', ?, 1)", (str(uuid.uuid4()), chat_id, os.getpid()),
+            )
+            db.commit()
+        self.assertTrue(listed()["unread"])
+        self.assertEqual(self.client.put(f"/api/chats/{chat_id}/read", json={}).status_code, 200)
+        self.assertFalse(listed()["unread"])
+
     def test_new_copilot_chat_defaults_to_agent_and_model_changes_preserve_mode(self):
         created = self.client.post("/api/new-chat", json={"provider": "copilot"})
         self.assertEqual(created.status_code, 200)

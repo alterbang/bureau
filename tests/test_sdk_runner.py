@@ -1407,6 +1407,11 @@ class SdkRunnerTests(SdkRunnerTestCase):
             for message in ("/badge", "/BUREAU", "/badges"):
                 job_id, _ = self.start_job(message=message)
                 self.assertEqual(self.wait_job(job_id)["status"], "done")
+            with self.backend.DATABASE_SCOPE.open():
+                self.backend.LOCALE_SERVICE.set_instance_language(self.backend.get_db(), "it")
+            job_id, _ = self.start_job(message="/badge")
+            self.assertEqual(self.wait_job(job_id)["status"], "done")
+            self.assertIn("Reply in Italian unless", prompts.pop())
             for message, files in (
                 ("/badge ciao", None), ("/bureau", {"files": ("a.txt", b"testo")}),
             ):
@@ -1417,6 +1422,7 @@ class SdkRunnerTests(SdkRunnerTestCase):
         self.assertEqual(len(prompts), 3)
         for prompt in prompts[:2]:
             self.assertTrue(prompt.startswith("Bureau badge: "))
+            self.assertIn("Reply in English unless", prompt)
             self.assertIn(str(awareness), prompt)
         self.assertEqual(prompts[2], "/badges")
 
@@ -1462,7 +1468,7 @@ class SdkRunnerTests(SdkRunnerTestCase):
 
     def test_history_shows_badge_command_for_any_installation_path(self):
         from bureau.core.badge_command import badge_prompt
-        prompt = badge_prompt(r"C:\Bureau\docs\awareness.md")
+        prompt = badge_prompt(r"C:\Bureau\docs\awareness.md", "Italian")
         history = [
             {"role": "user", "content": prompt},
             {"role": "bot", "content": prompt},
@@ -1482,7 +1488,7 @@ class SdkRunnerTests(SdkRunnerTestCase):
 
     def test_chat_list_replaces_title_taken_from_badge_message(self):
         from bureau.core.badge_command import badge_prompt
-        prompt = badge_prompt("/opt/bureau/docs/awareness.md")
+        prompt = badge_prompt("/opt/bureau/docs/awareness.md", "Italian")
         chats = [
             {"id": str(uuid.uuid4()), "title": title, "last_message_at": TIMESTAMP}
             for title in (prompt, prompt[:60], "Bureau badge: idee")

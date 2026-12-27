@@ -7,6 +7,7 @@ function response(data, status = 200) {
 function browser(server, createChatListLoader) {
   const state = {
     calls: [], renders: [], failList: false, delayList: null,
+    visible: false, read: [],
   };
   const notice = { textContent: "" };
   const context = {
@@ -34,6 +35,8 @@ function browser(server, createChatListLoader) {
       bureauI18n: { t: (key) => key },
     },
     renderChatUsage() {},
+    isChatVisible: () => state.visible,
+    markChatRead: (chatId) => { state.read.push(chatId); },
     adoptRunningJob() {},
     setModelControls() {},
     renderChatList(preserveFolders) {
@@ -111,6 +114,18 @@ function browser(server, createChatListLoader) {
   const calls = first.calls.length;
   await first.context.syncChatRevision("quarta");
   assert.equal(first.calls.length, calls, "An older load must not restore its revision");
+
+  const unreadServer = {
+    chats: [{ id: "active", unread: true }, { id: "other", unread: true }],
+  };
+  const reader = browser(unreadServer, createChatListLoader);
+  await reader.context.loadChatList();
+  assert.deepEqual(reader.read, [], "A hidden chat must stay unread");
+  assert.equal(reader.context.listedChats[0].unread, true);
+  reader.visible = true;
+  await reader.context.loadChatList();
+  assert.deepEqual(reader.read, ["active"]);
+  assert.deepEqual(reader.context.listedChats.map((chat) => chat.unread), [false, true]);
 
   console.log("Trasferimento chat: aggiornamento automatico e concorrenza verificati");
 })().catch((error) => {

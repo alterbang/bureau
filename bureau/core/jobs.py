@@ -342,8 +342,8 @@ class JobRuntimeService:
 
         def finish(db):
             db.execute(
-                "UPDATE chat_jobs SET status = ?, result = ? WHERE id = ?",
-                (status, json.dumps(outcome), job_id),
+                "UPDATE chat_jobs SET status = ?, result = ?, unread = ? WHERE id = ?",
+                (status, json.dumps(outcome), int(status == "done"), job_id),
             )
             if queue_id:
                 queue_row = db.execute(
