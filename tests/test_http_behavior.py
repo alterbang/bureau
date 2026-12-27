@@ -74,6 +74,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/copilot/auto-tiers [GET]",
     "/api/directline/settings [DELETE,GET,POST]",
     "/api/directories [GET]",
+    "/api/project-files [GET]",
     "/api/github/settings [GET,PUT]",
     "/api/local-image [GET]",
     "/api/logging/settings [GET,PUT]",

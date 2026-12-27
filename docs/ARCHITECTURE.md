@@ -865,6 +865,12 @@ eliminando la chat si eliminano anche le copie, quindi i link nei fork risultano
 non disponibili. `notify` accoda una push alle iscrizioni attive, al massimo dieci
 per turno. Sostituisce `PushNotification` del CLI, che richiede Remote Control.
 
+`@` nel composer cerca con `GET /api/project-files` i file della directory della
+chat: quelli noti a Git, ignorati esclusi, oppure una visita limitata fuori dai
+repository. Il testo inserito (`@percorso`, tra virgolette se contiene spazi) è la
+sintassi che Claude Code espande allegando il file; gli altri provider ricevono
+il percorso come testo.
+
 Lo steering Claude invia un messaggio nel turno attivo con un UUID scelto da
 Bureau; il job passa a `observed` solo quando il CLI riporta quel messaggio
 (`replay-user-messages`, attivo in tutte le modalità). Gli steering senza eco

@@ -1,7 +1,8 @@
 const DESKTOP_LIMIT = 6;
 const MOBILE_LIMIT = 4;
+const FILE_SEARCH_DELAY = 120;
 
-export function createSlashSuggestions({ window, input, slashSuggestions, slashBtn, document, autoResize, canUseMcpMentions, getMcpServers, getCurrentChatId, getCurrentChatProvider, getCurrentChatMetadata, getProviderCommands, getPendingChatId, getPendingChatProvider, providerSelect, providerSupports, providerDefinition }) {
+export function createSlashSuggestions({ window, input, slashSuggestions, slashBtn, document, autoResize, canUseMcpMentions, getMcpServers, getCurrentChatId, getCurrentChatProvider, getCurrentChatMetadata, getProviderCommands, getPendingChatId, getPendingChatProvider, providerSelect, providerSupports, providerDefinition, jsonRequest, showNotice }) {
   // The tab chosen by the user; a search may temporarily show the other one.
   let preferredTab = "bureau";
   let opened = false;
@@ -11,6 +12,7 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
   let editingCommand = false;
   let context = null;
   let rendered = null;
+  let fileSearch = { key: null, files: [], timer: null };
 
   const t = (key, parameters) => window.bureauI18n.t(key, parameters);
 
@@ -146,7 +148,8 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
       button.append(description);
     }
     button.addEventListener("click", () => {
-      if (row.mention) insertMention(row.mention);
+      if (row.file) insertFile(row.file);
+      else if (row.mention) insertMention(row.mention);
       else insertCommand(row);
     });
     return button;
@@ -197,6 +200,66 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
     updateSlashSuggestions();
   }
 
+  // An open quote allows spaces, as in the text inserted for such paths.
+  function fileToken() {
+    const match = input.value.slice(0, input.selectionStart)
+      .match(/(?:^|\s)(@(?:"([^"\n]*)|([^\s"]*)))$/);
+    return match && { length: match[1].length, query: match[2] ?? match[3] };
+  }
+
+  function insertFile(path) {
+    const cursor = input.selectionStart;
+    const start = cursor - fileToken().length;
+    const mention = /\s/.test(path) ? `@"${path}"` : `@${path}`;
+    const afterCursor = input.value.slice(cursor);
+    const separator = /^\s/.test(afterCursor) ? "" : " ";
+    input.value = `${input.value.slice(0, start)}${mention}${separator}${afterCursor}`;
+    const nextCursor = start + mention.length + 1;
+    input.setSelectionRange(nextCursor, nextCursor);
+    input.focus();
+    autoResize();
+    updateSlashSuggestions();
+  }
+
+  function renderFiles() {
+    if (!fileSearch.files.length) {
+      hide();
+      return;
+    }
+    render({ rows: fileSearch.files.map((path) => {
+      const separator = path.lastIndexOf("/");
+      return {
+        label: path.slice(separator + 1), description: path.slice(0, Math.max(separator, 0)),
+        file: path,
+      };
+    }) });
+  }
+
+  // The previous results stay visible while the next ones load.
+  function searchFiles(query) {
+    const chatId = getCurrentChatId() || getPendingChatId() || "";
+    const key = JSON.stringify([chatId, query]);
+    if (key === fileSearch.key) {
+      renderFiles();
+      return;
+    }
+    clearTimeout(fileSearch.timer);
+    const search = { key, files: fileSearch.files };
+    fileSearch = search;
+    renderFiles();
+    search.timer = setTimeout(async () => {
+      try {
+        const parameters = new URLSearchParams({ query, ...(chatId ? { chat_id: chatId } : {}) });
+        const data = await jsonRequest(`/api/project-files?${parameters}`, "GET");
+        search.files = data.files;
+      } catch (error) {
+        search.files = [];
+        if (fileSearch === search) showNotice(error.message);
+      }
+      if (fileSearch === search) updateSlashSuggestions();
+    }, FILE_SEARCH_DELAY);
+  }
+
   function insertCommand(row) {
     // Text already written after the slash becomes the command's argument.
     const text = row.nested ? "" : input.value.trim().replace(/^\/\S*\s*/, "");
@@ -236,6 +299,13 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
       return;
     }
     const provider = activeProvider();
+    const file = !opened && providerSupports(provider, "working_directory") ? fileToken() : null;
+    if (file) {
+      searchFiles(file.query);
+      return;
+    }
+    clearTimeout(fileSearch.timer);
+    fileSearch = { key: null, files: [], timer: null };
     const value = input.value.trimStart();
     const nested = subcommands(value, provider);
     if (nested?.length) {

@@ -262,7 +262,7 @@ Switch between English and Italian in **Settings → General → Instance langua
    providers starts a separate chat. Use **New chat** to start another
    conversation with the same provider.
 
-3. Type `/` for available commands. If `/cwd` is available, use it to choose
+3. Type `/` for available commands and `@` to mention a project file. If `/cwd` is available, use it to choose
    your project folder. Then try asking: *How do I run this project’s tests?*
 
 Open the **Session inspector** on the right to see Git status, tools used

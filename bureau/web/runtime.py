@@ -202,6 +202,7 @@ from bureau.services.copilot_auto_tiers import CopilotAutoTierService
 from bureau.services.provider_status import ProviderStatusService
 from bureau.services.chat_images import ChatImageService
 from bureau.services.generated_images import GeneratedImages
+from bureau.services.project_files import ProjectFilesService
 from bureau.services.shared_files import SharedFiles
 from bureau.services.chat_submission import (
     ChatSubmissionService, ChatSubmissionValidator,
@@ -3018,6 +3019,14 @@ def directory_browser_service():
     return service
 
 
+def project_files_service():
+    service = COMPONENTS.get("bureau.project_files")
+    if service is None:
+        service = ProjectFilesService(run_process=subprocess.run, logger=LOGGER)
+        COMPONENTS["bureau.project_files"] = service
+    return service
+
+
 def chat_history_service():
     service = COMPONENTS.get("bureau.chat_history")
     if service is None:
@@ -3358,6 +3367,21 @@ def get_chat_rewind_operation(chat_id, request_id):
     return COMPONENTS["bureau.rewind"].operation_status(
         chat_id, request_id,
     )
+
+
+@route("/api/project-files", methods=["GET"])
+def search_project_files():
+    chat_id, query = request.args.get("chat_id"), request.args.get("query") or ""
+    if (chat_id and not valid_session_id(chat_id)) or len(query) > 200:
+        return localized_api_error("command.invalidSelectedChat", 400)
+    directory = chat_working_directory(get_db(), chat_id) if chat_id else str(Path.cwd())
+    try:
+        files = project_files_service().search(directory, query)
+    except (OSError, RuntimeError, ValueError):
+        return localized_api_error("command.cwd.inaccessible", 404)
+    response = jsonify({"files": files})
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @route("/api/directories", methods=["GET"])

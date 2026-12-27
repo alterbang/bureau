@@ -855,6 +855,7 @@ const { updateSlashSuggestions } = createSlashSuggestions({
   getCurrentChatMetadata: () => listedChats.find((chat) => chat.id === currentChatId)?.native_metadata || {},
   getProviderCommands: (provider) => providerCommands.get(provider),
   getPendingChatProvider: () => pendingChatProvider, providerSelect, providerSupports, providerDefinition,
+  jsonRequest, showNotice,
 });
 
 const ensureCwdChat = createEnsureCwdChat({

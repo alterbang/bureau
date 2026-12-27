@@ -26,6 +26,10 @@ class Element {
 let mobile = false;
 let provider = "native";
 let chatCommands = null;
+const notices = [];
+const fileRequests = [];
+let fileResponse = () => ({ files: ["src/app.js", "docs/nota mia.md"] });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 160));
 const native = ["compact", "context", "code-review", "review-pr", "init", "usage", "goal", "verify"]
   .map((name) => ({ name: `/${name}`, description: `About ${name}` }));
 const input = new Element();
@@ -47,6 +51,8 @@ const { updateSlashSuggestions } = createSlashSuggestions({
   providerSupports: (id, capability) => capability === "native_session_metadata"
     ? id === "native" : ["working_directory", "git_commands"].includes(capability),
   providerDefinition: () => ({ short_label: "Native", mono_icon: "/icon" }),
+  showNotice: (message) => notices.push(message),
+  jsonRequest: async (url) => { fileRequests.push(url); return fileResponse(url); },
 });
 
 const rows = () => panel.children[0].children[0].children;
@@ -158,5 +164,34 @@ assert.deepEqual(names(), ["/project-skill"]);
 provider = "plain";
 type("/");
 assert.equal(panel.children.length, 1);
+
+// Files: only the last query is sent, and the path replaces the typed token.
+type("vedi @a");
+type("vedi @ap");
+await settle();
+assert.deepEqual(fileRequests, ["/api/project-files?query=ap&chat_id=chat"]);
+assert.deepEqual(names(), ["app.js", "nota mia.md"]);
+assert.equal(rows()[0].children[1].textContent, "src");
+input.value = "vedi @ap e correggi";
+input.selectionStart = 8;
+input.listeners.input();
+rows()[0].listeners.click();
+assert.equal(input.value, "vedi @src/app.js e correggi");
+assert.equal(input.selectionStart, 17);
+assert.equal(panel.hidden, true);
+type('@"nota m');
+await settle();
+assert.equal(fileRequests.at(-1), "/api/project-files?query=nota+m&chat_id=chat");
+rows()[1].listeners.click();
+assert.equal(input.value, '@"docs/nota mia.md" ');
+type("scrivi a me@example");
+await settle();
+assert.equal(fileRequests.length, 2);
+assert.equal(panel.hidden, true);
+fileResponse = () => { throw new Error("cartella assente"); };
+type("@x");
+await settle();
+assert.deepEqual(notices, ["cartella assente"]);
+assert.equal(panel.hidden, true);
 console.log("slash suggestions ok");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

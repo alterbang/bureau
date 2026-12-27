@@ -269,7 +269,7 @@ Puoi scegliere tra italiano e inglese in **Impostazioni → Generali → Lingua 
    provider apri una chat separata. Usa **Nuova chat** per iniziare un’altra
    conversazione con lo stesso provider.
 
-3. Digita `/` per vedere i comandi disponibili. Se trovi `/cwd`, usalo per
+3. Digita `/` per vedere i comandi disponibili e `@` per citare un file del progetto. Se trovi `/cwd`, usalo per
    scegliere la cartella del progetto. Poi prova a chiedere: *Come si
    eseguono i test di questo progetto?*
 
