@@ -11,10 +11,12 @@ from bureau.core.service_result import (
 from .commands import claude_commands
 from .interactions import ClaudeInteractionTurn
 from .models import claude_context_usage, claude_usage_limits
+from .suggestions import suggestion_client, valid_suggestion
 from .tools import REPLACED_TOOLS, SERVER_NAME, TOOL_NAMES, bureau_server
 
 
 INTERRUPT_RESPONSE_GRACE_SECONDS = 2
+SUGGESTION_WAIT_SECONDS = 8
 
 
 class ClaudeMcpServerNotFound(ValueError):
@@ -60,7 +62,7 @@ class ClaudeSdkManager:
     def __init__(
         self, *, cli_bin, options, job_id, logger, model_cache_seconds, host,
         run_db, notify, publish, human_request_timeout, human_job_timeout, interaction_text_limit,
-        share_file=None, push_message=None,
+        share_file=None, push_message=None, publish_suggestion=None,
     ):
         self.cli_bin = cli_bin
         self.options = options
@@ -76,6 +78,9 @@ class ClaudeSdkManager:
         self.interaction_text_limit = interaction_text_limit
         self.share_file = share_file
         self.push_message = push_message
+        self.publish_suggestion = publish_suggestion
+        self.suggestions = {}
+        self.suggestion_tasks = {}
         self.lock = threading.Lock()
         self.loop = None
         self.thread = None
@@ -212,6 +217,31 @@ class ClaudeSdkManager:
         finally:
             self.mcp_active.discard(chat_id)
 
+    async def settle(self, chat_id):
+        """Drop the suggestion of the last turn and close the client waiting for it."""
+        self.suggestions.pop(chat_id, None)
+        task = self.suggestion_tasks.pop(chat_id, None)
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def await_suggestion(self, chat_id, client, received):
+        """Keep the client of a finished turn open until its suggestion arrives."""
+        task = asyncio.current_task()
+        self.tasks.add(task)
+        try:
+            text = valid_suggestion(await asyncio.wait_for(received, SUGGESTION_WAIT_SECONDS))
+            if text:
+                self.suggestions[chat_id] = text
+                self.publish_suggestion(chat_id, text)
+        except TimeoutError:
+            pass
+        finally:
+            self.tasks.discard(task)
+            if self.suggestion_tasks.get(chat_id) is task:
+                del self.suggestion_tasks[chat_id]
+            await client.disconnect()
+
     async def execute(self, request, prompt, emit, job_id=None):
         from claude_agent_sdk import ClaudeSDKClient
         from claude_agent_sdk.types import (
@@ -226,6 +256,7 @@ class ClaudeSdkManager:
         self.active.add(request.chat_id)
         turn = ClaudeInteractionTurn(self, request.chat_id, job_id)
         try:
+            await self.settle(request.chat_id)
             options = self.options(request)
             if job_id and request.mode != "ask":
                 options.can_use_tool = lambda name, data, context: self.handle_tool(
@@ -238,8 +269,17 @@ class ClaudeSdkManager:
                     push_message=self.push_message, logger=self.logger,
                 )}
                 options.disallowed_tools = [*REPLACED_TOOLS]
-            client = ClaudeSDKClient(options)
+            client = suggestion = None
+            if job_id and self.publish_suggestion and "prompt-suggestions" in options.extra_args:
+                suggestion = asyncio.get_running_loop().create_future()
+                client = suggestion_client(
+                    options,
+                    lambda text: suggestion.done() or suggestion.set_result(text), self.logger,
+                )
+            if client is None:
+                client, suggestion = ClaudeSDKClient(options), None
             await client.connect()
+            completed = False
             try:
                 if job_id:
                     self.clients[job_id] = client
@@ -420,6 +460,7 @@ class ClaudeSdkManager:
                                 }})
                     elif isinstance(message, ResultMessage):
                         interrupted_before_result = job_id in self.interrupt_requested
+                        completed = not message.is_error
                         try:
                             usage = claude_context_usage(await client.get_context_usage())
                             if usage:
@@ -454,10 +495,16 @@ class ClaudeSdkManager:
                 if job_id in self.interrupt_requested and not interrupted_before_result:
                     # Also when only background subagents were still running.
                     emit({"type": "claude.cancelled"})
+                if completed and suggestion and job_id not in self.interrupt_requested:
+                    self.suggestion_tasks[request.chat_id] = asyncio.create_task(
+                        self.await_suggestion(request.chat_id, client, suggestion),
+                    )
+                    client = None
             finally:
                 if job_id:
                     self.clients.pop(job_id, None)
-                await self.disconnect_client(job_id, client)
+                if client is not None:
+                    await self.disconnect_client(job_id, client)
         finally:
             try:
                 if job_id:
@@ -650,6 +697,7 @@ class ClaudeSdkManager:
             raise LocalizedRuntimeError("provider.claude.error.sessionBusy")
         self.active.add(chat_id)
         try:
+            await self.settle(chat_id)
             client = ClaudeSDKClient(options)
             await client.connect()
             try:

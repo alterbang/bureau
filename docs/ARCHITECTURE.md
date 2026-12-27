@@ -870,6 +870,13 @@ fuori da Ask e Plan: il CLI parla con l'estensione Claude in Chrome del browser
 sull'host di Bureau, anche quando si scrive da un altro dispositivo. In Accept
 edits le azioni chiedono conferma; in Agent e Auto possono passare senza.
 
+Con `claude_suggestions` (attiva di default) il CLI predice il prossimo messaggio
+circa un secondo dopo il risultato, con una richiesta aggiuntiva; può non proporre nulla. L'SDK Python
+scarta quel tipo di messaggio: `providers/claude/suggestions.py` estende il suo
+trasporto interno, da ricontrollare a ogni aggiornamento dell'SDK. Il job termina
+subito; il client resta aperto fino a otto secondi, o fino al turno successivo, e
+il testo arriva con l'evento SSE `suggestion` e in `usage-status`. Resta in memoria.
+
 `@` nel composer cerca con `GET /api/project-files` i file della directory della
 chat: quelli noti a Git, ignorati esclusi, oppure una visita limitata fuori dai
 repository. Il testo inserito (`@percorso`, tra virgolette se contiene spazi) è la

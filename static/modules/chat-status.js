@@ -13,7 +13,7 @@ export function createChatStatus({
   document, window, chatUsageEl, messagesEl, chatCwdNames, chatBranches,
   chatBranchDirty, chatUsages, chatContexts, chatQueues, formatChatUsage,
   getCurrentChatId, getPendingChatId, renderInspector, jsonRequest,
-  loadChatQueue, loadChatList, showNotice, chatProviders, providerSupports,
+  loadChatQueue, loadChatList, showNotice, chatProviders, providerSupports, setPromptSuggestion,
 }) {
 const usageLimits = new Map();
 const usagePanels = new Map();
@@ -25,6 +25,7 @@ async function loadUsageStatus(chatId) {
   try {
     const data = await jsonRequest(`/api/chats/${chatId}/usage-status`, "GET");
     if (data.context) chatContexts.set(chatId, data.context);
+    if (data.suggestion) setPromptSuggestion(chatId, data.suggestion);
     if (data.usage_limits) usageLimits.set(provider, data.usage_limits);
   } catch (error) {
     if (getCurrentChatId() === chatId) {

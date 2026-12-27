@@ -69,6 +69,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chats/<chat_id>/turn-settings [GET,PUT]",
     "/api/chats/<chat_id>/tool-permissions [PUT]",
     "/api/claude/browser [GET,PUT]",
+    "/api/claude/suggestions [GET,PUT]",
     "/api/claude/settings [GET]",
     "/api/codex/settings [GET]",
     "/api/command [POST]",

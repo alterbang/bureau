@@ -324,6 +324,10 @@ account Claude e attiva **Impostazioni → Provider → Claude nel browser**. È
 disattivato di default: in Agent e Auto, Claude può agire senza chiedere conferma
 sui siti in cui hai già fatto l’accesso.
 
+Dopo un turno di Claude può comparire sopra il composer un prossimo messaggio
+suggerito: toccalo, o premi Tab con il composer vuoto, poi modificalo o invialo.
+Si disattiva in **Impostazioni → Provider → Suggerimenti di Claude**.
+
 ### Generare immagini
 
 In modalità Agent usa `/image [low|medium|high] [descrizione]` per chiedere

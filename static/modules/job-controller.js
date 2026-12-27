@@ -1,6 +1,6 @@
 import { createJobReconciler, pendingJobChatId } from "./job-reconcile.js";
 
-export function createJobController({ window, jobFetch, showNotice, clearJob, rememberJob, activeJobs, restorePendingJob, getCurrentChatId, getPendingChatId, setPendingChatId, jobEventWaiters, terminalJobResults, jobReconciliations, jobEventVersions, completedJobIds, completedJobOrder, toolActivityName, chatQueues, findJobProgressElement, setThinkingMessage, renderJobProgress, renderChatQueue, loadChatList, loadChatQueue, loadChatBranch, loadUsageStatus, reconcileIntervalMs = 5000, canClearNotice = () => true }) {
+export function createJobController({ window, jobFetch, showNotice, clearJob, rememberJob, activeJobs, restorePendingJob, getCurrentChatId, getPendingChatId, setPendingChatId, jobEventWaiters, terminalJobResults, jobReconciliations, jobEventVersions, completedJobIds, completedJobOrder, toolActivityName, chatQueues, findJobProgressElement, setThinkingMessage, renderJobProgress, renderChatQueue, loadChatList, loadChatQueue, loadChatBranch, loadUsageStatus, setPromptSuggestion = () => {}, reconcileIntervalMs = 5000, canClearNotice = () => true }) {
   async function startJobRequest(url, options, job) {
     let res;
     let data;
@@ -50,6 +50,7 @@ export function createJobController({ window, jobFetch, showNotice, clearJob, re
     }
     if (fromEvent) jobEventVersions.set(job, (jobEventVersions.get(job) || 0) + 1);
     applyJobState(job, data);
+    if (data.status === "running") setPromptSuggestion(job.chat_id, null);
     if (data.status !== "running") {
       terminalJobResults.set(job.id, data);
       jobEventWaiters.get(job.id)?.resolve(data);

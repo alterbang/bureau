@@ -44,6 +44,9 @@ def claude_options(request, *, cli_bin):
         options["add_dirs"] = list(settings["add_dirs"])
     # The CLI echoes user messages so steering can be confirmed by uuid.
     options["extra_args"] = {"replay-user-messages": None}
+    # A plan waits for approval, not for another prompt.
+    if request.suggestions and request.mode != "plan":
+        options["extra_args"]["prompt-suggestions"] = "true"
     # Ask stays toolless as in Copilot; Agent delegates all permissions
     # to the runtime, like --allow-all. Accept edits and Auto let the CLI decide
     # which calls still need a person, and Bureau asks for those.

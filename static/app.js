@@ -47,7 +47,8 @@ import { createMessageRenderer } from "./modules/message-renderer.js";
 import { createMessageActions } from "./modules/message-actions.js";
 import { createChatHistoryRenderer } from "./modules/chat-history.js";
 import { createRewindDialog } from "./modules/rewind-dialog.js";
-import { createClaudeBrowserSettings } from "./modules/claude-browser-settings.js";
+import { createClaudeToggleSetting } from "./modules/claude-toggle-settings.js";
+import { createPromptSuggestion } from "./modules/prompt-suggestion.js";
 import { createSlashSuggestions } from "./modules/slash-suggestions.js";
 import { createMcpHelpers } from "./modules/mcp-helpers.js";
 import { createChatBusyState, getCurrentChatJob, isChatBusy } from "./modules/chat-busy.js";
@@ -472,7 +473,7 @@ function showSettings(open) {
     settingsView.scrollTop = 0;
     document.getElementById("settingsTitle").focus();
     loadClaudeSettings();
-    loadClaudeBrowserSettings();
+    claudeToggles.forEach((setting) => setting.load());
     loadCodexSettings();
     loadVersions();
     loadLogSettings();
@@ -535,7 +536,11 @@ const { loadClaudeSettings, loadCodexSettings, loadVersions } = createProviderSt
   document, window, fetch, readApiResponse,
 });
 
-const { loadClaudeBrowserSettings } = createClaudeBrowserSettings({ document, window, jsonRequest });
+const claudeToggles = [["claudeBrowser", "browser"], ["claudeSuggestions", "suggestions"]]
+  .map(([id, path]) => createClaudeToggleSetting({
+    window, jsonRequest, url: `/api/claude/${path}`,
+    toggle: document.getElementById(`${id}Toggle`), status: document.getElementById(`${id}Status`),
+  }));
 
 const { isServiceRestarting } = initializeServiceRestart({
   document, window, fetch, readApiResponse, showNotice,
@@ -812,6 +817,7 @@ const { renderChatUsage, renderChatQueue, loadUsageStatus } = createChatStatus({
   renderInspector: () => renderInspector(), jsonRequest,
   loadChatQueue: (...args) => loadChatQueue(...args),
   loadChatList: (...args) => loadChatList(...args), showNotice, chatProviders, providerSupports,
+  setPromptSuggestion: (...args) => setPromptSuggestion(...args),
 });
 
 async function loadChatBranch(chatId) {
@@ -1318,7 +1324,13 @@ function isCurrentChatBusy() {
   return isChatBusy(activeJobs, currentChatId || pendingChatId);
 }
 
-const { updateChatBusyState } = createChatBusyState({
+const { renderPromptSuggestion, setPromptSuggestion } = createPromptSuggestion({
+  document, input, container: document.getElementById("promptSuggestion"), autoResize,
+  getCurrentChatId: () => currentChatId,
+  isAvailable: () => !isCurrentChatBusy() && !busy && !pendingPlan,
+});
+
+const { updateChatBusyState: renderChatBusyState } = createChatBusyState({
   window, document, currentChatJob, isCurrentChatBusy, getCurrentChatId: () => currentChatId,
   getPendingChatProvider: () => pendingChatProvider, getProviderAvailability: () => providerAvailability,
   getPermissionModeSaving: () => permissionModeSaving, getPendingPlan: () => pendingPlan,
@@ -1327,6 +1339,11 @@ const { updateChatBusyState } = createChatBusyState({
     : document.body.dataset.inBureau === "true",
   renderJobControls, renderInteractionChoices, renderInspector,
 });
+
+function updateChatBusyState() {
+  renderChatBusyState();
+  renderPromptSuggestion();
+}
 
 async function jobFetch(job, url, options = {}) {
   const controller = new AbortController();
@@ -1380,6 +1397,10 @@ function handleJobResync() {
   });
 }
 
+function handleSuggestionEvent(data, event) {
+  if (acceptJobEvent(event)) setPromptSuggestion(data.chat_id, data.text);
+}
+
 const jobConnectionStatus = createJobConnectionStatus({
   window, navigator, fetch, showNotice, getNotice: () => chatNotice.textContent,
   hasPendingJobs: () => activeJobs.size > 0, isServiceRestarting,
@@ -1396,6 +1417,7 @@ function initializeJobEventStream() {
     onSnapshot: handleJobSnapshot,
     onJob: handleJobEvent,
     onChats: handleChatsEvent,
+    onSuggestion: handleSuggestionEvent,
     onResync: handleJobResync,
     onOpen: jobConnectionStatus.onOpen,
     onError: jobConnectionStatus.onError,
@@ -1420,7 +1442,7 @@ const { startJobRequest, applyIncomingJobState, reconcileJob, recoverKnownJobs, 
   jobEventWaiters, terminalJobResults, jobReconciliations, jobEventVersions,
   completedJobIds, completedJobOrder, toolActivityName, chatQueues, findJobProgressElement,
   setThinkingMessage, renderJobProgress, renderChatQueue, loadChatList, loadChatQueue, loadChatBranch,
-  loadUsageStatus, canClearNotice: () => !jobEventStream || jobEventStream.isConnected(),
+  loadUsageStatus, setPromptSuggestion, canClearNotice: () => !jobEventStream || jobEventStream.isConnected(),
 });
 
 const { submitGuidance } = createJobGuidance({

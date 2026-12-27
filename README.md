@@ -314,6 +314,10 @@ same Claude account, then turn on **Settings → Providers → Claude in the
 browser**. It is off by default: in Agent and Auto, Claude can act on sites
 where you are signed in without asking.
 
+After a Claude turn, a suggested next message may appear above the composer: tap
+it, or press Tab in the empty composer, then edit or send it. Turn it off in
+**Settings → Providers → Claude suggestions**.
+
 ### Generate images
 
 In Agent mode, use `/image [low|medium|high] [description]` to request an

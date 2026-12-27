@@ -182,8 +182,9 @@ class FakeClient:
     rewinds = []
     rewind_error = None
 
-    def __init__(self, options):
+    def __init__(self, options, on_suggestion=None):
         self.options = options
+        self.on_suggestion = on_suggestion
         self.reads = 0
         FakeClient.created.append(options)
 
@@ -977,7 +978,9 @@ class ClaudeProviderTests(unittest.TestCase):
         chat_id = self.create_chat()
         self.backend.claude_manager.usage_limits = None
         url = f"/api/chats/{chat_id}/usage-status"
-        self.assertEqual(self.client.get(url).json(), {"context": None, "usage_limits": None})
+        self.assertEqual(self.client.get(url).json(), {
+            "context": None, "usage_limits": None, "suggestion": None,
+        })
         FakeClient.script = [
             RateLimitEvent(RateLimitInfo({"unifiedWindows": {
                 "seven_day": {"utilization": 0.12, "resetsAt": 2000},
@@ -1489,6 +1492,59 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertTrue(offered("agent"))
         self.assertFalse(offered("ask", "[]"))
         self.assertFalse(offered("plan"))
+
+    def test_suggestion_follows_the_turn_until_the_next_one(self):
+        manager = self.backend.claude_manager
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
+        clients, closed, published = [], [], []
+
+        def client(options, on_suggestion, _logger):
+            clients.append(FakeClient(options, on_suggestion))
+            return clients[-1]
+
+        async def disconnect(instance):
+            closed.append(instance)
+
+        def status():
+            return self.client.get(f"/api/chats/{chat_id}/usage-status").json()["suggestion"]
+
+        def run(mode="agent"):
+            job = self.wait_for_job(self.send(chat_id, mode=mode)[0])
+            self.assertEqual(job["status"], "done", job)
+
+        async def suggest(text):
+            task = manager.suggestion_tasks[chat_id]
+            clients[-1].on_suggestion(text)
+            await task
+
+        with patch("providers.claude.runtime.suggestion_client", new=client), \
+                patch.object(FakeClient, "disconnect", new=disconnect), \
+                patch.object(manager, "publish_suggestion",
+                             new=lambda *values: published.append(values)):
+            run()
+            self.assertEqual(clients[-1].options.extra_args["prompt-suggestions"], "true")
+            # Il turno è concluso, ma il client attende il suggerimento.
+            self.assertEqual((closed, status()), ([], None))
+            manager.run(lambda: suggest(" esegui i test "))
+            self.assertEqual(status(), "esegui i test")
+            self.assertEqual(published, [(chat_id, "esegui i test")])
+            self.assertEqual(closed, clients)
+            run()
+            self.assertIsNone(status())
+            # Un nuovo turno chiude il client ancora in attesa.
+            run()
+            self.assertEqual(closed, clients[:2])
+            manager.run(lambda: manager.settle(chat_id))
+            self.assertEqual(closed, clients)
+            run("plan")
+            self.assertEqual(len(clients), 3)
+            self.client.put("/api/claude/suggestions", json={"enabled": False},
+                            headers={"X-Bureau-Request": "1"})
+            chat_id = self.create_chat()
+            FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
+            run()
+            self.assertEqual(len(clients), 3)
 
     def test_bureau_tools_are_limited_to_operating_modes(self):
         chat_id = self.create_chat()

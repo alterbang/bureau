@@ -441,6 +441,13 @@
               <span data-i18n="settings.claudeBrowser.enable">Consenti a Claude di usare il browser</span></label>
             <p id="claudeBrowserStatus" role="status" aria-live="polite"></p>
           </section>
+          <section class="settings-card" aria-labelledby="claudeSuggestionsTitle">
+            <h3 id="claudeSuggestionsTitle" data-i18n="settings.claudeSuggestions.title">Suggerimenti di Claude</h3>
+            <p data-i18n="settings.claudeSuggestions.description">A fine turno Claude propone il prossimo messaggio. Ogni suggerimento consuma una piccola parte dei limiti d'uso.</p>
+            <label><input id="claudeSuggestionsToggle" type="checkbox" disabled>
+              <span data-i18n="settings.claudeSuggestions.enable">Suggerisci il prossimo messaggio</span></label>
+            <p id="claudeSuggestionsStatus" role="status" aria-live="polite"></p>
+          </section>
         </section>
         <section id="guideSettingsPanel" class="themes-settings-panel" role="tabpanel"
                  aria-labelledby="guideSettingsTab" hidden>
@@ -574,6 +581,9 @@
               <div id="interactionChoices" class="interaction-choices inline-choices" role="group"
                 aria-label="Risposte rapide" hidden
                 data-i18n-attr="aria-label=chat.quick_replies"></div>
+              <div id="promptSuggestion" class="interaction-choices inline-choices" role="group"
+                aria-label="Prossimo messaggio suggerito" hidden
+                data-i18n-attr="aria-label=chat.suggestion.label"></div>
               <form id="chatForm" class="input-bar">
                 <textarea id="input" placeholder="Scrivi un messaggio..." rows="1" autofocus
                           data-i18n-attr="placeholder=chat.message.placeholder"></textarea>

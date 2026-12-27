@@ -1368,24 +1368,34 @@ def claude_settings():
     return response
 
 
-CLAUDE_BROWSER_SETTING = "claude_browser"
-
-
 def claude_browser_enabled(db):
-    return SETTINGS_SERVICE.get(db, CLAUDE_BROWSER_SETTING, "0") == "1"
+    return SETTINGS_SERVICE.get(db, "claude_browser", "0") == "1"
 
 
-@route("/api/claude/browser", methods=["GET", "PUT"])
-def claude_browser_settings():
+def claude_suggestions_enabled(db):
+    return SETTINGS_SERVICE.get(db, "claude_suggestions", "1") == "1"
+
+
+def claude_toggle_response(key, enabled):
     db = get_db()
     if request.method == "PUT":
         data = request.get_json(silent=True)
         if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
-            return localized_api_error("settings.claudeBrowser.invalid", 400)
-        SETTINGS_SERVICE.set(db, CLAUDE_BROWSER_SETTING, "1" if data["enabled"] else "0")
-    response = jsonify({"enabled": claude_browser_enabled(db)})
+            return localized_api_error("settings.claudeToggle.invalid", 400)
+        SETTINGS_SERVICE.set(db, key, "1" if data["enabled"] else "0")
+    response = jsonify({"enabled": enabled(db)})
     response.headers["Cache-Control"] = "private, no-store"
     return response
+
+
+@route("/api/claude/browser", methods=["GET", "PUT"])
+def claude_browser_settings():
+    return claude_toggle_response("claude_browser", claude_browser_enabled)
+
+
+@route("/api/claude/suggestions", methods=["GET", "PUT"])
+def claude_suggestions_settings():
+    return claude_toggle_response("claude_suggestions", claude_suggestions_enabled)
 
 
 def package_version(package_name):
@@ -2060,6 +2070,9 @@ if provider_is_loaded("claude"):
                 interaction_text_limit=INTERACTION_TEXT_LIMIT,
                 share_file=SHARED_FILES.share,
                 push_message=claude_push_message,
+                publish_suggestion=lambda chat_id, text: JOB_EVENT_HUB.publish(
+                    "suggestion", {"chat_id": chat_id, "text": text},
+                ),
             )
 
     def claude_push_message(chat_id, message):
@@ -2210,6 +2223,7 @@ def create_claude_provider():
         get_job_id=lambda: None,
         sse=sse, logger=LOGGER, modes=CLAUDE_MODES,
         browser_enabled=claude_browser_enabled,
+        suggestions_enabled=claude_suggestions_enabled,
         mode_permissions=CHAT_MODE_PERMISSIONS, image_types=IMAGE_TYPES,
         mcp_servers=lambda rows: claude_mcp_servers(rows),
         selected_mcp_servers=lambda db, chat_id: selected_mcp_servers(db, chat_id),

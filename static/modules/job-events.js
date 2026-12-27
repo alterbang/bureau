@@ -62,6 +62,7 @@ export function openJobEventStream({
   onSnapshot,
   onJob,
   onChats = () => {},
+  onSuggestion = () => {},
   onResync,
   onOpen = () => {},
   onError = () => {},
@@ -103,6 +104,9 @@ export function openJobEventStream({
     });
     source.addEventListener("chats", (event) => {
       if (source === stream && !closed) onChats(JSON.parse(event.data), event);
+    });
+    source.addEventListener("suggestion", (event) => {
+      if (source === stream && !closed) onSuggestion(JSON.parse(event.data), event);
     });
     source.addEventListener("resync", () => {
       if (source === stream && !closed) onResync();
