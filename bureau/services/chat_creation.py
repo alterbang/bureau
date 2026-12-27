@@ -12,7 +12,7 @@ class ChatCreationService:
         self, *, get_db, provider_registry, providers, copilot_providers,
         settings_service, chat_working_directory, provider_supports,
         valid_session_id,
-        logger, cwd=None, now=None, create_id=None,
+        logger, worktrees=None, cwd=None, now=None, create_id=None,
     ):
         self.get_db = get_db
         self.provider_registry = provider_registry
@@ -23,6 +23,7 @@ class ChatCreationService:
         self.provider_supports = provider_supports
         self.valid_session_id = valid_session_id
         self.logger = logger
+        self.worktrees = worktrees
         self.cwd = cwd or Path.cwd
         self.now = now or (lambda: datetime.now(timezone.utc))
         self.create_id = create_id or (lambda: str(uuid.uuid4()))
@@ -74,6 +75,14 @@ class ChatCreationService:
             )
             if not Path(working_directory).is_dir():
                 working_directory = str(self.cwd())
+        if isinstance(data, dict) and data.get("worktree") is True:
+            if not self.provider_supports(provider, "working_directory"):
+                return {"error": localized_message("worktree.unsupported")}, 409
+            try:
+                working_directory = self.worktrees.create(db, working_directory)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.logger.error("Worktree non creato: %s", exc)
+                return {"error": exc.message if isinstance(exc, LocalizedError) else str(exc)}, 409
         now = self.now().isoformat()
         module = self.provider_registry.module(provider)
         if module:
@@ -82,6 +91,8 @@ class ChatCreationService:
                 module.persist_chat(db, chat_id, working_directory, now)
             except (OSError, RuntimeError, TimeoutError) as exc:
                 self.logger.error("Nuova chat provider fallita: %s", exc)
+                if self.worktrees:
+                    self.worktrees.release(db, working_directory)
                 return {
                     "error": (
                         exc.message if isinstance(exc, LocalizedError)

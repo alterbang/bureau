@@ -31,7 +31,7 @@ export function createChatActions({ document, window, getCurrentChatId, formatCh
     const metadata = document.createElement("span");
     metadata.className = "chat-metadata";
     // Providers without a monochrome icon keep their name as text.
-    metadata.textContent = [iconUrl ? null : providerLabel, folderName, timestamp, usage]
+    metadata.textContent = [iconUrl ? null : providerLabel, folderName, timestamp, usage, c.worktree?.branch]
       .filter(Boolean).join(" · ");
     if (iconUrl) {
       const icon = document.createElement("span");

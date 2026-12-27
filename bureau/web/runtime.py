@@ -176,7 +176,7 @@ from bureau.core import db as database
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
     migrate_schema_4, migrate_schema_5, migrate_schema_6, migrate_schema_7,
-    migrate_schema_8, startup_recovery,
+    migrate_schema_8, migrate_schema_9, startup_recovery,
 )
 from bureau.core.jobs import JobRuntimeService
 from bureau.core.job_events import JobEventHub
@@ -204,6 +204,7 @@ from bureau.services.chat_images import ChatImageService
 from bureau.services.generated_images import GeneratedImages
 from bureau.services.project_files import ProjectFilesService
 from bureau.services.shared_files import SharedFiles
+from bureau.services.worktrees import WorktreeService
 from bureau.services.chat_submission import (
     ChatSubmissionService, ChatSubmissionValidator,
 )
@@ -448,6 +449,10 @@ COPILOT_DIR = CONFIG.copilot_dir
 CONFIG_DIR = CONFIG.config_dir
 GENERATED_IMAGES = GeneratedImages(CONFIG_DIR / "generated-images", LOGGER)
 SHARED_FILES = SharedFiles(CONFIG_DIR / "shared-files", LOGGER)
+WORKTREES = WorktreeService(
+    root=CONFIG_DIR / "worktrees", run_process=lambda *args, **kwargs: subprocess.run(*args, **kwargs),
+    logger=LOGGER,
+)
 
 CONFIG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
 COPILOT_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -815,6 +820,7 @@ def migrate_database():
             migrate_schema_6,
             migrate_schema_7,
             migrate_schema_8,
+            migrate_schema_9,
         ],
     )
     startup_recovery(
@@ -2999,6 +3005,7 @@ def chat_creation_service():
             provider_supports=provider_supports,
             valid_session_id=valid_session_id,
             logger=LOGGER,
+            worktrees=WORKTREES,
         )
         COMPONENTS["bureau.chat_creation"] = service
     return service
@@ -3036,6 +3043,7 @@ def chat_listing_service():
             ),
             logger=LOGGER,
             lock=CHAT_LISTING_LOCK,
+            annotate=WORKTREES.annotate,
         )
         COMPONENTS["bureau.chat_listing"] = service
     return service
@@ -3658,8 +3666,14 @@ def send_chat_to_bureau(chat_id):
 
 @route("/api/chats/<chat_id>", methods=["DELETE"])
 def delete_chat(chat_id):
+    row = get_db().execute(
+        "SELECT working_directory FROM chats WHERE id = ?", (chat_id,),
+    ).fetchone()
     payload, status = chat_deletion_service().delete(chat_id)
     if status == 200:
+        kept = WORKTREES.release(get_db(), row["working_directory"] if row else None)
+        if kept:
+            payload["worktree_kept"] = kept
         GENERATED_IMAGES.discard(chat_id)
         SHARED_FILES.discard(chat_id)
         COMPONENTS["bureau.chat_search"].remove(chat_id)
@@ -3892,6 +3906,15 @@ def command():
         result["in_bureau"] = in_bureau_directory(result["cwd"])
     response = jsonify(result)
     return response if status == 200 else (response, status)
+
+@route("/api/worktree", methods=["GET"])
+def worktree_availability():
+    chat_id = request.args.get("chat_id")
+    if chat_id and not valid_session_id(chat_id):
+        return localized_api_error("command.invalidSelectedChat", 400)
+    directory = chat_working_directory(get_db(), chat_id) if chat_id else str(Path.cwd())
+    return jsonify({"available": WORKTREES.available(directory)})
+
 
 @route("/api/new-chat", methods=["POST"])
 def new_chat():

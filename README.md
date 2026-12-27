@@ -339,6 +339,15 @@ Bureau (PNG, JPEG, GIF, WebP or AVIF; up to 32 MiB). They remain local and
 must still exist at their original path. Authenticated users can access local
 images readable by the Bureau service.
 
+### Work in a separate worktree
+
+In a new chat inside a Git repository, select **Use a separate worktree** before
+the first message to work on a separate copy with its own `bureau/…` branch.
+It starts from the last commit: uncommitted changes and ignored files, such as
+`.env` or `node_modules`, are not copied. The chat stays under the original
+project folder. Deleting the chat removes the worktree, unless it has uncommitted
+changes, and keeps the branch if it has commits not merged elsewhere.
+
 ### Copy or rewind a chat
 
 For Copilot and Claude, **Copy** creates an independent chat in an existing

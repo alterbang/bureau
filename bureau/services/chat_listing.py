@@ -8,12 +8,13 @@ from bureau.core.service_result import localized_message
 
 class ChatListingService:
     def __init__(self, *, get_db, provider_registry, refresh_job, badge_title, logger,
-                 lock=None):
+                 lock=None, annotate=lambda db, chats: None):
         self.get_db = get_db
         self.provider_registry = provider_registry
         self.refresh_job = refresh_job
         self.badge_title = badge_title
         self.logger = logger
+        self.annotate = annotate
         # Providers may keep a write transaction open while reading session files.
         self.lock = lock or threading.Lock()
 
@@ -76,5 +77,6 @@ class ChatListingService:
             chat["unread"] = chat["id"] in unread_ids
             if is_badge_title(chat.get("title")):
                 chat["title"] = self.badge_title(db)
+        self.annotate(db, chats)
         chats.sort(key=lambda chat: chat["last_message_at"], reverse=True)
         return chats, 200

@@ -48,6 +48,7 @@ import { createMessageActions } from "./modules/message-actions.js";
 import { createChatHistoryRenderer } from "./modules/chat-history.js";
 import { createRewindDialog } from "./modules/rewind-dialog.js";
 import { createClaudeToggleSetting } from "./modules/claude-toggle-settings.js";
+import { createWorktreeStart } from "./modules/worktree-start.js";
 import { createPromptSuggestion } from "./modules/prompt-suggestion.js";
 import { createSlashSuggestions } from "./modules/slash-suggestions.js";
 import { createMcpHelpers } from "./modules/mcp-helpers.js";
@@ -264,6 +265,7 @@ function clearBranchNotice() {
 function setInBureauDirectory(chatId, value) {
   chatsInBureauDirectory.set(chatId, value);
   updateChatBusyState();
+  void refreshWorktreeStart();
 }
 
 function syncChatFeatures() {
@@ -633,7 +635,7 @@ document.getElementById("claudeTurnSettingsForm").addEventListener("submit", asy
   }
 });
 
-async function createNewChat(provider, mode, cwd = null) {
+async function createNewChat(provider, mode, cwd = null, worktree = false) {
   chatOpenRequest += 1;
   storeVisibleJobState();
   // La chat aperta indica al server la directory da ereditare.
@@ -642,8 +644,10 @@ async function createNewChat(provider, mode, cwd = null) {
     const res = await fetch("/api/new-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Bureau-Request": "1" },
-      body: JSON.stringify(cwd ? { provider, cwd }
-        : sourceChatId ? { provider, source_chat_id: sourceChatId } : { provider }),
+      body: JSON.stringify({
+        provider, ...(worktree ? { worktree } : {}),
+        ...(cwd ? { cwd } : sourceChatId ? { source_chat_id: sourceChatId } : {}),
+      }),
     });
     const data = await readApiResponse(res);
     if (!res.ok) {
@@ -666,6 +670,7 @@ async function createNewChat(provider, mode, cwd = null) {
     chatProviders.set(data.chat_id, provider);
     chatCwdNames.set(data.chat_id, directoryName(data.cwd));
     chatsInBureauDirectory.set(data.chat_id, data.in_bureau);
+    void refreshWorktreeStart();
     if (currentChatId) clearTransientClaudeUsage(currentChatId);
     currentChatId = null;
     renderChatHeaderTitle();
@@ -1046,7 +1051,8 @@ async function renameChat(chatId, currentTitle) {
 
 async function deleteChat(chatId) {
   if (!await bureauDialog.confirm({
-    message: window.bureauI18n.t("dialog.chat.delete"),
+    message: window.bureauI18n.t(listedChats.find((chat) => chat.id === chatId)?.worktree
+      ? "dialog.chat.deleteWorktree" : "dialog.chat.delete"),
     confirmLabel: window.bureauI18n.t("chat.action.delete"),
   })) return;
   const res = await fetch(`/api/chats/${chatId}`, {
@@ -1057,6 +1063,8 @@ async function deleteChat(chatId) {
     showNotice(data.error || window.bureauI18n.t("chat.delete.failed"));
     return;
   }
+  const { worktree_kept: keptWorktree } = await readApiResponse(res);
+  if (keptWorktree) showNotice(window.bureauI18n.t("chat.worktree.kept", { path: keptWorktree }));
   if (currentChatId === chatId) {
     clearTransientClaudeUsage(chatId);
     currentChatId = null;
@@ -1324,6 +1332,16 @@ function isCurrentChatBusy() {
   return isChatBusy(activeJobs, currentChatId || pendingChatId);
 }
 
+const { renderWorktreeStart, refreshWorktreeStart } = createWorktreeStart({
+  button: document.getElementById("worktreeStartBtn"), jsonRequest, showNotice,
+  getPendingChatId: () => pendingChatId,
+  isAllowed: () => !currentChatId && !sendBtn.disabled && !isCurrentChatBusy()
+    && providerSupports(pendingChatProvider, "working_directory"),
+  startWorktreeChat: () => createNewChat(
+    pendingChatProvider, permissionModeSelects[0].value, null, true,
+  ),
+});
+
 const { renderPromptSuggestion, setPromptSuggestion } = createPromptSuggestion({
   document, input, container: document.getElementById("promptSuggestion"), autoResize,
   getCurrentChatId: () => currentChatId,
@@ -1342,6 +1360,7 @@ const { updateChatBusyState: renderChatBusyState } = createChatBusyState({
 
 function updateChatBusyState() {
   renderChatBusyState();
+  renderWorktreeStart();
   renderPromptSuggestion();
 }
 
@@ -1610,6 +1629,7 @@ async function initializeProviderUi() {
     await loadProviderCatalog();
     await loadProviderSettings();
     initializeJobEventStream();
+    void refreshWorktreeStart();
     await restoreChat();
     const provider = activeChatProvider();
     setProviderControls(provider);

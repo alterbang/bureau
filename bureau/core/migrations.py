@@ -361,6 +361,15 @@ def migrate_schema_8(connection):
     )
 
 
+def migrate_schema_9(connection):
+    connection.execute(
+        """CREATE TABLE worktrees (
+            path TEXT PRIMARY KEY, repository TEXT NOT NULL, source TEXT NOT NULL,
+            branch TEXT NOT NULL, created_at REAL NOT NULL
+        )"""
+    )
+
+
 def apply_migrations(path: Path, migrations: Sequence[Migration]) -> int:
     initialize_journal(path)
     with closing(connect_db(path)) as db:

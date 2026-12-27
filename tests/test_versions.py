@@ -55,7 +55,7 @@ class VersionEndpointTests(unittest.TestCase):
         self.assertEqual(components["agy"]["error"], "tempo scaduto")
         self.assertEqual(components["microsoft-copilot-sdk"]["status"], "uguale")
         self.assertEqual(components["claude-agent-sdk"]["status"], "diversa")
-        self.assertEqual(response.json()["database_schema"], 8)
+        self.assertEqual(response.json()["database_schema"], 9)
         self.assertIn("no-store", response.headers["Cache-Control"])
 
     def test_cli_comparison_distinguishes_newer_and_older(self):

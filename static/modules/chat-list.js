@@ -16,6 +16,12 @@ function folderBaseName(cwd) {
   return cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd;
 }
 
+// Chats in a worktree stay with the project they come from.
+function projectDirectory(chat) {
+  const directory = chat.worktree?.source || chat.cwd;
+  return typeof directory === "string" ? directory.trim() : "";
+}
+
 export function createChatList({ chatListEl, chatListViewOptions, localStorage, showNotice, window, document, getChatListView, setChatListViewValue, getListedChats, getCurrentChatId, renderChatHeaderTitle, createChatListItem, providerSupports, providerDisplayName }) {
   let selectedFolder = null;
 
@@ -125,7 +131,7 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
     const folders = new Map();
     for (const chat of getListedChats()) {
       const noWorkingDirectory = !providerSupports(chat.provider, "working_directory");
-      const cwd = typeof chat.cwd === "string" ? chat.cwd.trim() : "";
+      const cwd = projectDirectory(chat);
       const key = noWorkingDirectory
         ? `provider:${chat.provider}` : `cwd:${cwd.toLowerCase()}`;
       if (!folders.has(key)) folders.set(key, { cwd, noWorkingDirectory, chats: [] });
@@ -166,7 +172,7 @@ export function createChatList({ chatListEl, chatListViewOptions, localStorage, 
   // The history view has no folder headings, so each chat names its own folder.
   function historyFolderName(chat) {
     if (!providerSupports(chat.provider, "working_directory")) return "";
-    return typeof chat.cwd === "string" ? folderBaseName(chat.cwd.trim()) : "";
+    return folderBaseName(projectDirectory(chat));
   }
 
   function appendChatListItems(container, chats, key, olderState) {

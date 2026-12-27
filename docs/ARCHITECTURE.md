@@ -315,6 +315,19 @@ quella del servizio se manca o non esiste più. La risposta riporta la directory
 così la barra in basso la mostra prima del primo messaggio. Le righe delle chat
 Copilot mai avviate non compaiono nell'elenco, costruito dalle sessioni native.
 
+#### Worktree separati
+
+`/api/new-chat` con `worktree: true` crea un worktree dall'`HEAD` della directory
+richiesta, in `worktrees/<repository>/chat-<id>` del profilo e con branch
+`bureau/chat-<id>`; le modifiche non salvate in un commit e i file ignorati restano
+nel checkout di origine. La tabella `worktrees` lo collega alla directory di
+origine, usata per raggruppare la chat nella sidebar. Eliminando l'ultima chat il
+worktree viene rimosso con `git worktree remove` senza `--force`, solo se `git
+status` è vuoto; il branch si elimina con `git branch -d`, quindi i commit non
+uniti restano. I file ignorati da Git presenti nel worktree si perdono. Alla
+creazione successiva si rimuovono i worktree puliti di chat mai avviate da più di
+un giorno.
+
 #### Git e pubblicazione delle release
 
 `/git` individua il repository dalla directory della chat e lancia Git con

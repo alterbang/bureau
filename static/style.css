@@ -2754,7 +2754,7 @@ html[data-light="true"] .msg pre code,
 .badge-start:focus-visible { color: var(--text); }
 .badge-start:focus-visible { outline: 1px solid var(--accent-border, var(--accent)); }
 .badge-start[hidden],
-.chat-column:not(:has(.messages:empty)) .badge-start { display: none; }
+.chat-column:not(:has(.messages:empty)) #badgeStartBtn { display: none; }
 
 /* Overlays the messages, so opening it never resizes the chat. */
 .slash-suggestions {
