@@ -801,13 +801,13 @@ function formatChatTimestamp(timestamp) {
   }).replace(",", "");
 }
 
-const { renderChatUsage, renderChatQueue } = createChatStatus({
+const { renderChatUsage, renderChatQueue, loadUsageStatus } = createChatStatus({
   document, window, chatUsageEl, messagesEl, chatCwdNames, chatBranches,
   chatBranchDirty, chatUsages, chatContexts, chatQueues, formatChatUsage,
   getCurrentChatId: () => currentChatId, getPendingChatId: () => pendingChatId,
   renderInspector: () => renderInspector(), jsonRequest,
   loadChatQueue: (...args) => loadChatQueue(...args),
-  loadChatList: (...args) => loadChatList(...args), showNotice,
+  loadChatList: (...args) => loadChatList(...args), showNotice, chatProviders, providerSupports,
 });
 
 async function loadChatBranch(chatId) {
@@ -1107,6 +1107,7 @@ async function openChat(chatId, refresh = false) {
   sessionStorage.setItem("copilot-current-chat", chatId);
   setProviderControls(currentChatProvider);
   void loadMcpStatus(chatId);
+  void loadUsageStatus(chatId);
   void loadClaudeTurnSettings(chatId);
   if (providerSupports(provider, "permissions")) {
     syncPermissions(mode);
@@ -1414,7 +1415,7 @@ const { startJobRequest, applyIncomingJobState, reconcileJob, recoverKnownJobs, 
   jobEventWaiters, terminalJobResults, jobReconciliations, jobEventVersions,
   completedJobIds, completedJobOrder, toolActivityName, chatQueues, findJobProgressElement,
   setThinkingMessage, renderJobProgress, renderChatQueue, loadChatList, loadChatQueue, loadChatBranch,
-  canClearNotice: () => !jobEventStream || jobEventStream.isConnected(),
+  loadUsageStatus, canClearNotice: () => !jobEventStream || jobEventStream.isConnected(),
 });
 
 const { submitGuidance } = createJobGuidance({

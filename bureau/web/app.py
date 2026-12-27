@@ -19,6 +19,7 @@ from bureau.core.db import connect_db
 from bureau.core.migrations import (
     apply_migrations, migrate_schema_1, migrate_schema_2, migrate_schema_3,
     migrate_schema_4, migrate_schema_5, migrate_schema_6, migrate_schema_7,
+    migrate_schema_8,
 )
 from bureau.web.http import as_response
 from providers.registry import BUILTIN_PROVIDERS
@@ -41,6 +42,7 @@ def initialize_runtime(config, app, host):
             migrate_schema_5,
             migrate_schema_6,
             migrate_schema_7,
+            migrate_schema_8,
         ],
     )
     with closing(connect_db(config.db_path)) as db:

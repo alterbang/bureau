@@ -995,6 +995,17 @@ html[data-light="true"] .chat-notice:has(> .is-pending) { --notice-color: var(--
   overflow-wrap: anywhere;
 }
 .tool-activity { margin: 3px 0; overflow-wrap: anywhere; }
+.claude-task-activity button {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--accent-border, var(--accent));
+  border-radius: 6px;
+  background: transparent;
+  color: #ffb4b4;
+  font-size: inherit;
+  cursor: pointer;
+}
+.claude-task-activity button:disabled { opacity: .6; cursor: wait; }
 .reload-chat-btn {
   display: block;
   margin-top: 8px;
@@ -1794,7 +1805,20 @@ header h1,
   font-family: var(--mono);
   overflow-wrap: anywhere;
 }
-.chat-credits, .chat-context { white-space: nowrap; }
+.chat-credits, .chat-context, .chat-limits { white-space: nowrap; }
+.chat-usage-summary > button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.chat-usage-summary > button:focus-visible {
+  outline: 1px solid var(--accent-border, var(--accent));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 .chat-usage-summary:empty {
   display: none;
 }

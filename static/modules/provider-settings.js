@@ -82,12 +82,15 @@ function renderProviderComparison(providers) {
     live_mcp: "provider.capability.liveMcp",
     steering: "provider.capability.steering",
     queue: "inspector.queue",
+    usage_limits: "provider.capability.usageLimits",
     reasoning_effort: "chat.reasoning",
     auto_tier_catalog: "provider.capability.autoTierCatalog",
     service_autoname: "provider.capability.serviceAutoname",
     service_commit_message: "provider.capability.serviceCommitMessage",
   };
-  const modeLabels = { ask: "Ask", agent: "Agent", autopilot: "Autopilot", approve: "Approve" };
+  const modeLabels = {
+    ask: "Ask", agent: "Agent", autopilot: "Autopilot", accept_edits: "Accept edits", auto: "Auto",
+  };
   const comparisonCapabilities = (provider) =>
     provider.capabilities.filter((capability) =>
       !["copilot_sdk_runner", "rewind_fork"].includes(capability));

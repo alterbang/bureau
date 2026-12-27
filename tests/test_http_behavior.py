@@ -51,6 +51,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/chats/<chat_id>/mcp-servers/<server_name>/toggle [PUT]",
     "/api/chats/<chat_id>/mcp-servers/<server_name>/reconnect [POST]",
     "/api/chats/<chat_id>/mcp-status [GET]",
+    "/api/chats/<chat_id>/usage-status [GET]",
     "/api/chats/<chat_id>/permissions [PUT]",
     "/api/chats/<chat_id>/pin [PUT]",
     "/api/chats/<chat_id>/queue [GET,POST]",
@@ -157,6 +158,7 @@ class HttpBehaviorTests(unittest.TestCase):
                 expected_routes.difference_update({
                     "/api/chat/jobs/<job_id>/tasks/<task_id>/stop [POST]",
                     "/api/chats/<chat_id>/mcp-status [GET]",
+                    "/api/chats/<chat_id>/usage-status [GET]",
                     "/api/chats/<chat_id>/mcp-servers/<server_name>/toggle [PUT]",
                     "/api/chats/<chat_id>/mcp-servers/<server_name>/reconnect [POST]",
                 })

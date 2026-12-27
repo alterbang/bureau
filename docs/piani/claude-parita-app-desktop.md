@@ -87,7 +87,7 @@ valutare solo dopo, se emerge un bisogno concreto.
 Le modalità di Bureau restano invariate. In Agent (`bypassPermissions`) un
 browser con sessioni autenticate o i connettori dell'account sono utilizzabili
 senza conferme; chi vuole confermare ogni chiamata MCP ha già la modalità
-Approve. La modalità Plan esclude gli MCP (`strict_mcp_config`) e la modalità
+Accept edits. La modalità Plan esclude gli MCP (`strict_mcp_config`) e la modalità
 Ask non ha strumenti integrati. Per il browser usare un profilo separato.
 
 ## Verifica

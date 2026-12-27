@@ -70,6 +70,7 @@ async function run(result, viaEvents = false) {
       showNotice() {}, toolActivityName: (item) => item, findJobProgressElement: () => null,
       renderJobProgress() {}, renderChatQueue() {}, loadChatList() {},
       loadChatQueue: async () => {}, loadChatBranch: async () => {},
+      loadUsageStatus: async () => {},
     });
     context.rememberJob = (job) => activeJobs.set(job.id, job);
     context.streamChat = async (_formData, _pending, _activity, job) => {

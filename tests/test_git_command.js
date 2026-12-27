@@ -153,6 +153,7 @@ Object.assign(context, createChatCommand({
   jsonRequest: (...args) => context.jsonRequest(...args),
   chooseGitCommitScope: (...args) => context.chooseGitCommitScope(...args),
   loadChatBranch: (...args) => context.loadChatBranch(...args),
+  loadUsageStatus: async () => {},
   showNotice: (...args) => context.showNotice(...args),
   renderChatUsage: () => context.renderChatUsage(),
   setInBureauDirectory() {},

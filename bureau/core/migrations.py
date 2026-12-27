@@ -351,6 +351,16 @@ def migrate_schema_7(connection):
     )
 
 
+def migrate_schema_8(connection):
+    # Claude's Approve mode was replaced by Accept edits. Queued messages keep
+    # their own mode, and an unknown one would run without asking.
+    connection.execute("UPDATE chats SET mode = 'accept_edits' WHERE mode = 'approve'")
+    connection.execute(
+        "UPDATE chat_queue SET request_json = json_set(request_json, '$.mode', 'accept_edits') "
+        "WHERE json_valid(request_json) AND json_extract(request_json, '$.mode') = 'approve'"
+    )
+
+
 def apply_migrations(path: Path, migrations: Sequence[Migration]) -> int:
     initialize_journal(path)
     with closing(connect_db(path)) as db:

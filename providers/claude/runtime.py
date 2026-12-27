@@ -10,6 +10,7 @@ from bureau.core.service_result import (
 )
 from .commands import claude_commands
 from .interactions import ClaudeInteractionTurn
+from .models import claude_context_usage, claude_usage_limits
 
 
 INTERRUPT_RESPONSE_GRACE_SECONDS = 2
@@ -87,6 +88,9 @@ class ClaudeSdkManager:
         self.background_tasks = {}
         self.mcp_active = set()
         self.session_metadata = {}
+        # Last known values, never persisted: context per chat, limits per account.
+        self.context_usage = {}
+        self.usage_limits = None
         self.models = None
         self.commands = []
         self.models_loaded_at = 0
@@ -207,7 +211,7 @@ class ClaudeSdkManager:
     async def execute(self, request, prompt, emit, job_id=None):
         from claude_agent_sdk import ClaudeSDKClient
         from claude_agent_sdk.types import (
-            AssistantMessage, HookEventMessage, ResultMessage, StreamEvent,
+            AssistantMessage, HookEventMessage, RateLimitEvent, ResultMessage, StreamEvent,
             SystemMessage, TaskNotificationMessage, TaskProgressMessage,
             TaskStartedMessage, TaskUpdatedMessage, TextBlock, ThinkingBlock,
             ToolResultBlock, ToolUseBlock, UserMessage, TERMINAL_TASK_STATUSES,
@@ -249,9 +253,10 @@ class ClaudeSdkManager:
                 if job_id:
                     self.background_tasks[job_id] = {}
                 reply_uuid = reply_model = None
-                received_result = False
+                reply, reply_usage = "", {}
+                interrupted_before_result = False
                 files_boundary_pending = True
-                async for message in client.receive_response():
+                async for message in self.receive_messages(client, turn):
                     if turn.failure:
                         if isinstance(turn.failure, Exception):
                             raise turn.failure
@@ -329,6 +334,11 @@ class ClaudeSdkManager:
                             )
                         emit({"type": event_type, "data": hook_data})
                         continue
+                    if isinstance(message, RateLimitEvent):
+                        self.usage_limits = claude_usage_limits(
+                            message.rate_limit_info, time.time(),
+                        ) or self.usage_limits
+                        continue
                     if isinstance(message, SystemMessage):
                         session_id = message.data.get("session_id")
                         if message.subtype == "init" and session_id != request.chat_id:
@@ -399,23 +409,14 @@ class ClaudeSdkManager:
                                     "result": _tool_result_text(block.content),
                                 }})
                     elif isinstance(message, ResultMessage):
-                        received_result = True
+                        interrupted_before_result = job_id in self.interrupt_requested
                         try:
-                            usage = await client.get_context_usage()
-                            current_tokens = usage.get("totalTokens") if isinstance(usage, dict) else None
-                            token_limit = usage.get("maxTokens") if isinstance(usage, dict) else None
-                            if (
-                                isinstance(current_tokens, int)
-                                and not isinstance(current_tokens, bool)
-                                and current_tokens >= 0
-                                and isinstance(token_limit, int)
-                                and not isinstance(token_limit, bool)
-                                and token_limit > 0
-                                and current_tokens <= token_limit
-                            ):
+                            usage = claude_context_usage(await client.get_context_usage())
+                            if usage:
+                                self.context_usage[request.chat_id] = usage
                                 emit({"type": "sdk.context", "context": {
-                                    "current_tokens": current_tokens,
-                                    "token_limit": token_limit,
+                                    "current_tokens": usage["current_tokens"],
+                                    "token_limit": usage["token_limit"],
                                 }})
                         except Exception:
                             self.logger.exception(
@@ -433,11 +434,15 @@ class ClaudeSdkManager:
                                   )})
                         else:
                             await turn.confirm()
-                            emit({"type": "claude.result", "reply": message.result or "",
+                            # A turn that only handles a finished task can end without text.
+                            if message.result:
+                                reply, reply_usage = message.result, message.usage or {}
+                            emit({"type": "claude.result", "reply": reply,
                                   "message_uuid": reply_uuid, "model": reply_model,
                                   "session_cost_usd": message.total_cost_usd,
-                                  "usage": message.usage or {}})
-                if job_id in self.interrupt_requested and not received_result:
+                                  "usage": reply_usage or message.usage or {}})
+                if job_id in self.interrupt_requested and not interrupted_before_result:
+                    # Also when only background subagents were still running.
                     emit({"type": "claude.cancelled"})
             finally:
                 if job_id:
@@ -454,6 +459,19 @@ class ClaudeSdkManager:
                     self.background_tasks.pop(job_id, None)
                 self.active.discard(request.chat_id)
 
+    @staticmethod
+    async def receive_messages(client, turn):
+        """Read until Claude is idle, including the answers to late steers."""
+        read_for = set()
+        while True:
+            async for message in client.receive_response():
+                yield message
+            # A steer sent after the answer ends the read: its own turn comes next.
+            late = set(turn.steers) - read_for
+            if not late or turn.abort_requested:
+                return
+            read_for |= late
+
     async def handle_tool(self, turn, mode, name, data, context):
         try:
             return await self._handle_tool(turn, mode, name, data, context)
@@ -469,7 +487,7 @@ class ClaudeSdkManager:
                 return PermissionResultDeny(
                     message="Stay in plan mode and present the plan as your final response without implementing it."
                 )
-            if mode == "approve":
+            if mode in ("accept_edits", "auto"):
                 if name in {"Read", "Glob", "Grep", "WebSearch", "WebFetch"}:
                     return PermissionResultAllow(updated_input=data)
                 import json
@@ -574,7 +592,9 @@ class ClaudeSdkManager:
         if client is None or task_id not in tasks:
             raise LocalizedRuntimeError("provider.claude.task.unavailable")
         await client.stop_task(task_id)
-        tasks[task_id]["status"] = "stopping"
+        # The terminal message may arrive, and remove the task, before the stop returns.
+        if task_id in tasks:
+            tasks[task_id]["status"] = "stopping"
 
     async def steer_turn(self, job_id, request_id, content):
         turn = self.turns.get(job_id)
