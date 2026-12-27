@@ -1368,6 +1368,26 @@ def claude_settings():
     return response
 
 
+CLAUDE_BROWSER_SETTING = "claude_browser"
+
+
+def claude_browser_enabled(db):
+    return SETTINGS_SERVICE.get(db, CLAUDE_BROWSER_SETTING, "0") == "1"
+
+
+@route("/api/claude/browser", methods=["GET", "PUT"])
+def claude_browser_settings():
+    db = get_db()
+    if request.method == "PUT":
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
+            return localized_api_error("settings.claudeBrowser.invalid", 400)
+        SETTINGS_SERVICE.set(db, CLAUDE_BROWSER_SETTING, "1" if data["enabled"] else "0")
+    response = jsonify({"enabled": claude_browser_enabled(db)})
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 def package_version(package_name):
     return VERSION_SERVICE.package_version(package_name)
 
@@ -2189,6 +2209,7 @@ def create_claude_provider():
         get_db=get_db,
         get_job_id=lambda: None,
         sse=sse, logger=LOGGER, modes=CLAUDE_MODES,
+        browser_enabled=claude_browser_enabled,
         mode_permissions=CHAT_MODE_PERMISSIONS, image_types=IMAGE_TYPES,
         mcp_servers=lambda rows: claude_mcp_servers(rows),
         selected_mcp_servers=lambda db, chat_id: selected_mcp_servers(db, chat_id),

@@ -318,6 +318,12 @@ da un link nella chat (fino a 100 MB), oppure chiedere una notifica push quando
 vuoi tu. Eliminando la chat si eliminano anche i file inviati. Ask e Plan non
 offrono questi strumenti.
 
+Per far usare a Claude Chrome o Edge del computer che ospita Bureau, installa lì
+l’[estensione Claude in Chrome](https://claude.ai/chrome), accedi con lo stesso
+account Claude e attiva **Impostazioni → Provider → Claude nel browser**. È
+disattivato di default: in Agent e Auto, Claude può agire senza chiedere conferma
+sui siti in cui hai già fatto l’accesso.
+
 ### Generare immagini
 
 In modalità Agent usa `/image [low|medium|high] [descrizione]` per chiedere

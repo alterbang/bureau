@@ -65,6 +65,8 @@ def claude_options(request, *, cli_bin):
             )
         else:
             options["mcp_servers"] = dict(request.servers)
+            if request.browser:
+                options["extra_args"]["chrome"] = None
             if request.mode == "auto":
                 options["ask_when_auto_mode_cannot_check"] = True
     return ClaudeAgentOptions(**options)

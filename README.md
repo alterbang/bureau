@@ -308,6 +308,12 @@ in the chat (up to 100 MB), or ask for a push notification at a point of your
 choice. Deleting the chat also deletes the files it sent. Ask and Plan do not
 offer these tools.
 
+To let Claude use Chrome or Edge on the computer running Bureau, install the
+[Claude in Chrome extension](https://claude.ai/chrome) there, sign in with the
+same Claude account, then turn on **Settings → Providers → Claude in the
+browser**. It is off by default: in Agent and Auto, Claude can act on sites
+where you are signed in without asking.
+
 ### Generate images
 
 In Agent mode, use `/image [low|medium|high] [description]` to request an

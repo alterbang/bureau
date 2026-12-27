@@ -47,6 +47,7 @@ import { createMessageRenderer } from "./modules/message-renderer.js";
 import { createMessageActions } from "./modules/message-actions.js";
 import { createChatHistoryRenderer } from "./modules/chat-history.js";
 import { createRewindDialog } from "./modules/rewind-dialog.js";
+import { createClaudeBrowserSettings } from "./modules/claude-browser-settings.js";
 import { createSlashSuggestions } from "./modules/slash-suggestions.js";
 import { createMcpHelpers } from "./modules/mcp-helpers.js";
 import { createChatBusyState, getCurrentChatJob, isChatBusy } from "./modules/chat-busy.js";
@@ -471,6 +472,7 @@ function showSettings(open) {
     settingsView.scrollTop = 0;
     document.getElementById("settingsTitle").focus();
     loadClaudeSettings();
+    loadClaudeBrowserSettings();
     loadCodexSettings();
     loadVersions();
     loadLogSettings();
@@ -532,6 +534,8 @@ initializeDirectlineSettings({ document, window, fetch, readApiResponse });
 const { loadClaudeSettings, loadCodexSettings, loadVersions } = createProviderStatus({
   document, window, fetch, readApiResponse,
 });
+
+const { loadClaudeBrowserSettings } = createClaudeBrowserSettings({ document, window, jsonRequest });
 
 const { isServiceRestarting } = initializeServiceRestart({
   document, window, fetch, readApiResponse, showNotice,

@@ -53,17 +53,15 @@ richiede un virtualenv in formato Unix e aggiornerebbe tutte le dipendenze.
 ## Eseguito dopo la fase 2
 
 Modalità Accept edits e Auto, contesto e limiti d'uso, task e subagent in
-background, invio di file e notifiche, menzioni `@file`. I dettagli sono in
+background, invio di file e notifiche, menzioni `@file`,
+Claude nel browser. I dettagli sono in
 [ARCHITECTURE](../ARCHITECTURE.md#provider-claude).
 
 ## Prossimi passi, nell'ordine deciso
 
-1. **Claude in Chrome:** `--chrome` si collega tramite SDK; le azioni sulle pagine
-   sono da provare. Impostazione disattivata di default: in Agent agirebbe senza
-   conferme sui siti con accesso già effettuato.
-2. **Suggerimento del prossimo prompt** a fine turno.
-3. **Chat in worktree separati.**
-4. **Attività programmate:** voce di primo livello nella barra laterale, sotto
+1. **Suggerimento del prossimo prompt** a fine turno.
+2. **Chat in worktree separati.**
+3. **Attività programmate:** voce di primo livello nella barra laterale, sotto
    Nuova chat e Cerca.
 
 La vista delle modifiche con commenti è esclusa per ora.

@@ -434,6 +434,13 @@
               <table id="providerComparison" aria-labelledby="providerComparisonTitle"></table>
             </div>
           </section>
+          <section class="settings-card" aria-labelledby="claudeBrowserTitle">
+            <h3 id="claudeBrowserTitle" data-i18n="settings.claudeBrowser.title">Claude nel browser</h3>
+            <p data-i18n="settings.claudeBrowser.description">Claude usa Chrome o Edge del computer che ospita Bureau, con i tuoi accessi. In Agent e Auto può agire sui siti senza chiedere conferma. Richiede l'estensione Claude in Chrome.</p>
+            <label><input id="claudeBrowserToggle" type="checkbox" disabled>
+              <span data-i18n="settings.claudeBrowser.enable">Consenti a Claude di usare il browser</span></label>
+            <p id="claudeBrowserStatus" role="status" aria-live="polite"></p>
+          </section>
         </section>
         <section id="guideSettingsPanel" class="themes-settings-panel" role="tabpanel"
                  aria-labelledby="guideSettingsTab" hidden>

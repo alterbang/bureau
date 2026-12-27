@@ -40,7 +40,7 @@ class ClaudeProvider:
         mode_permissions, image_types, mcp_servers, selected_mcp_servers,
         start_chat_job, cleanup_files, working_directory, transient_job_results,
         transient_job_results_lock, valid_session, projects_dir, abort_timeout, run_db,
-        get_request_json,
+        get_request_json, browser_enabled,
     ):
         self._manager = manager
         self.package_version = package_version
@@ -68,6 +68,7 @@ class ClaudeProvider:
         self.abort_timeout = abort_timeout
         self.run_db = run_db
         self.get_request_json = get_request_json
+        self.browser_enabled = browser_enabled
 
     @property
     def manager(self):
@@ -766,6 +767,7 @@ class ClaudeProvider:
             images=tuple(images),
             reasoning_effort=effort,
             turn_settings=json.loads(row["claude_turn_settings"] or "{}"),
+            browser=self.browser_enabled(db),
         )
         prompt = (message or "Analizza i file allegati.") + "".join(text_attachments)
 
@@ -794,6 +796,7 @@ class ClaudeProvider:
                         if row["mode"] != "ask" else ()),
             "reasoning_effort": row["reasoning_effort"],
             "turn_settings": json.loads(row["claude_turn_settings"] or "{}"),
+            "browser": self.browser_enabled(db),
         }
 
     def queued_request(self, chat_id, settings):
@@ -804,6 +807,7 @@ class ClaudeProvider:
             servers=tuple(tuple(server) for server in settings["servers"]),
             reasoning_effort=settings["reasoning_effort"],
             turn_settings=settings["turn_settings"],
+            browser=settings.get("browser", False),
         )
 
     def approve_plan(self, data, db, row, chat_id):
@@ -815,6 +819,7 @@ class ClaudeProvider:
             servers=self.mcp_servers(self.selected_mcp_servers(db, chat_id)),
             reasoning_effort=row["reasoning_effort"],
             turn_settings=json.loads(row["claude_turn_settings"] or "{}"),
+            browser=self.browser_enabled(db),
         )
         prompt = "The plan is approved. Proceed with implementation."
         response, status = self.start_chat_job(

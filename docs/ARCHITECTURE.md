@@ -865,6 +865,11 @@ eliminando la chat si eliminano anche le copie, quindi i link nei fork risultano
 non disponibili. `notify` accoda una push alle iscrizioni attive, al massimo dieci
 per turno. Sostituisce `PushNotification` del CLI, che richiede Remote Control.
 
+L'impostazione `claude_browser`, spenta di default, aggiunge `--chrome` ai turni
+fuori da Ask e Plan: il CLI parla con l'estensione Claude in Chrome del browser
+sull'host di Bureau, anche quando si scrive da un altro dispositivo. In Accept
+edits le azioni chiedono conferma; in Agent e Auto possono passare senza.
+
 `@` nel composer cerca con `GET /api/project-files` i file della directory della
 chat: quelli noti a Git, ignorati esclusi, oppure una visita limitata fuori dai
 repository. Il testo inserito (`@percorso`, tra virgolette se contiene spazi) è la

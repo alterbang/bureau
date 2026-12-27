@@ -17,6 +17,7 @@ class ClaudeChatRequest:
     images: tuple = ()
     reasoning_effort: str | None = None
     turn_settings: dict = field(default_factory=dict)
+    browser: bool = False
 
 
 CLAUDE_REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max")

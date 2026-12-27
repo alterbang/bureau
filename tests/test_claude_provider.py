@@ -1470,6 +1470,26 @@ class ClaudeProviderTests(unittest.TestCase):
         messages = self.backend.read_claude_chat(fork_id)["messages"]
         self.assertEqual(messages[0]["file"], {"name": file["name"], "url": file["url"]})
 
+    def test_browser_is_offered_only_when_enabled_and_outside_ask_and_plan(self):
+        chat_id = self.create_chat()
+        FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
+        headers = {"X-Bureau-Request": "1"}
+
+        def offered(mode, permissions='["all"]'):
+            self.wait_for_job(self.send(chat_id, mode=mode, permissions=permissions)[0])
+            return "chrome" in FakeClient.created[-1].extra_args
+
+        self.assertEqual(self.client.get("/api/claude/browser").json(), {"enabled": False})
+        self.assertFalse(offered("agent"))
+        self.assertEqual(self.client.put(
+            "/api/claude/browser", json={"enabled": "1"}, headers=headers).status_code, 400)
+        self.assertEqual(self.client.put(
+            "/api/claude/browser", json={"enabled": True}, headers=headers).json(),
+            {"enabled": True})
+        self.assertTrue(offered("agent"))
+        self.assertFalse(offered("ask", "[]"))
+        self.assertFalse(offered("plan"))
+
     def test_bureau_tools_are_limited_to_operating_modes(self):
         chat_id = self.create_chat()
         FakeClient.script = [ResultMessage("success", False, chat_id, result="ok")]
