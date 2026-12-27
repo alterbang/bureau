@@ -1006,9 +1006,9 @@ html[data-light="true"] .chat-notice:has(> .is-pending) { --notice-color: var(--
   cursor: pointer;
 }
 .sidebar-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: max-content;
+  justify-content: start;
   gap: 4px;
 }
 .sidebar-actions button {
@@ -2732,15 +2732,23 @@ html[data-light="true"] .msg pre code,
 .badge-start[hidden],
 .chat-column:not(:has(.messages:empty)) .badge-start { display: none; }
 
+/* Overlays the messages, so opening it never resizes the chat. */
 .slash-suggestions {
+  position: absolute;
+  z-index: 1;
+  right: 14px;
+  bottom: 2px;
+  left: 14px;
   display: flex;
   flex-direction: column;
-  max-height: min(390px, 50dvh);
-  margin-bottom: 8px;
+  max-height: min(390px, calc(100% - 6px));
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--accent-border, var(--accent));
   border-radius: 16px;
   background: var(--panel);
+  box-shadow:
+    0 -8px 28px rgba(0, 0, 0, 0.35),
+    0 0 0 3px color-mix(in srgb, var(--accent-border, var(--accent)) 18%, transparent);
 }
 .slash-suggestions[hidden] { display: none; }
 .slash-suggestions button {

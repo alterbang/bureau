@@ -35,17 +35,6 @@
           </svg>
           <span data-i18n="chat.new">Nuova chat</span>
         </button>
-        <button id="settingsBtn" class="new-chat-btn sidebar-icon-btn" type="button"
-                aria-controls="settingsView" aria-expanded="false"
-                aria-label="Impostazioni" title="Impostazioni"
-                data-i18n-attr="aria-label=common.settings;title=common.settings">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="3.2"/>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
-          </svg>
-          <span data-i18n="common.settings">Impostazioni</span>
-        </button>
         <button id="searchBtn" class="new-chat-btn sidebar-icon-btn" type="button"
                 aria-controls="searchView" aria-expanded="false"
                 aria-label="Cerca" title="Cerca"
@@ -56,6 +45,17 @@
             <path d="m20 20-4-4"/>
           </svg>
           <span data-i18n="chat.search.label">Cerca</span>
+        </button>
+        <button id="settingsBtn" class="new-chat-btn sidebar-icon-btn" type="button"
+                aria-controls="settingsView" aria-expanded="false"
+                aria-label="Impostazioni" title="Impostazioni"
+                data-i18n-attr="aria-label=common.settings;title=common.settings">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+          </svg>
+          <span data-i18n="common.settings">Impostazioni</span>
         </button>
       </div>
       <button id="serviceUpdateIndicator" class="new-chat-btn" type="button" hidden
@@ -543,6 +543,7 @@
             <div class="messages-area">
               <main id="messages" class="messages"></main>
               <div id="chatUsage" class="chat-usage-summary" aria-live="polite"></div>
+              <div id="slashSuggestions" class="slash-suggestions" hidden></div>
             </div>
             <div class="composer-dock">
               <button id="badgeStartBtn" class="badge-start" type="button" hidden>
@@ -563,7 +564,6 @@
                 <div id="attachmentPreviews" class="attachment-previews"></div>
                 <input id="attachmentInput" type="file" name="files" multiple hidden>
               </div>
-              <div id="slashSuggestions" class="slash-suggestions" hidden></div>
               <div id="interactionChoices" class="interaction-choices inline-choices" role="group"
                 aria-label="Risposte rapide" hidden
                 data-i18n-attr="aria-label=chat.quick_replies"></div>

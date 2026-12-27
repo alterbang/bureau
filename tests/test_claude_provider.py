@@ -1255,6 +1255,45 @@ class ClaudeProviderTests(unittest.TestCase):
         self.assertEqual(italian[1]["content"], text)
         self.assertEqual(italian[2]["content"], text)
 
+    def test_history_shows_slash_commands_with_their_local_output(self):
+        chat_id = self.create_chat()
+        fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Comandi", 1_700_000_000_000)
+        self.write_session(chat_id, [("u1", "2026-01-01T10:00:00Z")])
+        path = self.projects / "-progetto" / f"{chat_id}.jsonl"
+        with path.open("a", encoding="utf-8") as transcript:
+            for uuid_, content in (
+                ("o1", "<local-command-stdout>\x1b[1mSession\x1b[22m: 64%\nWeek: 15%"
+                       "</local-command-stdout>"),
+                ("o2", "<local-command-stdout></local-command-stdout>"),
+            ):
+                transcript.write(json.dumps({
+                    "uuid": uuid_, "parentUuid": "u1", "type": "system",
+                    "subtype": "local_command", "content": content,
+                    "timestamp": "2026-01-01T10:00:01Z",
+                }) + "\n")
+        quoted = "Cosa vuol dire <command-name>/usage</command-name>?"
+        fake_sdk.messages[chat_id] = [
+            SessionMessage("user", "u1", chat_id, {"content": (
+                "<command-name>/usage</command-name>\n"
+                "   <command-message>usage</command-message>\n"
+                "   <command-args></command-args>")}),
+            SessionMessage("user", "u2", chat_id, {"content": (
+                "<command-message>code-review</command-message>\n"
+                "<command-name>/code-review</command-name>\n"
+                "<command-args>high\nsolo auth</command-args>")}),
+            SessionMessage("user", "u3", chat_id, {"content":
+                "<local-command-stderr>Errore</local-command-stderr>"}),
+            SessionMessage("user", "u4", chat_id, {"content": quoted}),
+        ]
+
+        messages = self.client.get(f"/api/chats/{chat_id}").json()
+        self.assertEqual([(item["role"], item["content"]) for item in messages], [
+            ("user", "/usage"), ("bot", "Session: 64%\nWeek: 15%"),
+            ("user", "/code-review high\nsolo auth"), ("bot", "Errore"),
+            ("user", quoted),
+        ])
+        self.assertEqual(messages[1]["ts"], "2026-01-01T10:00:01Z")
+
     def test_history_groups_subagent_messages_with_parent_tool(self):
         chat_id = self.create_chat()
         fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Subagent", 1_700_000_000_000)
