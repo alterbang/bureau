@@ -876,7 +876,10 @@ nella cronologia riaperta.
 Lo stato MCP live usa un client temporaneo che riprende la sessione; attivazione,
 disattivazione e riconnessione modificano solo quella sessione, non la
 configurazione MCP salvata in Bureau. Le operazioni sono disponibili a chat
-inattiva e con una sessione Claude già creata. I limiti per turno (`max_budget_usd`,
+inattiva e con una sessione Claude già creata. La CLI aggiunge record di servizio
+al transcript a ogni ripresa, anche senza prompt: lo stato si carica quindi
+all'apertura delle Impostazioni e non della chat, e la data dell'ultimo messaggio
+viene dai record `user` e `assistant`, non dalla data del file. I limiti per turno (`max_budget_usd`,
 `max_turns`, `fallback_model`, `add_dirs`) sono salvati per chat e inviati alle
 opzioni SDK a ogni turno.
 

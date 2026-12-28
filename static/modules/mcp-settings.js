@@ -155,10 +155,12 @@ function renderLiveControls(row, chatId, serverName) {
 
 async function loadMcpStatus(chatId) {
   const requestId = ++state.mcpLiveRequest;
-  state.mcpLiveLoading = true;
+  const supported = Boolean(chatId && providerSupports(state.currentChatProvider, "live_mcp"));
+  state.mcpLiveLoading = supported;
   state.mcpLiveError = null;
   state.mcpLiveStatus = new Map();
   renderMcpServers();
+  if (!supported) return;
   try {
     const data = await jsonRequest(`/api/chats/${chatId}/mcp-status`, "GET");
     if (requestId !== state.mcpLiveRequest || chatId !== state.currentChatId) return;

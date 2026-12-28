@@ -5,6 +5,12 @@ All notable user-facing changes to Bureau are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Opening an old Claude chat no longer moves it to the top of the list as if it were recent.
+
 ## [0.8.7] - 2026-12-27
 
 **Prompts on a schedule, chats in their own worktree.** Bureau can now run a

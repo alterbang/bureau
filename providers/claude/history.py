@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 
 from bureau.services.shared_files import FILE_URL
@@ -69,6 +70,50 @@ def session_directory(info, session_file):
     except OSError:
         return None
     return None
+
+
+def _lines_from_end(path, block_size=65536):
+    """Yield the lines of a file from the last one, without loading it whole."""
+    with path.open("rb") as file:
+        position = file.seek(0, os.SEEK_END)
+        pending = []
+        while position:
+            size = min(block_size, position)
+            position -= size
+            file.seek(position)
+            first, *lines = file.read(size).split(b"\n")
+            if lines:
+                lines[-1] += b"".join(reversed(pending))
+                yield from reversed(lines)
+                pending = []
+            pending.append(first)
+        yield b"".join(reversed(pending))
+
+
+def last_message_at(info, session_file):
+    """Return when the last message was written.
+
+    The CLI appends bookkeeping records whenever it resumes a session, even
+    without a prompt, so the file time is only a fallback.
+    """
+    path = session_file(info.session_id)
+    if path is not None:
+        try:
+            for line in _lines_from_end(path):
+                if b'"timestamp"' not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                    if not isinstance(entry, dict) or entry.get("type") not in ("user", "assistant"):
+                        continue
+                    moment = datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00"))
+                except (AttributeError, KeyError, ValueError):
+                    continue
+                if moment.tzinfo is not None:
+                    return claude_iso_from_ms(moment.timestamp() * 1000)
+        except OSError:
+            pass
+    return claude_iso_from_ms(info.last_modified)
 
 
 def read_chat(chat_id, session_file, *, translate, logger, shared_files):
@@ -200,7 +245,7 @@ def read_chat(chat_id, session_file, *, translate, logger, shared_files):
         "id": chat_id,
         "title": claude_session_title(info),
         "created_at": created_at,
-        "last_message_at": claude_iso_from_ms(info.last_modified) or created_at,
+        "last_message_at": last_message_at(info, session_file) or created_at,
         "cwd": directory,
         "messages": messages,
         "first_model": next((message["model"] for message in messages
@@ -220,7 +265,7 @@ def native_sessions(valid_session, session_file):
             "id": info.session_id,
             "title": claude_session_title(info),
             "created_at": created_at,
-            "last_message_at": claude_iso_from_ms(info.last_modified) or created_at,
+            "last_message_at": last_message_at(info, session_file) or created_at,
             "cwd": session_directory(info, session_file),
         })
     return sessions

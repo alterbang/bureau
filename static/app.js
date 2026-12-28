@@ -503,6 +503,7 @@ function showSettings(open) {
     loadGithubSettings();
     loadChatTransferSettings();
     loadProviderSettings();
+    void loadMcpStatus(currentChatId);
     syncPushNotificationSettings();
   } else {
     input.focus();
@@ -1160,7 +1161,6 @@ async function openChat(chatId, refresh = false) {
   currentChatProvider = provider;
   sessionStorage.setItem("copilot-current-chat", chatId);
   setProviderControls(currentChatProvider);
-  void loadMcpStatus(chatId);
   void loadUsageStatus(chatId);
   void loadClaudeTurnSettings(chatId);
   if (providerSupports(provider, "permissions")) {

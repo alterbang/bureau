@@ -198,4 +198,23 @@ await mcpConfigList.children[1].children[3].listeners.click();
 assert.equal(requests[2][0], "/api/chats/chat/mcp-servers/local/reconnect");
 assert.equal(requests[2][1], "POST");
 assert.equal(context.mcpServers[0].enabled, false);
+
+// Only providers with live MCP are asked for a status; the previous one is dropped.
+requests.length = 0;
+await settings.loadMcpStatus("chat");
+assert.deepEqual(requests.map((args) => args[0]), ["/api/chats/chat/mcp-status"]);
+assert.equal(context.mcpLiveStatus.size, 2);
+context.currentChatProvider = "copilot";
+await settings.loadMcpStatus("chat");
+context.currentChatProvider = "claude";
+await settings.loadMcpStatus(null);
+assert.equal(requests.length, 1);
+assert.equal(context.mcpLiveStatus.size, 0);
+assert.equal(context.mcpLiveLoading, false);
+
+// Reading the status resumes the session: opening a chat must not do it.
+const appSource = require("node:fs").readFileSync("static/app.js", "utf8");
+const bodyOf = (start) => appSource.slice(appSource.indexOf(start)).split(/\r?\n}\r?\n/)[0];
+assert.doesNotMatch(bodyOf("async function openChat("), /loadMcpStatus/);
+assert.match(bodyOf("function showSettings("), /loadMcpStatus\(currentChatId\)/);
 })().catch((error) => { console.error(error); process.exitCode = 1; });

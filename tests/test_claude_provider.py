@@ -1702,6 +1702,28 @@ class ClaudeProviderTests(unittest.TestCase):
             self.assertIsNone(self.backend.get_db().execute(
                 "SELECT 1 FROM chats WHERE id = ?", (chat_id,)).fetchone())
 
+    def test_last_message_date_ignores_records_added_by_resuming(self):
+        project = self.projects / "project-key"
+        project.mkdir(parents=True, exist_ok=True)
+        message = {"type": "assistant", "timestamp": "2023-11-01T10:00:00.000Z"}
+        # Larger than a block, so the message is not in the last one read.
+        service = [{"type": "cost-state", "data": "x" * 70_000},
+                   {"type": "system", "timestamp": "2023-11-05T10:00:00.000Z"}]
+        expected = {}
+        for entries, date in (([message, *service], "2023-11-01T10:00:00.000Z"),
+                              (service, "2023-11-14T22:13:20.000Z")):
+            chat_id = str(uuid.uuid4())
+            expected[chat_id] = date
+            fake_sdk.sessions[chat_id] = SessionInfo(
+                chat_id, "Vecchia", 1_700_000_000_000, cwd="/tmp")
+            (project / f"{chat_id}.jsonl").write_text(
+                "".join(json.dumps(entry) + "\n" for entry in entries), encoding="utf-8")
+        with patch.object(self.backend, "native_sessions", return_value=[]):
+            chats = {item["id"]: item for item in self.client.get("/api/chats").json()}
+        for chat_id, date in expected.items():
+            self.assertEqual(chats[chat_id]["last_message_at"], date)
+            self.assertEqual(self.backend.read_claude_chat(chat_id)["last_message_at"], date)
+
     def test_directory_is_read_from_transcript_when_sdk_misses_it(self):
         chat_id = str(uuid.uuid4())
         fake_sdk.sessions[chat_id] = SessionInfo(chat_id, "Immagine", 1_700_000_000_000)
