@@ -1918,6 +1918,17 @@ html[data-light="true"] .chat-usage-summary > .chat-context[data-nearly-full] { 
   font: inherit;
   cursor: pointer;
 }
+.chat-branch-action {
+  border: 0;
+  padding: 4px 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-branch-action:hover { color: var(--accent); }
+.chat-branch-action:focus-visible,
 .chat-usage-summary > button:focus-visible {
   outline: 1px solid var(--accent-border, var(--accent));
   outline-offset: 2px;

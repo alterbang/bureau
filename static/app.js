@@ -49,7 +49,6 @@ import { createChatHistoryRenderer } from "./modules/chat-history.js";
 import { createRewindDialog } from "./modules/rewind-dialog.js";
 import { createClaudeToggleSetting } from "./modules/claude-toggle-settings.js";
 import { createScheduledTasks } from "./modules/scheduled-tasks.js";
-import { createWorktreeStart } from "./modules/worktree-start.js";
 import { createPromptSuggestion } from "./modules/prompt-suggestion.js";
 import { createSlashSuggestions } from "./modules/slash-suggestions.js";
 import { createMcpHelpers } from "./modules/mcp-helpers.js";
@@ -270,7 +269,7 @@ function clearBranchNotice() {
 function setInBureauDirectory(chatId, value) {
   chatsInBureauDirectory.set(chatId, value);
   updateChatBusyState();
-  void refreshWorktreeStart();
+  void loadChatBranch(chatId);
 }
 
 function syncChatFeatures() {
@@ -696,7 +695,6 @@ async function createNewChat(provider, mode, cwd = null, worktree = false) {
     chatProviders.set(data.chat_id, provider);
     chatCwdNames.set(data.chat_id, directoryName(data.cwd));
     chatsInBureauDirectory.set(data.chat_id, data.in_bureau);
-    void refreshWorktreeStart();
     if (currentChatId) clearTransientClaudeUsage(currentChatId);
     currentChatId = null;
     renderChatHeaderTitle();
@@ -720,6 +718,9 @@ async function createNewChat(provider, mode, cwd = null, worktree = false) {
     await loadChatList();
     syncChatFeatures();
     showNotice("");
+    if (pendingChatId === data.chat_id && providerSupports(provider, "working_directory")) {
+      void loadChatBranch(data.chat_id);
+    }
     return true;
   } catch (error) {
     showNotice(error.message);
@@ -848,7 +849,7 @@ const { renderChatUsage, renderChatQueue, loadUsageStatus } = createChatStatus({
   renderInspector: () => renderInspector(), jsonRequest,
   loadChatQueue: (...args) => loadChatQueue(...args),
   loadChatList: (...args) => loadChatList(...args), showNotice, chatProviders, providerSupports,
-  beginSuggestionSync: (...args) => beginSuggestionSync(...args),
+  beginSuggestionSync: (...args) => beginSuggestionSync(...args), startWorktreeChat,
 });
 
 async function loadChatBranch(chatId) {
@@ -860,14 +861,14 @@ async function loadChatBranch(chatId) {
       command: "/git branch",
       chat_id: chatId,
     });
-    if (currentChatId !== chatId) return;
+    if ((currentChatId || pendingChatId) !== chatId) return;
     clearBranchNotice();
     chatBranches.set(chatId, result.branch || null);
     chatBranchDirty.set(chatId, result.dirty === true);
     chatCwdNames.set(chatId, result.cwd_name || null);
     renderChatUsage();
   } catch (error) {
-    if (currentChatId === chatId) {
+    if ((currentChatId || pendingChatId) === chatId) {
       chatBranches.delete(chatId);
       chatBranchDirty.delete(chatId);
       chatCwdNames.delete(chatId);
@@ -1371,15 +1372,17 @@ function isCurrentChatBusy() {
   return isChatBusy(activeJobs, currentChatId || pendingChatId);
 }
 
-const { renderWorktreeStart, refreshWorktreeStart } = createWorktreeStart({
-  button: document.getElementById("worktreeStartBtn"), jsonRequest, showNotice,
-  getPendingChatId: () => pendingChatId,
-  isAllowed: () => !currentChatId && !sendBtn.disabled && !isCurrentChatBusy()
-    && providerSupports(pendingChatProvider, "working_directory"),
-  startWorktreeChat: () => createNewChat(
-    pendingChatProvider, permissionModeSelects[0].value, null, true,
-  ),
-});
+let worktreeStarting = false;
+async function startWorktreeChat() {
+  // Creating a checkout takes time: a second request would leave an extra one.
+  if (worktreeStarting) return false;
+  worktreeStarting = true;
+  try {
+    return await createNewChat(activeChatProvider(), permissionModeSelects[0].value, null, true);
+  } finally {
+    worktreeStarting = false;
+  }
+}
 
 const { renderPromptSuggestion, setPromptSuggestion, beginSuggestionSync } = createPromptSuggestion({
   document, sessionStorage, input, container: document.getElementById("promptSuggestion"),
@@ -1400,7 +1403,6 @@ const { updateChatBusyState: renderChatBusyState } = createChatBusyState({
 
 function updateChatBusyState() {
   renderChatBusyState();
-  renderWorktreeStart();
   renderPromptSuggestion();
 }
 
@@ -1594,7 +1596,7 @@ const { submitChat } = createChatSubmit({
   updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement,
   sendCommand, hasPendingRelease, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList,
   rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage,
-  attachPlanActions, openChat, updateSlashSuggestions,
+  attachPlanActions, openChat, updateSlashSuggestions, startWorktreeChat,
 });
 form.addEventListener("submit", submitChat);
 badgeStartBtn.addEventListener("click", () => {
@@ -1669,7 +1671,6 @@ async function initializeProviderUi() {
     await loadProviderCatalog();
     await loadProviderSettings();
     initializeJobEventStream();
-    void refreshWorktreeStart();
     await restoreChat();
     const provider = activeChatProvider();
     setProviderControls(provider);

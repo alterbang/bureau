@@ -41,7 +41,7 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
       ...(providerSupports(provider, "git_commands") ? [command("/git", "chat.commands.git")] : []),
       ...(providerSupports(provider, "image_generation") ? [command("/image ", "chat.commands.image")] : []),
       ...(providerSupports(provider, "working_directory")
-        ? [command("/cwd", "chat.commands.cwd"), command("/badge", "chat.commands.badge"), command("/bureau", "chat.commands.badge")] : []),
+        ? [command("/cwd", "chat.commands.cwd"), command("/worktree", "chat.worktree.start"), command("/badge", "chat.commands.badge"), command("/bureau", "chat.commands.badge")] : []),
       command("/autoname", "chat.commands.autoname"),
       command("/help", "chat.commands.help"),
     ];

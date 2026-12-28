@@ -12,8 +12,9 @@ provider's limits or credits.
 
 ## Work in a separate worktree
 
-In a new chat inside a Git repository, select **Use a separate worktree** before
-the first message to work on a separate copy with its own `bureau/…` branch.
+In a chat inside a Git repository, type `/worktree`, or select the branch name
+below the composer and then **New chat in a separate worktree**. Bureau opens a
+new chat on a separate copy of the project with its own `bureau/…` branch.
 It starts from the last commit: uncommitted changes and ignored files, such as
 `.env` or `node_modules`, are not copied. The chat stays under the original
 project folder. Deleting the chat removes the worktree, unless it has uncommitted

@@ -117,6 +117,28 @@ async function run(result, viaEvents = false) {
     updateChatBusyState() {}, autoResize() {},
     addMessage: (text, role) => revisionMessages.push({ text, role }),
   };
+  const worktree = async (text, { created = true, job = null } = {}) => {
+    const calls = [];
+    const state = {
+      currentChatId: "chat-1", chatProviders: new Map([["chat-1", "cli"]]),
+      providerAvailability: { cli: true }, attachedFiles: [], input: { value: text },
+      window: { bureauI18n: { t: (key) => key } }, providerSupports: () => true,
+      showNotice: (message) => calls.push(message), currentChatJob: () => job,
+      hasPendingRelease: () => false, isCurrentChatBusy: () => Boolean(job),
+      submitInteractionDecision: async () => { calls.push("answer"); },
+      startWorktreeChat: async () => { calls.push("start"); return created; },
+      autoResize() {}, updateSlashSuggestions() {},
+    };
+    await createChatSubmit({ ...state, state }).submitChat({ preventDefault() {} });
+    return [calls, state.input.value];
+  };
+  const running = { runner: "sdk", abort_state: "none", interactions: [] };
+  assert.deepEqual(await worktree("/worktree"), [["start"], ""]);
+  assert.deepEqual(await worktree("/worktree", { job: running }), [["start"], ""]);
+  assert.deepEqual(await worktree("/worktree", { created: false }), [["start"], "/worktree"]);
+  assert.deepEqual(await worktree("/worktree x"), [["chat.worktree.syntax"], "/worktree x"]);
+  const asking = { ...running, interactions: [{ status: "pending", payload: { allow_freeform: true } }] };
+  assert.deepEqual((await worktree("/worktree", { job: asking }))[0], ["answer"]);
   const revisionSubmit = createChatSubmit({ ...revisionContext, state: revisionContext });
   const revision = revisionSubmit.submitChat({ preventDefault() {} });
   assert.deepEqual(revisions, ["Make it shorter"]);

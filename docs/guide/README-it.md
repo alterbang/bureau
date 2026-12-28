@@ -355,8 +355,9 @@ provider.
 
 ### Lavorare in un worktree separato
 
-In una nuova chat dentro un repository Git, scegli **Usa un worktree separato**
-prima del primo messaggio per lavorare su una copia a parte, con un proprio branch
+In una chat dentro un repository Git, scrivi `/worktree`, oppure premi il nome del
+branch sotto il composer e poi **Nuova chat in un worktree separato**. Bureau apre
+una nuova chat su una copia a parte del progetto, con un proprio branch
 `bureau/…`. Si parte dall’ultimo commit: le modifiche non salvate in un commit e i
 file ignorati, come `.env` o `node_modules`, non vengono copiati. La chat resta
 sotto la cartella del progetto originale. Eliminando la chat si rimuove il

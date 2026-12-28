@@ -14,6 +14,8 @@ class Element {
   replaceChildren(...children) { this.children = children; }
   append(...children) { this.children.push(...children); }
   querySelector() { return null; }
+  matches() { return false; }
+  hidePopover() { this.closed = true; }
   insertBefore(child, reference) {
     const index = reference ? this.children.indexOf(reference) : -1;
     if (index < 0) this.children.push(child); else this.children.splice(index, 0, child);
@@ -97,7 +99,7 @@ function suggestionsFor(value) {
 }
 
 assert.deepEqual(suggestionsFor("/"), [
-  "/git", "/cwd", "/badge", "/bureau", "/autoname", "/help",
+  "/git", "/cwd", "/worktree", "/badge", "/bureau", "/autoname", "/help",
 ]);
 context.pendingChatProvider = "studio";
 assert.deepEqual(suggestionsFor("/"), ["/autoname", "/help"]);
@@ -118,13 +120,16 @@ assert.deepEqual(suggestionNames(slashSuggestions), [
 // Le chat Claude non propongono i comandi esclusivi Copilot.
 context.pendingChatProvider = "claude";
 assert.deepEqual(suggestionsFor("/"), [
-  "/git", "/cwd", "/badge", "/bureau", "/autoname", "/help",
+  "/git", "/cwd", "/worktree", "/badge", "/bureau", "/autoname", "/help",
 ]);
 assert.deepEqual(suggestionsFor("/copy"), []);
 context.pendingChatProvider = "cli";
 
+context.chatUsageEl.parentElement = new Element();
+let worktreeChats = 0;
 Object.assign(context, createChatStatus({
   ...context,
+  startWorktreeChat: async () => { worktreeChats += 1; },
   getCurrentChatId: () => context.currentChatId,
   getPendingChatId: () => context.pendingChatId,
   renderInspector() {},
@@ -134,13 +139,22 @@ context.chatBranches.set("chat", "main");
 context.chatBranchDirty.set("chat", true);
 context.renderChatUsage();
 let branchLabel = context.chatUsageEl.children.find((item) => item.className === "chat-branch");
-assert.equal(branchLabel.children[0].children[0].href, "#branchGlyph");
 assert.equal(branchLabel.children[1].textContent, "main*");
 assert.match(branchLabel.title, /modifiche non committate/);
 context.chatBranchDirty.set("chat", false);
 context.renderChatUsage();
 branchLabel = context.chatUsageEl.children.find((item) => item.className === "chat-branch");
 assert.equal(branchLabel.children[1].textContent, "main");
+const branchPanel = branchLabel.popoverTargetElement;
+assert.equal(context.chatUsageEl.parentElement.children[0], branchPanel);
+branchPanel.children[0].listeners.click();
+assert.deepEqual([worktreeChats, branchPanel.closed], [1, true]);
+// Anche una chat non ancora avviata mostra il proprio branch.
+context.currentChatId = null;
+context.chatBranches.set("pending", "bureau/chat-1");
+context.renderChatUsage();
+branchLabel = context.chatUsageEl.children.find((item) => item.className === "chat-branch");
+assert.equal(branchLabel.children[1].textContent, "bureau/chat-1");
 
 const notices = [];
 const copies = [];

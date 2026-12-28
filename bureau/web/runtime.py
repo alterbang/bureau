@@ -3910,14 +3910,6 @@ def command():
     response = jsonify(result)
     return response if status == 200 else (response, status)
 
-@route("/api/worktree", methods=["GET"])
-def worktree_availability():
-    chat_id = request.args.get("chat_id")
-    if chat_id and not valid_session_id(chat_id):
-        return localized_api_error("command.invalidSelectedChat", 400)
-    directory = chat_working_directory(get_db(), chat_id) if chat_id else str(Path.cwd())
-    return jsonify({"available": WORKTREES.available(directory)})
-
 
 @route("/api/new-chat", methods=["POST"])
 def new_chat():

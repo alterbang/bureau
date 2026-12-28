@@ -40,14 +40,6 @@ class WorktreeService:
             raise WorktreeError("worktree.gitFailed", {"error": result.stderr.strip()})
         return result.stdout.strip()
 
-    def available(self, directory):
-        """A worktree needs a repository with at least one commit."""
-        try:
-            self._git(directory, "rev-parse", "--verify", "HEAD^{commit}")
-        except WorktreeError:
-            return False
-        return True
-
     def create(self, db, directory):
         """Create a worktree at the directory's HEAD; returns the equivalent directory in it."""
         self.prune(db)

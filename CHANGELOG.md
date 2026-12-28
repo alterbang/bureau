@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Folder, branch and usage move to a line below the composer, hidden on phones while the
   keyboard is open. A circle fills up with Claude's context use and turns orange from 80%.
+- Separate worktrees start from `/worktree` or from the branch name below the composer, no longer
+  from a button in every new chat.
 - On phones the composer has narrower margins and sits closer to the keyboard.
 - Claude's plan limits move from the chat to **Settings → Providers → Statistics**.
 

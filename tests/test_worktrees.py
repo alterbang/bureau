@@ -50,8 +50,6 @@ class WorktreeTests(unittest.TestCase):
         return self.git("branch", "--format=%(refname:short)").splitlines()
 
     def test_repository_without_commits_is_refused(self):
-        self.assertFalse(self.backend.WORKTREES.available(str(self.repository)))
-        self.assertFalse(self.backend.WORKTREES.available(str(self.repository.parent)))
         response = self.create()
         self.assertEqual(response.status_code, 409)
         self.assertIn("error", response.json())

@@ -1,9 +1,13 @@
+const FOLDER_ICON = "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
+const BRANCH_ICON = "M3.5 5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M3.5 19a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"
+  + "M15.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M6 7.5v9M18 10.5c0 4-12 2-12 6";
+
 export function createChatStatus({
   document, window, chatUsageEl, messagesEl, chatCwdNames, chatBranches,
   chatBranchDirty, chatUsages, chatContexts, chatQueues, formatChatUsage,
   getCurrentChatId, getPendingChatId, renderInspector, jsonRequest,
   loadChatQueue, loadChatList, showNotice, chatProviders, providerSupports,
-  beginSuggestionSync = () => () => {},
+  beginSuggestionSync = () => () => {}, startWorktreeChat,
 }) {
 const usagePanels = new Map();
 let renderedUsage;
@@ -26,13 +30,13 @@ async function loadUsageStatus(chatId) {
 }
 
 // Panels outlive their triggers, so a refresh does not close an open one.
-function usageDetailButton(kind, label, rows) {
+function popoverButton(kind, label, role, content) {
   let panel = usagePanels.get(kind);
   if (!panel) {
     panel = document.createElement("div");
     panel.className = "msg-metadata-popover";
     panel.setAttribute("popover", "auto");
-    panel.setAttribute("role", "note");
+    panel.setAttribute("role", role);
     panel.addEventListener("toggle", (event) => {
       const open = event.newState === "open";
       const trigger = chatUsageEl.querySelector(`.chat-${kind}`);
@@ -46,15 +50,7 @@ function usageDetailButton(kind, label, rows) {
     chatUsageEl.parentElement.append(panel);
     usagePanels.set(kind, panel);
   }
-  panel.replaceChildren(...rows.map(([name, value]) => {
-    const row = document.createElement("div");
-    const title = document.createElement("strong");
-    const detail = document.createElement("span");
-    title.textContent = `${name}: `;
-    detail.textContent = value;
-    row.append(title, detail);
-    return row;
-  }));
+  panel.replaceChildren(...content);
   const button = document.createElement("button");
   button.type = "button";
   button.className = `chat-${kind}`;
@@ -64,20 +60,39 @@ function usageDetailButton(kind, label, rows) {
   return button;
 }
 
-function labelWithIcon(className, tag, attributes, text) {
-  const element = document.createElement("span");
-  element.className = className;
+function detailRow([name, value]) {
+  const row = document.createElement("div");
+  const title = document.createElement("strong");
+  const detail = document.createElement("span");
+  title.textContent = `${name}: `;
+  detail.textContent = value;
+  row.append(title, detail);
+  return row;
+}
+
+function branchButton(label) {
+  const action = document.createElement("button");
+  action.type = "button";
+  action.className = "chat-branch-action";
+  action.textContent = window.bureauI18n.t("chat.worktree.start");
+  action.addEventListener("click", () => {
+    usagePanels.get("branch").hidePopover();
+    void startWorktreeChat();
+  });
+  return popoverButton("branch", label, "group", [action]);
+}
+
+function addIconLabel(element, path, text) {
   const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   icon.setAttribute("class", "chat-status-icon");
   icon.setAttribute("viewBox", "0 0 24 24");
   icon.setAttribute("aria-hidden", "true");
-  const glyph = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [name, value] of Object.entries(attributes)) glyph.setAttribute(name, value);
+  const glyph = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  glyph.setAttribute("d", path);
   icon.append(glyph);
   const label = document.createElement("span");
   label.textContent = text;
   element.append(icon, label);
-  return element;
 }
 
 function renderChatUsage() {
@@ -87,8 +102,8 @@ function renderChatUsage() {
   const chatId = currentChatId || pendingChatId;
   // Unchanged content keeps its elements, and with them the keyboard focus.
   const signature = JSON.stringify([
-    chatId, currentChatId, chatCwdNames.get(chatId), chatBranches.get(currentChatId),
-    chatBranchDirty.get(currentChatId), chatUsages.get(currentChatId),
+    chatId, currentChatId, chatCwdNames.get(chatId), chatBranches.get(chatId),
+    chatBranchDirty.get(chatId), chatUsages.get(currentChatId),
     chatContexts.get(currentChatId),
   ]);
   if (signature === renderedUsage) {
@@ -102,24 +117,24 @@ function renderChatUsage() {
   }
   const cwdName = chatCwdNames.get(chatId);
   if (cwdName) {
-    const cwdEl = labelWithIcon("chat-cwd-name", "path", {
-      d: "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
-    }, cwdName);
+    const cwdEl = document.createElement("span");
+    cwdEl.className = "chat-cwd-name";
+    addIconLabel(cwdEl, FOLDER_ICON, cwdName);
     cwdEl.title = window.bureauI18n.t("inspector.cwd.title", {
       directory: cwdName,
     });
     chatUsageEl.append(cwdEl);
   }
-  const branch = chatBranches.get(currentChatId);
+  const branch = chatBranches.get(chatId);
   if (branch) {
-    const dirty = chatBranchDirty.get(currentChatId) === true;
-    const branchEl = labelWithIcon(
-      "chat-branch", "use", { href: "#branchGlyph" }, `${branch}${dirty ? "*" : ""}`,
-    );
-    branchEl.title = window.bureauI18n.t(
+    const dirty = chatBranchDirty.get(chatId) === true;
+    const title = window.bureauI18n.t(
       dirty ? "inspector.git.branchDirty" : "inspector.git.branch",
       { branch },
     );
+    const branchEl = branchButton(title);
+    addIconLabel(branchEl, BRANCH_ICON, `${branch}${dirty ? "*" : ""}`);
+    branchEl.title = title;
     chatUsageEl.append(branchEl);
   }
   const usage = formatChatUsage(chatUsages.get(currentChatId), true);
@@ -144,8 +159,8 @@ function renderChatUsage() {
     fillEl.style.backgroundImage = `conic-gradient(var(--context-fill, var(--accent)) ${usedPercent}%, var(--border) 0)`;
     let contextEl;
     if (context.categories?.length) {
-      contextEl = usageDetailButton("context", `${window.bureauI18n.t("usage.context.aria")}: ${contextText}`,
-        context.categories.map((item) => [item.name, formatTokens(item.tokens)]));
+      contextEl = popoverButton("context", `${window.bureauI18n.t("usage.context.aria")}: ${contextText}`, "note",
+        context.categories.map((item) => detailRow([item.name, formatTokens(item.tokens)])));
     } else {
       contextEl = document.createElement("span");
       contextEl.className = "chat-context";

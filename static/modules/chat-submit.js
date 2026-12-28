@@ -1,4 +1,4 @@
-export function createChatSubmit({ state, window, document, sessionStorage, FormData = globalThis.FormData, input, modelSelect, reasoningSelect, permissionModeSelects, attachmentPicker, attachmentBtn, messagesEl, chatProviders, chatModels, chatAutoTiers, chatReasoningEfforts, chatUsages, chatPlans, showNotice, currentChatJob, submitInteractionDecision, submitGuidance, isCurrentChatBusy, ensureCwdChat, isDirectoryPickerCommand, openDirectoryPicker, modelForSelection, autoTiersAvailable, tierForSelection, reasoningControlsAvailable, selectedPermissions, canUseMcpMentions, extractMcpMentions, providerSupports, selectedMcpServerIds, renderMcpServers, updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement, sendCommand, hasPendingRelease = () => false, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList, rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage, attachPlanActions, openChat, updateSlashSuggestions }) {
+export function createChatSubmit({ state, window, document, sessionStorage, FormData = globalThis.FormData, input, modelSelect, reasoningSelect, permissionModeSelects, attachmentPicker, attachmentBtn, messagesEl, chatProviders, chatModels, chatAutoTiers, chatReasoningEfforts, chatUsages, chatPlans, showNotice, currentChatJob, submitInteractionDecision, submitGuidance, isCurrentChatBusy, ensureCwdChat, isDirectoryPickerCommand, openDirectoryPicker, modelForSelection, autoTiersAvailable, tierForSelection, reasoningControlsAvailable, selectedPermissions, canUseMcpMentions, extractMcpMentions, providerSupports, selectedMcpServerIds, renderMcpServers, updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement, sendCommand, hasPendingRelease = () => false, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList, rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage, attachPlanActions, openChat, updateSlashSuggestions, startWorktreeChat }) {
   async function submitChat(e) {
     e.preventDefault();
     const selectedProvider = state.currentChatId
@@ -14,6 +14,18 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
     const text = input.value.trim();
     const imageCommand = /^\/image(?:\s|$)/i.test(text);
     const activeJob = currentChatJob();
+    // Also while the agent works: the new chat does not touch its files.
+    if (/^\/worktree(?:\s|$)/i.test(text) && providerSupports(selectedProvider, "working_directory")
+      && !activeJob?.interactions?.some((item) => item.status === "pending")) {
+      if (/\s/.test(text) || state.attachedFiles.length) {
+        showNotice(window.bureauI18n.t("chat.worktree.syntax"));
+      } else if (await startWorktreeChat() && input.value.trim() === text) {
+        input.value = "";
+        autoResize();
+        updateSlashSuggestions();
+      }
+      return;
+    }
     if (activeJob && hasPendingRelease()) {
       showNotice(window.bureauI18n.t("command.git.releaseJobBusy"));
       return;

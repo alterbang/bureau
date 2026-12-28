@@ -70,7 +70,7 @@ function type(value) {
 // Bureau comes first; the provider tab is capped until expanded.
 type("/");
 assert.equal(activeTab(), 0);
-assert.deepEqual(names(), ["/git", "/cwd", "/badge", "/bureau", "/autoname", "/help"]);
+assert.deepEqual(names(), ["/git", "/cwd", "/worktree", "/badge", "/bureau", "/autoname", "/help"]);
 tabs()[1].listeners.click();
 assert.equal(activeTab(), 1);
 assert.equal(rows().length, 6);
@@ -89,7 +89,7 @@ type("/re");
 assert.equal(activeTab(), 1);
 assert.deepEqual(names(), ["/review-pr", "/code-review"]);
 tabs()[0].listeners.click();
-assert.deepEqual(names(), ["/bureau"]);
+assert.deepEqual(names(), ["/worktree", "/bureau"]);
 type("/comp");
 assert.deepEqual(names(), ["/compact"]);
 assert.equal(tabs()[0].disabled, true);
@@ -153,7 +153,7 @@ mobile = true;
 type("/");
 tabs()[0].listeners.click();
 assert.equal(rows().length, 4);
-assert.equal(more().textContent, "chat.commands.more:2");
+assert.equal(more().textContent, "chat.commands.more:3");
 
 // Commands reported by the chat replace the provider catalog.
 chatCommands = [{ name: "/project-skill", description: "" }, { name: "invalid" }];
