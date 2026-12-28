@@ -64,6 +64,22 @@ function usageDetailButton(kind, label, rows) {
   return button;
 }
 
+function labelWithIcon(className, tag, attributes, text) {
+  const element = document.createElement("span");
+  element.className = className;
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("class", "chat-status-icon");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  const glyph = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) glyph.setAttribute(name, value);
+  icon.append(glyph);
+  const label = document.createElement("span");
+  label.textContent = text;
+  element.append(icon, label);
+  return element;
+}
+
 function renderChatUsage() {
   const currentChatId = getCurrentChatId();
   const pendingChatId = getPendingChatId();
@@ -86,9 +102,9 @@ function renderChatUsage() {
   }
   const cwdName = chatCwdNames.get(chatId);
   if (cwdName) {
-    const cwdEl = document.createElement("span");
-    cwdEl.className = "chat-cwd-name";
-    cwdEl.textContent = cwdName;
+    const cwdEl = labelWithIcon("chat-cwd-name", "path", {
+      d: "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+    }, cwdName);
     cwdEl.title = window.bureauI18n.t("inspector.cwd.title", {
       directory: cwdName,
     });
@@ -96,10 +112,10 @@ function renderChatUsage() {
   }
   const branch = chatBranches.get(currentChatId);
   if (branch) {
-    const branchEl = document.createElement("span");
-    branchEl.className = "chat-branch";
     const dirty = chatBranchDirty.get(currentChatId) === true;
-    branchEl.textContent = `↳ ${branch}${dirty ? "*" : ""}`;
+    const branchEl = labelWithIcon(
+      "chat-branch", "use", { href: "#branchGlyph" }, `${branch}${dirty ? "*" : ""}`,
+    );
     branchEl.title = window.bureauI18n.t(
       dirty ? "inspector.git.branchDirty" : "inspector.git.branch",
       { branch },
@@ -122,7 +138,10 @@ function renderChatUsage() {
     });
     const formatTokens = (value) => value.toLocaleString(window.bureauI18n.language);
     const contextText = `${compactTokens.format(context.current_tokens)} / ${compactTokens.format(context.token_limit)}`;
-    const fill = "○◔◑◕●"[Math.round(context.current_tokens / context.token_limit * 4)];
+    const usedPercent = context.current_tokens / context.token_limit * 100;
+    const fillEl = document.createElement("span");
+    fillEl.className = "chat-context-fill";
+    fillEl.style.backgroundImage = `conic-gradient(var(--context-fill, var(--accent)) ${usedPercent}%, var(--border) 0)`;
     let contextEl;
     if (context.categories?.length) {
       contextEl = usageDetailButton("context", `${window.bureauI18n.t("usage.context.aria")}: ${contextText}`,
@@ -131,7 +150,8 @@ function renderChatUsage() {
       contextEl = document.createElement("span");
       contextEl.className = "chat-context";
     }
-    contextEl.textContent = `${fill} ${contextText}`;
+    if (usedPercent >= 80) contextEl.dataset.nearlyFull = "true";
+    contextEl.append(fillEl, contextText);
     contextEl.title = window.bureauI18n.t("inspector.context.title", {
       current: formatTokens(context.current_tokens),
       limit: formatTokens(context.token_limit),

@@ -53,7 +53,7 @@ const context = {
   })[key] || key } },
   input,
   slashSuggestions,
-  document: { createElement: () => new Element() },
+  document: { createElement: () => new Element(), createElementNS: () => new Element() },
   canUseMcpMentions: () => false,
   autoResize() {},
   currentChatId: null,
@@ -134,12 +134,13 @@ context.chatBranches.set("chat", "main");
 context.chatBranchDirty.set("chat", true);
 context.renderChatUsage();
 let branchLabel = context.chatUsageEl.children.find((item) => item.className === "chat-branch");
-assert.equal(branchLabel.textContent, "↳ main*");
+assert.equal(branchLabel.children[0].children[0].href, "#branchGlyph");
+assert.equal(branchLabel.children[1].textContent, "main*");
 assert.match(branchLabel.title, /modifiche non committate/);
 context.chatBranchDirty.set("chat", false);
 context.renderChatUsage();
 branchLabel = context.chatUsageEl.children.find((item) => item.className === "chat-branch");
-assert.equal(branchLabel.textContent, "↳ main");
+assert.equal(branchLabel.children[1].textContent, "main");
 
 const notices = [];
 const copies = [];

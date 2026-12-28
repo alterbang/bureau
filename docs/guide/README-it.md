@@ -9,7 +9,7 @@
 
 - **Per iniziare:** [Installazione](#installazione), [configurazione dei provider](#configura-i-tuoi-provider) e [accesso dal browser](#accedi-dal-browser), anche [fuori casa](#fuori-casa)
 
-- **Sessioni:** [La prima chat](#la-prima-chat) e [inoltro tra istanze](#inoltro-tra-istanze)
+- **Sessioni:** [La prima chat](#la-prima-chat), [statistiche](#statistiche-crediti-e-cache) e [inoltro tra istanze](#inoltro-tra-istanze)
 
 - **Manutenzione:** [Gestione del servizio](#gestione-del-servizio) e [dati e backup](#dati-e-backup)
 
@@ -292,8 +292,8 @@ In **Auto** è Claude a controllare ogni azione; i modelli che non supportano Au
 chiedono invece conferma per scritture e comandi. Ogni approvazione vale per una
 sola chiamata.
 
-Per Claude, la barra sopra il composer mostra dopo ogni turno l’uso del contesto.
-Selezionalo per i dettagli.
+Per Claude, la riga sotto il composer mostra dopo ogni turno l’uso del contesto,
+con un cerchio che si riempie. Selezionalo per i dettagli.
 
 ### Far conoscere Bureau all’agente
 
@@ -370,6 +370,19 @@ esistente senza copiare i file né cambiare branch Git. **Rewind** di Claude
 crea una nuova chat prima del messaggio selezionato, senza ripristinare i file.
 **Plan** di Claude attende approvazione prima di implementare; alle sue domande
 si può rispondere nella chat.
+
+### Statistiche, crediti e cache
+
+Apri **Impostazioni → Provider → Statistiche**. Distingui la quota mensile
+dell’account Copilot dai consumi giornalieri registrati sul computer. Per Codex
+controlla l’uso globale dell’account. Per Claude controlla i limiti del piano,
+aggiornati dopo ogni turno; richiedono un abbonamento Claude. Le statistiche locali
+non sono una fattura: uno zero può indicare che non sono stati registrati eventi.
+
+Nei dettagli di una risposta Copilot, i crediti riguardano il turno. La percentuale
+di cache indica quanti token di input sono stati letti dalla cache, non lo sconto
+economico. Un dato mancante non equivale a zero. Durante il lavoro il contesto
+disponibile può comparire solo temporaneamente.
 
 ## Inoltro tra istanze
 

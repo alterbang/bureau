@@ -6,6 +6,7 @@ class Element {
     this.tagName = tag;
     this.children = [];
     this.dataset = {};
+    this.style = {};
     this.handlers = {};
     this.textContent = "";
     this.hidden = false;
@@ -13,7 +14,7 @@ class Element {
   }
   append(...elements) {
     for (const element of elements) {
-      element.parent = this;
+      if (typeof element !== "string") element.parent = this;
       this.children.push(element);
     }
   }
@@ -75,6 +76,7 @@ const context = {
   })[key] || key } },
   document: {
     createElement: (tag) => new Element(tag),
+    createElementNS: (_namespace, tag) => new Element(tag),
     querySelectorAll: () => [],
     getElementById: () => new Element(),
   },
@@ -209,8 +211,14 @@ async function main() {
   context.chatContexts.set("chat-1", { current_tokens: 4200, token_limit: 10000 });
   context.renderChatUsage();
   assert.equal(chatUsageEl.children[0].className, "chat-context");
-  assert.match(chatUsageEl.children[0].textContent, /^◑ .+ \/ .+/);
+  const [contextFill, contextText] = chatUsageEl.children[0].children;
+  assert.match(contextFill.style.backgroundImage, /var\(--accent\)\) 42%/);
+  assert.match(contextText, /^.+ \/ .+$/);
   assert.match(chatUsageEl.children[0].title, /4200 di 10\.000 token/);
+  assert.equal(chatUsageEl.children[0].dataset.nearlyFull, undefined);
+  context.chatContexts.set("chat-1", { current_tokens: 8000, token_limit: 10000 });
+  context.renderChatUsage();
+  assert.equal(chatUsageEl.children[0].dataset.nearlyFull, "true");
   context.chatContexts.set("chat-1", { current_tokens: 12000, token_limit: 10000 });
   context.renderChatUsage();
   assert.equal(chatUsageEl.children.length, 0);
@@ -264,7 +272,7 @@ async function main() {
   context.chatCwdNames.set("chat-2", "bureau");
   context.renderChatUsage();
   assert.deepEqual(
-    chatUsageEl.children.map((element) => [element.className, element.textContent]),
+    chatUsageEl.children.map((element) => [element.className, element.children[1].textContent]),
     [["chat-cwd-name", "bureau"]],
   );
   context.currentChatId = "chat-1";

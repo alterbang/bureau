@@ -39,8 +39,8 @@ asking, and asks before shell commands, MCP tools and files elsewhere. In
 **Auto**, Claude checks each action itself; models without Auto support ask
 before writes and commands instead. Each approval applies to one invocation.
 
-For Claude, the bar above the composer shows context use after each turn. Select
-it for details.
+For Claude, the line below the composer shows context use after each turn, with a
+circle that fills up. Select it for details.
 
 ## Tell the agent about Bureau
 

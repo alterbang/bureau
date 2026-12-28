@@ -342,6 +342,10 @@ sidebar.addEventListener("touchcancel", () => {
 
 function syncAppHeight() {
   const viewport = window.visualViewport;
+  // Browser bars take less than this; scale leaves pinch zoom out.
+  const keyboardOpen = mobileLayout.matches && viewport
+    && document.documentElement.clientHeight - viewport.height * viewport.scale > 150;
+  document.documentElement.toggleAttribute("data-keyboard-open", Boolean(keyboardOpen));
   if (mobileLayout.matches && viewport && viewport.height > 0) {
     document.documentElement.style.setProperty("--app-height", `${viewport.height}px`);
   } else {

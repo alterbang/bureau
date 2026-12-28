@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Folder, branch and usage move to a line below the composer, hidden on phones while the
+  keyboard is open. A circle fills up with Claude's context use and turns orange from 80%.
+- On phones the composer has narrower margins and sits closer to the keyboard.
+- Claude's plan limits move from the chat to **Settings → Providers → Statistics**.
+
 ### Fixed
 
 - Opening an old Claude chat no longer moves it to the top of the list as if it were recent.
