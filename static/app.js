@@ -791,6 +791,9 @@ const { openDirectoryPicker } = createDirectoryPicker({
   renderChatUsage: () => renderChatUsage(), refreshInspector: () => {
     if (typeof loadInspectorGitStatus === "function" && !inspectorPanel.hidden) void loadInspectorGitStatus();
   },
+  startChatInDirectory: (directory) => createNewChat(
+    activeChatProvider(), permissionModeSelects[0].value, directory,
+  ),
 });
 
 async function readApiResponse(response) {
@@ -850,6 +853,7 @@ const { renderChatUsage, renderChatQueue, loadUsageStatus } = createChatStatus({
   loadChatQueue: (...args) => loadChatQueue(...args),
   loadChatList: (...args) => loadChatList(...args), showNotice, chatProviders, providerSupports,
   beginSuggestionSync: (...args) => beginSuggestionSync(...args), startWorktreeChat,
+  openDirectoryPicker: () => openDirectoryPicker(),
 });
 
 async function loadChatBranch(chatId) {

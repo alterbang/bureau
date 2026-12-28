@@ -127,9 +127,11 @@ context.pendingChatProvider = "cli";
 
 context.chatUsageEl.parentElement = new Element();
 let worktreeChats = 0;
+let pickers = 0;
 Object.assign(context, createChatStatus({
   ...context,
   startWorktreeChat: async () => { worktreeChats += 1; },
+  openDirectoryPicker: async () => { pickers += 1; },
   getCurrentChatId: () => context.currentChatId,
   getPendingChatId: () => context.pendingChatId,
   renderInspector() {},
@@ -155,6 +157,10 @@ context.chatBranches.set("pending", "bureau/chat-1");
 context.renderChatUsage();
 branchLabel = context.chatUsageEl.children.find((item) => item.className === "chat-branch");
 assert.equal(branchLabel.children[1].textContent, "bureau/chat-1");
+context.chatCwdNames.set("pending", "bureau");
+context.renderChatUsage();
+context.chatUsageEl.children.find((item) => item.className === "chat-cwd-name").listeners.click();
+assert.equal(pickers, 1);
 
 const notices = [];
 const copies = [];

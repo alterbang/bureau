@@ -31,6 +31,8 @@ const browsed = [];
 const opened = [];
 let failCopy = false;
 let failBrowse = false;
+let canChange = true;
+const startedIn = [];
 let sendWarning = "";
 const context = {
   window: { bureauI18n: { t: (key) => ({
@@ -72,7 +74,7 @@ const context = {
     return { ok: true, status: 200 };
   },
   async readApiResponse() {
-    return { current: "/projects/bureau", parent: "/projects", roots: [], directories: [] };
+    return { current: "/projects/bureau", parent: "/projects", roots: [], directories: [], can_change: canChange };
   },
   async jsonRequest(url, method, data) {
     requests.push({ url, method, data });
@@ -96,6 +98,7 @@ const context = {
     copyChat: (...args) => context.copyChat(...args),
     refreshInspector() {},
     setInBureauDirectory() {},
+    startChatInDirectory: async (directory) => { startedIn.push(directory); },
   }));
   let destination = { other: true };
   Object.assign(context, createChatTransferActions({
@@ -176,6 +179,19 @@ const context = {
   assert.equal(requests.at(-1).data.command, "/cwd /projects/bureau");
   assert.equal(context.chatCwdNames.get("source"), "bureau");
   assert.equal(picker.open, false);
+
+  // Una chat che non può cambiare directory ne apre una nuova; la copia resta tale.
+  canChange = false;
+  const commands = requests.length;
+  await context.openDirectoryPicker();
+  assert.equal(select.textContent, "directory.new_chat_select");
+  await select.listeners.click();
+  assert.deepEqual([startedIn, requests.length, picker.open], [["/projects/bureau"], commands, false]);
+  await context.copyChat("source");
+  assert.equal(select.textContent, "Copia in questa directory");
+  canChange = true;
+  await context.openDirectoryPicker();
+  assert.equal(select.textContent, "Usa questa directory");
 
   await context.copyChat("source");
   assert.equal(picker.dataset.currentPath, "/projects/bureau");

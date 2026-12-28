@@ -27,7 +27,7 @@ export function createEnsureCwdChat({
   };
 }
 
-export function createDirectoryPicker({ window, document, fetch, readApiResponse, showNotice, providerSupports, providerDisplayName, providerSelect, getCurrentChatId, getPendingChatId, getCurrentChatProvider, getPendingChatProvider, directoryPicker, directoryPickerSelect, directoryPickerCancel, directoryPickerStatus, directoryPickerCurrent, directoryPickerRoots, directoryPickerParent, directoryPickerList, copyChat, jsonRequest, chatCwdNames, directoryName, setInBureauDirectory, renderChatUsage, refreshInspector }) {
+export function createDirectoryPicker({ window, document, fetch, readApiResponse, showNotice, providerSupports, providerDisplayName, providerSelect, getCurrentChatId, getPendingChatId, getCurrentChatProvider, getPendingChatProvider, directoryPicker, directoryPickerSelect, directoryPickerCancel, directoryPickerStatus, directoryPickerCurrent, directoryPickerRoots, directoryPickerParent, directoryPickerList, copyChat, jsonRequest, chatCwdNames, directoryName, setInBureauDirectory, renderChatUsage, refreshInspector, startChatInDirectory }) {
   async function loadDirectoryPicker(path = null) {
     const chatId = directoryPicker.dataset.chatId;
     const action = directoryPicker.dataset.action;
@@ -63,6 +63,10 @@ export function createDirectoryPicker({ window, document, fetch, readApiResponse
 
       directoryPicker.dataset.currentPath = data.current;
       directoryPickerCurrent.textContent = data.current;
+      if (action === "cwd" && data.can_change === false) {
+        directoryPicker.dataset.action = "new-chat";
+        directoryPickerSelect.textContent = window.bureauI18n.t("directory.new_chat_select");
+      }
       directoryPickerParent.disabled = !data.parent;
       directoryPickerParent.onclick = () => loadDirectoryPicker(data.parent);
       directoryPickerSelect.disabled = false;
@@ -163,6 +167,12 @@ export function createDirectoryPicker({ window, document, fetch, readApiResponse
       if (directoryPicker.dataset.action === "copy") {
         await copyChat(chatId, directory);
         directoryPicker.close();
+        return;
+      }
+      if (directoryPicker.dataset.action === "new-chat") {
+        // Errors are shown in the chat, which the dialog would cover.
+        directoryPicker.close();
+        await startChatInDirectory(directory);
         return;
       }
       const result = await jsonRequest("/api/command", "POST", {

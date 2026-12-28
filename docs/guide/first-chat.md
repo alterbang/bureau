@@ -71,7 +71,7 @@ it, or press Tab in the empty composer, then edit or send it. Turn it off in
 
 ## Slash commands and the project
 
-Type `/` for the suggestions available in the chat or `/help` for the list. With `/cwd` open the project picker. If the provider allows the change, `/cwd path` sets the directory directly. Check the path before asking for edits.
+Type `/` for the suggestions available in the chat or `/help` for the list. With `/cwd`, or by selecting the folder name below the composer, open the project picker. If the chat cannot change folder, as with a Claude chat already started or with Antigravity, the picker opens a new chat in the folder you choose. If the provider allows the change, `/cwd path` sets the directory directly. Check the path before asking for edits.
 
 When work is done, `/autoname` generates a title using up to 24 recent text messages (12,000 characters). The content is sent to the provider chosen for titles, which may differ from the chat’s agent.
 

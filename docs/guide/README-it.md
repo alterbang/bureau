@@ -263,7 +263,9 @@ Puoi scegliere tra italiano e inglese in **Impostazioni → Generali → Lingua 
    conversazione con lo stesso provider.
 
 3. Digita `/` per vedere i comandi disponibili e `@` per citare un file del progetto. Se trovi `/cwd`, usalo per
-   scegliere la cartella del progetto. Poi prova a chiedere: *Come si
+   scegliere la cartella del progetto, oppure premi il nome della cartella sotto
+   il composer. Se la chat non può cambiare cartella, come una chat Claude già
+   avviata o una chat Antigravity, se ne apre una nuova in quella scelta. Poi prova a chiedere: *Come si
    eseguono i test di questo progetto?*
 
 Apri l’**Ispettore sessione** a destra per vedere lo stato Git, gli strumenti

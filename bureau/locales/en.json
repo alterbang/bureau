@@ -181,6 +181,7 @@
   "directory.copy_title": "Choose the copy destination",
   "directory.quick_locations": "Quick locations",
   "directory.select": "Use this directory",
+  "directory.new_chat_select": "New chat in this directory",
   "directory.subfolders_label": "Subfolders",
   "directory.subfolders": {
     "one": "{count} subfolder",

@@ -7,7 +7,7 @@ export function createChatStatus({
   chatBranchDirty, chatUsages, chatContexts, chatQueues, formatChatUsage,
   getCurrentChatId, getPendingChatId, renderInspector, jsonRequest,
   loadChatQueue, loadChatList, showNotice, chatProviders, providerSupports,
-  beginSuggestionSync = () => () => {}, startWorktreeChat,
+  beginSuggestionSync = () => () => {}, startWorktreeChat, openDirectoryPicker,
 }) {
 const usagePanels = new Map();
 let renderedUsage;
@@ -117,12 +117,16 @@ function renderChatUsage() {
   }
   const cwdName = chatCwdNames.get(chatId);
   if (cwdName) {
-    const cwdEl = document.createElement("span");
+    const cwdEl = document.createElement("button");
+    cwdEl.type = "button";
     cwdEl.className = "chat-cwd-name";
+    cwdEl.setAttribute("aria-haspopup", "dialog");
     addIconLabel(cwdEl, FOLDER_ICON, cwdName);
     cwdEl.title = window.bureauI18n.t("inspector.cwd.title", {
       directory: cwdName,
     });
+    cwdEl.setAttribute("aria-label", cwdEl.title);
+    cwdEl.addEventListener("click", () => openDirectoryPicker());
     chatUsageEl.append(cwdEl);
   }
   const branch = chatBranches.get(chatId);

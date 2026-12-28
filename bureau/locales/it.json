@@ -181,6 +181,7 @@
   "directory.copy_title": "Scegli la cartella della copia",
   "directory.quick_locations": "Posizioni rapide",
   "directory.select": "Usa questa directory",
+  "directory.new_chat_select": "Nuova chat in questa directory",
   "directory.subfolders_label": "Sottocartelle",
   "directory.subfolders": {
     "one": "{count} sottocartella",

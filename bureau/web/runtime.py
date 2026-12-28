@@ -3432,12 +3432,18 @@ def search_project_files():
 
 @route("/api/directories", methods=["GET"])
 def browse_directories():
+    chat_id = request.args.get("chat_id") or session.get("copilot_session_id")
     payload, status = directory_browser_service().browse(
         purpose=request.args.get("purpose"),
-        chat_id=request.args.get("chat_id") or session.get("copilot_session_id"),
+        chat_id=chat_id,
         selected_chat_id=session.get("copilot_session_id"),
         requested_path=request.args.get("path"),
     )
+    if status == 200:
+        row = get_db().execute("SELECT provider FROM chats WHERE id = ?", (chat_id,)).fetchone()
+        payload["can_change"] = (
+            row is None or chat_command_service().can_change_directory(row["provider"], chat_id)
+        )
     response = jsonify(payload)
     response.status_code = status
     if status == 200:

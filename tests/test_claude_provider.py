@@ -1692,6 +1692,11 @@ class ClaudeProviderTests(unittest.TestCase):
         isolated_env.select_chat(self.client, chat_id)
         response = self.client.post("/api/command", json={"command": "/cwd /tmp", "chat_id": chat_id})
         self.assertEqual(response.status_code, 409)
+        browse = f"/api/directories?chat_id={chat_id}"
+        self.assertIs(self.client.get(browse).json()["can_change"], False)
+        with patch.object(self.backend.PROVIDER_REGISTRY.module("claude"),
+                          "directory_change_allowed", return_value=True, create=True):
+            self.assertIs(self.client.get(browse).json()["can_change"], True)
         response = self.client.put(f"/api/chats/{chat_id}/title", json={"title": "Nuovo"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(fake_sdk.renamed, [(chat_id, "Nuovo")])

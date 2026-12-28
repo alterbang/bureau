@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keyboard is open. A circle fills up with Claude's context use and turns orange from 80%.
 - Separate worktrees start from `/worktree` or from the branch name below the composer, no longer
   from a button in every new chat.
+- The folder name below the composer opens the project picker. If the chat cannot change folder,
+  the picker, also from `/cwd`, opens a new chat in the chosen one.
 - On phones the composer has narrower margins and sits closer to the keyboard.
 - Claude's plan limits move from the chat to **Settings → Providers → Statistics**.
 

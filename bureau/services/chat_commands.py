@@ -129,6 +129,13 @@ class ChatCommandService:
             "title": title,
         }, 200
 
+    def can_change_directory(self, provider, chat_id):
+        module = self.provider_registry.module(provider)
+        if module is None or self.provider_supports(provider, "change_directory"):
+            return True
+        allowed = getattr(module, "directory_change_allowed", None)
+        return bool(allowed and allowed(chat_id))
+
     def _cwd(self, parts, data, chat_id, db):
         requested_chat_id = data.get("chat_id", chat_id)
         if requested_chat_id is not None and (
@@ -188,21 +195,8 @@ class ChatCommandService:
         provider_row = db.execute(
             "SELECT provider FROM chats WHERE id = ?", (target_chat_id,),
         ).fetchone()
-        provider_module = (
-            self.provider_registry.module(provider_row["provider"])
-            if provider_row else None
-        )
-        can_change_directory = getattr(
-            provider_module, "directory_change_allowed", None,
-        )
-        if (
-            provider_row and provider_module
-            and not self.provider_supports(
-                provider_row["provider"], "change_directory",
-            )
-            and not (
-                can_change_directory and can_change_directory(target_chat_id)
-            )
+        if provider_row and not self.can_change_directory(
+            provider_row["provider"], target_chat_id,
         ):
             definition = self.provider_registry.definition(provider_row["provider"])
             return self._error(

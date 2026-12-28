@@ -306,7 +306,9 @@ la lingua dell'interfaccia e le release l'inglese.
 
 `/cwd` imposta `working_directory` quando il provider consente il cambio.
 Senza argomenti apre un selettore limitato a Home, directory del servizio e
-directory della chat. Se non c'è una chat attiva o pendente, il frontend ne
+directory della chat. Se la chat non può cambiare directory (`can_change` di
+`/api/directories`), il selettore ne apre una nuova in quella scelta con lo stesso
+provider. Se non c'è una chat attiva o pendente, il frontend ne
 crea una con il provider selezionato, se supporta la directory di lavoro.
 
 `POST /api/new-chat` registra subito la riga in `chats` con la
