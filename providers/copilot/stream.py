@@ -23,6 +23,7 @@ async def stream_async(args, prompt, chat_id, model, plan, attachments,
                        cleanup_job_files, sse, logger, auto_model=False, job_id=None):
     events = None
     reply, used_model, timestamp, error = None, None, None, None
+    command_output = None
     cancelled = False
     generated_image = False
     try:
@@ -31,6 +32,8 @@ async def stream_async(args, prompt, chat_id, model, plan, attachments,
         async for event in events:
             if event["type"] == "sdk.message":
                 reply, used_model, timestamp = event["content"], event["model"], event["ts"]
+            elif event["type"] == "sdk.command.result":
+                command_output = event["content"]
             elif event["type"] == "sdk.turn.accepted":
                 yield sse({"type": "sdk.turn.accepted",
                            "message_id": event["message_id"]})
@@ -44,6 +47,12 @@ async def stream_async(args, prompt, chat_id, model, plan, attachments,
                 yield sse(event)
         if cancelled:
             yield sse({"type": "cancelled", "chat_id": chat_id})
+            return
+        if not error and command_output is not None:
+            yield sse({
+                "type": "done", "reply": command_output, "chat_id": chat_id,
+                "chat_model": model, "native_command": True,
+            })
             return
         if not error and not isinstance(reply, str):
             if generated_image:

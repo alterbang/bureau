@@ -9,6 +9,14 @@ from bureau.core.service_result import LocalizedError
 
 
 @dataclass(frozen=True)
+class SdkChatCommand:
+    name: str
+    arguments: str
+    skill: bool = False
+    plan: bool = False
+
+
+@dataclass(frozen=True)
 class SdkChatRequest:
     chat_id: str
     is_new: bool
@@ -25,6 +33,7 @@ class SdkChatRequest:
     # None: livello mai scelto; "": predefinito dopo un livello; altrimenti l'ID.
     auto_tier: str | None = None
     image_quality: str | None = None
+    native_command: SdkChatCommand | None = None
 
 
 class StatisticsSessionBusy(RuntimeError):

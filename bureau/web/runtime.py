@@ -3430,6 +3430,35 @@ def search_project_files():
     return response
 
 
+@route("/api/composer-commands", methods=["GET"])
+def composer_commands():
+    provider = PROVIDER_REGISTRY.canonical_id(request.args.get("provider"))
+    chat_id = request.args.get("chat_id")
+    db = get_db()
+    if chat_id:
+        if not valid_session_id(chat_id):
+            return localized_api_error("command.invalidSelectedChat", 400)
+        row = db.execute("SELECT provider FROM chats WHERE id = ?", (chat_id,)).fetchone()
+        if row is None:
+            return localized_api_error("api.chat.notFound", 404)
+        if provider != PROVIDER_REGISTRY.canonical_id(row["provider"]):
+            return localized_api_error("command.invalidSelectedChat", 400)
+    if not provider_supports(provider, "composer_commands"):
+        return localized_api_error("command.unsupported", 400)
+    if error := provider_disabled_error(db, provider):
+        return error
+    directory = chat_working_directory(db, chat_id) if chat_id else str(Path.cwd())
+    module = PROVIDER_REGISTRY.module(provider)
+    if module is None:
+        return localized_api_error("api.chat.providerUnavailable", 503)
+    try:
+        commands = module.composer_commands(directory)
+    except (OSError, RuntimeError, TimeoutError, ImportError):
+        LOGGER.exception("Unable to load composer commands for %s", provider)
+        return localized_api_error("chat.commands.loadFailed", 503)
+    return ServicePayload({"commands": commands}, no_store=True)
+
+
 @route("/api/directories", methods=["GET"])
 def browse_directories():
     chat_id = request.args.get("chat_id") or session.get("copilot_session_id")

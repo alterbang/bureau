@@ -1,5 +1,10 @@
 {
   "provider.copilot.label": "GitHub Copilot",
+  "provider.copilot.commands.attachments": "I comandi GitHub Copilot non accettano allegati",
+  "provider.copilot.commands.argumentRequired": "Scrivi un prompt dopo {command}",
+  "provider.copilot.commands.allowedSubcommands": "{command} supporta questi sottocomandi in Bureau: {choices}",
+  "provider.copilot.commands.skillUnavailable": "Questa skill non è disponibile nella sessione GitHub Copilot corrente",
+  "provider.copilot.commands.unsupportedResult": "Bureau non può gestire il risultato di questo comando GitHub Copilot",
   "provider.copilot.error.closing": "Runtime SDK in chiusura",
   "provider.copilot.error.protocol": "Protocollo SDK incompatibile: richiesto {required}, ricevuto {received}",
   "provider.copilot.error.closeUnconfirmed": "Chiusura SDK non confermata; riavvia il servizio",

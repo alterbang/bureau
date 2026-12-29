@@ -244,6 +244,15 @@ nel campo `commands`: dai metadati della chat dopo un turno, altrimenti dal
 catalogo modelli. Per Claude la selezione è in `providers/claude/commands.py`;
 `/clear` è escluso perché cambia l'ID di sessione e il turno verrebbe rifiutato.
 
+Per GitHub Copilot, `GET /api/composer-commands` legge i comandi SDK e le skill
+abilitate e invocabili della directory della chat, anche prima del primo turno.
+`providers/copilot/commands.py` ammette i comandi che restituiscono testo o un
+prompt gestito da Bureau; i sottocomandi che modificano impostazioni, permessi
+o sessioni restano esclusi. Le skill vengono verificate di nuovo nella sessione
+prima dell'invocazione. L'output locale è transitorio; i prompt restituiti
+dall'SDK seguono il turno normale e `/plan <prompt>` usa l'approvazione di Bureau
+senza cambiare la modalità salvata della chat.
+
 #### Copia di una sessione
 
 La selezione di provider e modello avviene nella sidebar; l'azione Copia nel

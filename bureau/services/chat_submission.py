@@ -224,6 +224,17 @@ class ChatSubmissionService:
             }, 503)
         if hasattr(module, "normalize_mode"):
             mode = module.normalize_mode(mode)
+        native_command = None
+        if module.supports_operation("parse_chat_command"):
+            try:
+                native_command = module.parse_chat_command(
+                    message, has_attachments=bool(uploaded), skill=data.get("native_skill") == "true",
+                )
+            except LocalizedValueError as exc:
+                self.cleanup_attachments(attachments)
+                return self._json({"error": exc.message}, 400)
+            if native_command and native_command.plan:
+                plan = True
         if is_badge_command(message):
             error = None
             # The context describes this host: remote agents cannot use it.
@@ -421,7 +432,8 @@ class ChatSubmissionService:
             args = self.build_chat_args(
                 chat_id, is_new, model, permissions, copilot_attachments,
                 requested_tools, self.selected_mcp_servers(db, chat_id), plan,
-                working_directory=working_directory, mode=mode,
+                working_directory=working_directory,
+                mode="plan" if native_command and native_command.plan else mode,
                 auto_tier=auto_tier, reasoning_effort=reasoning_effort,
             )
         except OSError as exc:
@@ -433,6 +445,8 @@ class ChatSubmissionService:
         db.commit()
         if image_command and native_quality and image_command.quality:
             args = replace(args, image_quality=image_command.quality)
+        if native_command:
+            args = replace(args, native_command=native_command)
         prompt = turn_prompt(message or "Analizza i file allegati.")
         if plan:
             prompt += (

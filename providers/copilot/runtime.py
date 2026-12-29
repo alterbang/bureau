@@ -19,6 +19,7 @@ from bureau.core.service_result import (
 )
 from bureau.services.generated_images import GeneratedImages
 
+from .commands import invoke_command
 from .connection import CopilotConnection
 from .history import (
     assistant_reasoning_text, read_session_metadata, session_is_running, write_session_name,
@@ -761,6 +762,17 @@ class CopilotProvider:
             unsubscribe = session_handle.on(on_event)
             send_task = None
             try:
+                send_options = {}
+                if request.native_command:
+                    result = await invoke_command(
+                        session_handle, request.native_command, timeout=self.services.timeout,
+                    )
+                    if isinstance(result, str):
+                        completed = True
+                        emit({"type": "sdk.command.result", "content": result})
+                        return
+                    prompt = result.prompt
+                    send_options["display_prompt"] = result.display_prompt
                 if not job_id and request.mode != "autopilot" and not request.plan:
                     await session_handle.send_and_wait(
                         prompt,
@@ -768,6 +780,7 @@ class CopilotProvider:
                                       "displayName": path.name}
                                      for path in request.attachments],
                         timeout=self.services.timeout,
+                        **send_options,
                     )
                     await asyncio.sleep(0)
                     await event_queue.join()
@@ -789,6 +802,7 @@ class CopilotProvider:
                         "autopilot" if request.mode == "autopilot" else "interactive"
                     ),
                     **({"mode": request.delivery_mode} if request.delivery_mode else {}),
+                    **send_options,
                 ))
                 while not send_task.done():
                     turn.changed.clear()

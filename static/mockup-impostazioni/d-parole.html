@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D · In parole · mockup impostazioni</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="stylesheet" href="./shared.css">
+<style>
+/* La configurazione è un testo da leggere: le parole sottolineate si cambiano sul posto. */
+.app { display: grid; grid-template-columns: 236px minmax(0, 1fr); }
+.folio { overflow: hidden auto; background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(calc(var(--glass-blur) * 1.5)); -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.5)); }
+.text { max-width: 920px; margin: 0 auto; padding: 58px clamp(20px, 4vw, 48px) 120px; }
+.text > h1 { margin: 0 0 34px 132px; font: 420 46px/1.08 "Source Serif 4", Georgia, serif; letter-spacing: -.022em; }
+.verse { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 0 24px; padding: 17px 0; }
+.verse > h2 { padding-top: 11px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.verse > p { font: 380 25px/1.62 "Source Serif 4", Georgia, serif; letter-spacing: -.006em; text-wrap: pretty; }
+.word { display: inline; cursor: pointer; padding: 1px 3px 0; margin: 0 -1px; border: 0; border-radius: 5px 5px 0 0; background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 2px no-repeat; font: inherit; font-weight: 560; letter-spacing: inherit; text-align: left; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-size .16s; }
+.word:hover, .word[aria-expanded="true"] { background-size: 100% 100%; color: var(--word-ink, #fff); background-image: linear-gradient(var(--bubble-user), var(--bubble-user)); }
+.word.rest { font-weight: 380; color: var(--muted); background-image: repeating-linear-gradient(90deg, var(--muted) 0 3px, transparent 3px 7px); background-size: 100% 1.5px; }
+.word.rest:hover, .word.rest[aria-expanded="true"] { color: #fff; background-image: linear-gradient(var(--bubble-user), var(--bubble-user)); background-size: 100% 100%; }
+.word.changed { animation: ink .9s ease-out; }
+@keyframes ink { from { color: var(--accent); } }
+.word .chip { display: inline-block; width: .82em; height: .82em; border-radius: 50%; vertical-align: -.06em; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
+.do { display: inline-flex; align-items: center; gap: 7px; vertical-align: .12em; margin: 0 2px; padding: 5px 13px; border: 1px solid var(--border); border-radius: 99px; background: var(--field); font: 550 14px/1.3 "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Ubuntu, sans-serif; letter-spacing: 0; }
+.do:hover:not(:disabled) { background: var(--control-hover); }
+.do.main { border-color: transparent; background: var(--bubble-user-bg); color: var(--bubble-user-text); }
+.verse code { font-size: .74em; padding: 2px 6px; border-radius: 6px; background: var(--field); }
+.insert { grid-column: 2; margin: 14px 0 8px; padding: 6px 0 20px; border-top: 2px solid var(--accent); }
+.insert > header { display: flex; align-items: center; justify-content: space-between; padding: 4px 0 10px; }
+.insert > header h3 { font-size: 15px; font-weight: 620; }
+.item-animation .segmented { display: grid; justify-self: stretch; } .item-animation .segmented button { justify-content: flex-start; }
+
+.slip { position: fixed; inset: auto; margin: 0; width: min(360px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow-y: auto; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 18px 60px #0008; }
+.slip.menu { width: auto; min-width: 220px; padding: 6px; }
+.slip.large { width: min(480px, calc(100vw - 24px)); }
+.slip .choice { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 12px 6px 8px; border: 0; border-radius: 9px; background: none; text-align: left; }
+.slip .choice .ico { visibility: hidden; color: var(--accent); }
+.slip .choice[aria-checked="true"] .ico { visibility: visible; }
+.slip .choice:hover, .slip .choice:focus-visible { background: var(--control-hover); outline: 0; }
+.slip .who { display: flex; align-items: center; gap: 12px; } .slip .who > div { flex: 1; } .slip .who strong { display: block; }
+.slip .usage { margin-top: 16px; }
+.mobile-top { display: none; }
+
+@media (max-width: 1000px) and (min-width: 721px) { .app { grid-template-columns: minmax(0, 1fr); } .app > .sidebar { display: none; } }
+@media (max-width: 720px) {
+  .app { grid-template-columns: minmax(0, 1fr); } .app > .sidebar { display: none; }
+  .mobile-top { display: block; margin: -4px 0 10px -10px; }
+  .text { padding: 12px 20px 90px; } .text > h1 { margin: 0 0 14px; font-size: 34px; }
+  .verse { grid-template-columns: minmax(0, 1fr); padding: 13px 0; } .verse > h2 { padding: 0 0 3px; } .verse > p { font-size: 21.5px; line-height: 1.66; } .insert { grid-column: 1; }
+  .slip, .slip.menu, .slip.large { inset: auto 0 0 !important; width: 100%; max-width: none; max-height: 72vh; padding: 16px 16px 28px; border-radius: 20px 20px 0 0; border-width: 1px 0 0; }
+  .slip .choice { min-height: 48px; font-size: 16px; } .slip::backdrop { background: #0007; }
+}
+</style>
+</head>
+<body>
+<script type="module">
+import * as B from "./shared.js";
+const { h, icon, live, state } = B;
+const NUMBERS = ["nessuno", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci"];
+const inWords = (n) => NUMBERS[n] || String(n);
+const join = (list) => list.flatMap((entry, index) => (index === 0 ? [entry] : [index === list.length - 1 ? " e " : ", ", entry]));
+
+/* Foglietto: menu o piccolo editor ancorato alla parola. */
+const slip = h("div", { class: "slip", popover: "auto" });
+let anchor = null;
+let anchorId = null;
+slip.addEventListener("toggle", (event) => {
+  if (event.newState === "closed") { document.querySelector(`[data-fid="${anchorId}"]`)?.setAttribute("aria-expanded", "false"); anchorId = null; }
+});
+function openSlip(word, id, kind, content) {
+  if (anchorId === id) { slip.hidePopover(); return; }
+  if (anchorId) slip.hidePopover();
+  anchor = word.getClientRects()[0];
+  anchorId = id;
+  slip.className = `slip ${kind}`;
+  slip.replaceChildren(...[content].flat());
+  slip.showPopover();
+  const below = anchor.bottom + 8 + slip.offsetHeight < innerHeight || anchor.top < slip.offsetHeight + 50;
+  slip.style.left = `${Math.max(12, Math.min(anchor.left, innerWidth - slip.offsetWidth - 12))}px`;
+  slip.style.top = `${below ? Math.min(anchor.bottom + 8, innerHeight - slip.offsetHeight - 12) : anchor.top - slip.offsetHeight - 8}px`;
+  word.setAttribute("aria-expanded", "true");
+  (slip.querySelector('[aria-checked="true"]') || slip.querySelector("button, input, select"))?.focus({ preventScroll: true });
+}
+const said = new Map();
+function word(id, text, onclick, { rest = false, popup = true } = {}) {
+  const plain = [text].flat().map((part) => part?.textContent ?? part).join("");
+  const changed = said.has(id) && said.get(id) !== plain;
+  said.set(id, plain);
+  return h("span", { role: "button", tabindex: "0", class: `word ${rest ? "rest" : ""} ${changed ? "changed" : ""}`, "data-fid": id, onclick: (event) => onclick(event.currentTarget),
+    onkeydown: (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onclick(event.currentTarget); } },
+    ...(popup ? { "aria-expanded": String(anchorId === id || open.get(id) === true) } : {}) }, text);
+}
+const open = new Map();
+const menu = (id, text, options, get, set) => word(id, text, (el) => openSlip(el, id, "menu", h("div", { role: "radiogroup" }, options.map(([value, label]) => h("button", {
+  type: "button", role: "radio", class: "choice", "aria-checked": String(value === get()), onclick: () => { slip.hidePopover(); set(value); document.querySelector(`[data-fid="${id}"]`)?.focus(); },
+}, icon("check", 16), label)))));
+const flip = (id, text, act, rest = false) => word(id, text, act, { rest, popup: false });
+const pop = (id, text, build, kind = "", rest = false) => word(id, text, (el) => openSlip(el, id, kind, build()), { rest });
+const act = (label, onclick, main = false, rest = {}) => h("button", { type: "button", class: `do ${main ? "main" : ""}`, onclick, "data-fid": `do-${label}`, ...rest }, label);
+
+/* Capoverso con inserto: i contenuti lunghi si aprono sotto la frase. */
+function verse(heading, keys, write) {
+  const slot = h("div", { class: "live" });
+  let shown = null;
+  const attach = (id, text, items, title, rest = false) => word(id, text, () => {
+    for (const key of open.keys()) if (key.startsWith(`${heading}:`)) open.delete(key);
+    if (shown) open.delete(shown);
+    if (shown === id) { shown = null; slot.replaceChildren(); } else {
+      shown = id;
+      open.set(id, true);
+      slot.replaceChildren(h("section", { class: "insert" }, h("header", null, h("h3", null, title), B.iconButton("close", "Chiudi", () => { open.delete(id); shown = null; slot.replaceChildren(); sync(); document.querySelector(`[data-fid="${id}"]`)?.focus(); })), items.map((key) => B.item(key))));
+      requestAnimationFrame(() => slot.firstChild?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    }
+    sync();
+  }, { rest });
+  const sync = () => section.querySelectorAll("p [aria-expanded]").forEach((el) => el.setAttribute("aria-expanded", String(open.get(el.dataset.fid) === true)));
+  const section = h("section", { class: "verse" }, h("h2", null, heading), live(keys, () => write(attach), "p", { class: "" }), slot);
+  return section;
+}
+
+/* Il testo. */
+const agentWord = (item) => pop(`agent-${item.id}`, item.short, () => [
+  h("div", { class: "who" }, B.agentIcon(item.id, 24), h("div", null, h("strong", null, item.label), live(["providers", "directline"], () => B.providerState(item.id)[1], "small", { class: "muted" })), B.providerToggle(item.id)),
+  B.usagePanel(item.id)].filter(Boolean), "", !state.providers[item.id]);
+const agents = verse("Agenti", ["providers", "claude", "directline"], (attach) => {
+  const active = B.activeProviders();
+  const resting = B.PROVIDERS.filter((item) => !state.providers[item.id]);
+  return [
+    active.length ? [active.length === 1 ? "Qui lavora " : "Qui lavorano ", join(active.map(agentWord))] : "Qui non lavora nessuno",
+    resting.length ? ["; ", join(resting.map(agentWord)), resting.length === 1 ? " è a riposo. " : " sono a riposo. "] : ". ",
+    state.providers.claude && ["Claude ", flip("suggest", state.claude.suggestions ? "suggerisce" : "non suggerisce", () => { state.claude.suggestions = !state.claude.suggestions; B.emit("claude"); }, !state.claude.suggestions),
+      " il prossimo messaggio e ", pop("browser", state.claude.browser ? "può usare" : "non può usare", () => B.item("claudeBrowser"), "", !state.claude.browser), " il browser del computer che ospita Bureau. "],
+    state.providers.studio && ["Copilot Studio ", pop("directline", state.directline ? "ha il suo secret Direct Line" : "aspetta un secret Direct Line", () => B.item("directline"), "large", !state.directline), ". "],
+    state.providers.claude && ["In sette giorni Claude ha usato il ", attach("usage", `${B.LIMITS[1][1]}% del limite`, ["usage"], "Consumi"), ". "],
+    !state.providers.claude && [attach("usage", "Consumi", ["usage"], "Consumi"), ". "],
+    "Le differenze sono nel ", attach("compare", "confronto", ["compare"], B.ITEMS.compare.title), ".",
+  ];
+});
+const tools = verse("Strumenti", ["mcp", "skills", "providers"], (attach) => {
+  const n = B.mcpActive();
+  return ["Gli agenti possono chiamare ", attach("mcp", n === 1 ? "un server MCP" : `${inWords(n)} server MCP`, ["mcp"], "Server MCP", !n), n === state.mcp.length ? "" : ` su ${inWords(state.mcp.length)}`,
+    ". Copilot conosce anche ", attach("skills", `${inWords(B.skillsActive())} skill e plugin`, ["skills"], "Skill e plugin"), "."];
+});
+const git = verse("Git", ["tasks", "github"], () => [
+  "Titoli, commit e note di release ", state.tasks.provider ? "li scrive " : "non li scrive ",
+  menu("writer", state.tasks.provider ? B.provider(state.tasks.provider).short : "nessuno", [["", "Nessun provider assegnato"], ...B.PROVIDERS.map((item) => [item.id, item.label])], () => state.tasks.provider, (value) => { state.tasks.provider = value; B.emit("tasks"); }),
+  ", ", menu("writer-lang", { "": "nella lingua dell'interfaccia", it: "in italiano", en: "in inglese" }[state.tasks.language], [["", "Predefinita (interfaccia; release in inglese)"], ["it", "Italiano"], ["en", "Inglese"]], () => state.tasks.language, (value) => { state.tasks.language = value; B.emit("tasks"); }),
+  ". Se il remoto è di un account che gh non conosce, ", h("code", null, "/git commit"), " e ", h("code", null, "/git push"), state.github ? " usano " : " non hanno ",
+  pop("github", state.github || "un account predefinito", () => B.item("github"), "", !state.github), ".",
+]);
+const look = verse("Aspetto", ["theme", "language"], (attach) => [
+  "Bureau veste ", attach("palette", B.palette().name, ["palette"], B.ITEMS.palette.title), " con accento ", pop("accent", h("span", { class: "chip", role: "img", "aria-label": B.accent() }), () => B.row("Colore accento personalizzato", B.accentControl())),
+  ", davanti a ", attach("background", B.backgroundName(), ["background"], B.ITEMS.background.title), " al ", pop("intensity", `${state.theme.intensity}%`, () => B.slider("Intensità sfondo", "intensity", 0, 100, "%")),
+  ", con il vetro a ", pop("blur", `${state.theme.blur} px`, () => B.slider("Vetro", "blur", 0, 32, " px")),
+  ". I movimenti sono ", menu("anim", { off: "spenti", soft: "morbidi e discreti", vivid: "vivi e luminosi", cinema: "elastici" }[state.theme.anim], B.ANIMATIONS, () => state.theme.anim, (anim) => B.setTheme({ anim })),
+  "; il logo in filigrana è ", pop("watermark", state.theme.watermark ? `visibile al ${state.theme.wmOpacity}%` : "nascosto", () => B.item("watermark"), "", !state.theme.watermark),
+  ". L'interfaccia parla ", menu("language", state.language === "it" ? "italiano" : "inglese", [["it", "Italiano"], ["en", "English"]], () => state.language, (value) => { state.language = value; B.emit("language"); }), ".",
+]);
+const device = verse("Dispositivo", ["push", "transfer"], () => [
+  "Questo dispositivo ", pop("push", state.push ? "riceve" : "non riceve", () => B.item("push"), "", !state.push), " le notifiche push e si collega in HTTPS con il ", pop("https", "certificato di Bureau", () => B.item("https"), "large"),
+  ". Le chat ", pop("transfer", state.transfer.saved ? "possono passare" : "non possono ancora passare", () => B.item("transfer"), "large", !state.transfer.saved), " a un altro Bureau. ",
+  h("span", { "data-item": "logout" }, act("Disconnetti da Bureau", B.logout)),
+]);
+const service = verse("Servizio", ["service", "log", "providers"], (attach) => {
+  const { version, next } = state.service;
+  const newer = B.COMPONENTS.filter((item) => state.providers[item[3]] && item[1] !== item[2]).length;
+  return B.isBusy() ? [h("span", { role: "status" }, B.serviceLine())] : [
+    "Gira la versione ", attach("version", version, ["updates"], B.ITEMS.updates.title), next ? [", ed è uscita la ", attach("next", next, ["updates"], B.ITEMS.updates.title), ". ", act("Aggiorna e riavvia", B.applyUpdate, true), " "] : ", la più recente. ",
+    "Nei log finiscono ",
+    h("span", { "data-item": "log" }, menu("log", { error: "solo gli errori", warning: "errori e avvisi", info: "informazioni, avvisi ed errori" }[state.log], [["error", "Solo errori"], ["warning", "Errori e avvisi"], ["info", "Informazioni, avvisi ed errori"]], () => state.log, (value) => { state.log = value; B.emit("log"); })),
+    ". Dei ", attach("versions", `${inWords(B.COMPONENTS.length)} componenti`, ["versions"], B.ITEMS.versions.title), newer ? `, ${newer === 1 ? "uno è più nuovo" : `${inWords(newer)} sono più nuovi`} della versione verificata. ` : ", nessuno è più nuovo della versione verificata. ",
+    h("span", { "data-item": "restart" }, act("Riavvia servizio", B.restartService)), " ",
+    h("span", { "data-item": "tour" }, act("Avvia la guida interattiva", B.startTour)),
+  ];
+});
+B.mount("d-parole", h("div", { class: "app" }, B.chatSidebar(), h("main", { class: "folio" }, h("article", { class: "text" },
+  h("div", { class: "mobile-top" }, B.iconButton("back", "Chat", () => B.toast("Qui si tornerebbe alla chat."))),
+  h("h1", null, "Impostazioni"), agents, tools, git, look, device, service))));
+document.body.append(slip);
+</script>
+</body>
+</html>

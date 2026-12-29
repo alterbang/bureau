@@ -13,6 +13,8 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
   let context = null;
   let rendered = null;
   let fileSearch = { key: null, files: [], timer: null };
+  let commandRequest = null;
+  let commandCatalog = null;
 
   const t = (key, parameters) => window.bureauI18n.t(key, parameters);
 
@@ -48,12 +50,56 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
   }
 
   function nativeCommands(provider) {
-    if (!providerSupports(provider, "native_session_metadata")) return [];
-    const commands = getCurrentChatMetadata?.()?.commands || getProviderCommands?.(provider);
+    let commands;
+    if (providerSupports(provider, "composer_commands")) {
+      commands = loadComposerCommands(provider);
+    } else if (providerSupports(provider, "native_session_metadata")) {
+      commands = getCurrentChatMetadata?.()?.commands || getProviderCommands?.(provider);
+    }
     return (Array.isArray(commands) ? commands : [])
       .filter((command) => typeof command?.name === "string"
         && /^\/[A-Za-z0-9._:-]{1,80}$/.test(command.name))
       .map((command) => ({ value: `${command.name} `, description: command.description || "" }));
+  }
+
+  function composerCommandParameters(provider) {
+    const chatId = getCurrentChatId() || getPendingChatId();
+    return new URLSearchParams({ provider, ...(chatId ? { chat_id: chatId } : {}) }).toString();
+  }
+
+  function loadComposerCommands(provider) {
+    const key = composerCommandParameters(provider);
+    if (commandRequest?.key !== key) {
+      const request = { key };
+      commandRequest = request;
+      void (async () => {
+        try {
+          const { commands } = await jsonRequest(`/api/composer-commands?${key}`, "GET");
+          if (!Array.isArray(commands)) throw new Error(t("chat.commands.loadFailed"));
+          if (commandRequest !== request || composerCommandParameters(activeProvider()) !== key) return;
+          commandCatalog = { key, commands };
+          request.loaded = true;
+          updateSlashSuggestions();
+        } catch (error) {
+          if (commandRequest !== request || composerCommandParameters(activeProvider()) !== key) return;
+          commandCatalog = null;
+          updateSlashSuggestions();
+          showNotice(error.message);
+        }
+      })();
+    }
+    return commandRequest.loaded ? commandCatalog.commands : [];
+  }
+
+  function isNativeSkill(text) {
+    if (!commandCatalog) return false;
+    const provider = activeProvider();
+    if (commandCatalog.key !== composerCommandParameters(provider)) return false;
+    const name = text.trim().split(/\s+/, 1)[0].toLowerCase();
+    return commandCatalog.commands.some(
+      (command) => command?.skill === true && typeof command.name === "string"
+        && command.name.toLowerCase() === name,
+    );
   }
 
   function subcommands(value, provider) {
@@ -271,6 +317,7 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
     const nested = subcommands(input.value.trimStart(), activeProvider());
     if (!nested?.some((item) => item.value !== input.value)) {
       dismissed = true;
+      commandRequest = null;
       hide();
     }
   }
@@ -284,6 +331,7 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
       editingCommand = isEditingCommand();
     }
     if (dismissed) {
+      commandRequest = null;
       hide();
       return;
     }
@@ -313,6 +361,7 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
       return;
     }
     if (!editingCommand && !opened) {
+      commandRequest = null;
       hide();
       return;
     }
@@ -374,6 +423,7 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
     event.preventDefault();
     opened = false;
     dismissed = true;
+    commandRequest = null;
     hide();
     input.focus();
   }
@@ -390,5 +440,5 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
   }
   slashBtn.addEventListener("mousedown", keepInputFocus);
   slashSuggestions.addEventListener("mousedown", keepInputFocus);
-  return { updateSlashSuggestions };
+  return { updateSlashSuggestions, isNativeSkill };
 }

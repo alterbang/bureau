@@ -1,9 +1,10 @@
 const assert = require("node:assert/strict");
 
-async function run(result, viaEvents = false) {
+async function run(result, viaEvents = false, skill = false) {
   const { createChatSubmit } = await import("../static/modules/chat-submit.js");
   let finish;
   const messages = [];
+  const formFields = new Map();
   let refreshes = 0;
   let submissions = 0;
   let focusCalls = 0;
@@ -21,7 +22,8 @@ async function run(result, viaEvents = false) {
     currentChatId: "chat-1", pendingChatId: null,
     currentChatProvider: "cli", pendingChatProvider: "cli", lastPermissionMode: "ask",
     providerAvailability: { cli: true },
-    input: { value: "Messaggio", focus() { focusCalls += 1; } }, attachedFiles: [],
+    input: { value: skill ? "/project-check docs" : "Messaggio", focus() { focusCalls += 1; } },
+    attachedFiles: [],
     modelSelect: { value: "auto" }, reasoningSelect: { value: "" },
     permissionModeSelects: [modeSelect], chatModes, chatPermissions,
     chatProviders: new Map([["chat-1", "cli"]]), chatModels: new Map(),
@@ -30,7 +32,7 @@ async function run(result, viaEvents = false) {
     attachmentPicker: {}, attachmentBtn: { setAttribute() {} },
     settingsView: { hidden: true }, statisticsView: { hidden: true },
     document: { hidden: false }, sessionStorage: { setItem() {} },
-    FormData: class { append() {} },
+    FormData: class { append(name, value) { formFields.set(name, value); } },
     currentChatJob: () => null, isCurrentChatBusy: () => false,
     isDirectoryPickerCommand: () => false, modelForSelection: (value) => value,
     autoTiersAvailable: () => false, reasoningControlsAvailable: () => false,
@@ -40,6 +42,7 @@ async function run(result, viaEvents = false) {
     providerSupports: () => false,
     showNotice() {}, renderMcpServers() {}, updateChatBusyState() {}, autoResize() {},
     renderAttachmentPreviews() {}, updateSlashSuggestions() {}, renderChatUsage() {},
+    isNativeSkill: (text) => text.startsWith("/project-check "),
     createJobActivityElement: node, newRequestId: () => "job-1", rememberJob() {},
     addMessage: (text, role) => { messages.push({ text, role }); return node(); },
     streamChat: () => new Promise((resolve, reject) => {
@@ -95,7 +98,7 @@ async function run(result, viaEvents = false) {
   assert.deepEqual(chatPermissions.get("chat-1"), ["all"]);
   assert.equal(modeSelect.value, "agent");
   assert.equal(focusCalls, 0, "il completamento non deve spostare il focus sul composer");
-  return { messages, refreshes, submissions };
+  return { messages, refreshes, submissions, formFields };
 }
 
 (async () => {
@@ -184,6 +187,17 @@ async function run(result, viaEvents = false) {
   assert.equal(replayed.submissions, 1);
   assert.equal(replayed.messages.filter((message) => message.role === "bot").length, 1);
   assert.equal(replayed.refreshes, 1);
+  const command = await run({
+    type: "done", chat_id: "chat-1", reply: "Session usage", native_command: true,
+  }, true);
+  assert.deepEqual(command.messages.filter((message) => message.role === "bot"), [
+    { text: "Session usage", role: "bot" },
+  ]);
+  assert.equal(command.refreshes, 0);
+  const skill = await run({ type: "done", chat_id: "chat-1", reply: "Checked" }, false, true);
+  assert.equal(skill.formFields.get("message"), "/project-check docs");
+  assert.equal(skill.formFields.get("native_skill"), "true");
+  assert.equal(done.formFields.has("native_skill"), false);
   const failed = await run(new Error("Errore di rete"));
   assert.equal(failed.messages.filter((message) => message.role === "error").length, 1);
 

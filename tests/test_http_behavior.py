@@ -77,6 +77,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/directline/settings [DELETE,GET,POST]",
     "/api/directories [GET]",
     "/api/project-files [GET]",
+    "/api/composer-commands [GET]",
     "/api/scheduled-tasks [GET,POST]",
     "/api/scheduled-tasks/<task_id> [DELETE,PUT]",
     "/api/scheduled-tasks/<task_id>/enabled [PUT]",

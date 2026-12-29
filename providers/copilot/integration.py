@@ -15,6 +15,7 @@ from pathlib import Path
 
 from bureau.core.service_result import LocalizedError, LocalizedProviderError, localized_message
 
+from .commands import parse_chat_command
 from .models import SdkChatRequest, nonnegative_number
 
 
@@ -546,6 +547,11 @@ class CopilotBureauAdapter:
 
     def list_models(self):
         return self.model_catalog()["models"]
+
+    parse_chat_command = staticmethod(parse_chat_command)
+
+    def composer_commands(self, directory):
+        return self.run_sdk(lambda: self.manager.list_commands(directory), timeout=12)
 
     def model_catalog(self):
         models = self.run_sdk(self.manager.list_models, timeout=30)

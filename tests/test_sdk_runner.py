@@ -14,6 +14,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from copilot import CopilotSession
+from copilot.rpc import (
+    SlashCommandAgentPromptResult, SlashCommandInfo, SlashCommandKind, SlashCommandTextResult,
+)
 from copilot.session_events import SessionEvent, SessionMode
 
 
@@ -67,6 +70,10 @@ class SdkRunnerTestCase(unittest.TestCase):
             )),
             create_session=AsyncMock(side_effect=self.create_session),
             resume_session=AsyncMock(side_effect=self.resume_session),
+            rpc=SimpleNamespace(
+                commands=SimpleNamespace(list=AsyncMock()),
+                skills=SimpleNamespace(discover=AsyncMock()),
+            ),
         )
         self.get_client = self.patches.enter_context(patch.object(
             self.manager.connection, "get_client", new=AsyncMock(return_value=self.client)
@@ -113,6 +120,8 @@ class SdkRunnerTestCase(unittest.TestCase):
         handle.set_auto_tier = AsyncMock()
         handle._client = SimpleNamespace(request=AsyncMock())
         handle.rpc = SimpleNamespace(
+            commands=SimpleNamespace(list=AsyncMock(), invoke=AsyncMock()),
+            skills=SimpleNamespace(ensure_loaded=AsyncMock()),
             permissions=SimpleNamespace(configure=AsyncMock(
                 return_value=SimpleNamespace(success=True)
             )),
@@ -2700,6 +2709,168 @@ class SdkRunnerTests(SdkRunnerTestCase):
 
 
 class CopilotProviderTests(SdkRunnerTestCase):
+    def test_composer_command_catalog_discovers_only_usable_commands_in_the_pending_project(self):
+        project = Path(self.home.name) / "project"
+        project.mkdir()
+        chat = self.browser.post("/api/new-chat", json={"cwd": str(project)})
+        self.assertEqual(chat.status_code, 200, chat.text)
+        chat_id = chat.json()["chat_id"]
+        self.client.rpc.commands.list.return_value = SimpleNamespace(commands=[
+            SlashCommandInfo(False, "Session usage", SlashCommandKind.BUILTIN, "usage"),
+            SlashCommandInfo(False, "Enable permissions", SlashCommandKind.BUILTIN,
+                             "allow-all", aliases=["all"]),
+            SlashCommandInfo(False, "Research a topic", SlashCommandKind.BUILTIN, "research"),
+            SlashCommandInfo(False, "Create a plan", SlashCommandKind.BUILTIN, "plan"),
+        ])
+        self.client.rpc.skills.discover.return_value = SimpleNamespace(skills=[
+            SimpleNamespace(command_name=name, description="Project skill", enabled=enabled,
+                            user_invocable=invocable)
+            for name, enabled, invocable in (
+                ("example:check", True, True), ("hidden", True, False),
+                ("disabled", False, True), ("all", True, True), ("git", True, True),
+            )
+        ])
+        response = self.browser.get(
+            "/api/composer-commands", params={"provider": "copilot", "chat_id": chat_id},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["commands"], [
+            {"name": "/plan", "description": "Create a plan"},
+            {"name": "/research", "description": "Research a topic"},
+            {"name": "/usage", "description": "Session usage"},
+            {"name": "/example:check", "description": "Project skill", "skill": True},
+        ])
+        self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+        self.assertEqual(self.client.rpc.skills.discover.await_args.args[0].project_paths, [str(project)])
+        self.client.create_session.assert_not_awaited()
+
+    def test_composer_command_catalog_reports_rpc_failure(self):
+        from copilot import JsonRpcError
+
+        self.browser.put("/api/language", json={"language": "en"})
+        self.client.rpc.commands.list.side_effect = JsonRpcError(-32601, "Method not found")
+        with self.assertLogs(self.backend.LOGGER, level="ERROR"):
+            response = self.browser.get("/api/composer-commands", params={"provider": "copilot"})
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["error"], "Unable to load the provider commands")
+
+    def test_composer_command_catalog_authenticates_and_validates_the_chat(self):
+        url = "/api/composer-commands"
+        self.assertEqual(isolated_env.test_client(self.backend).get(url).status_code, 401)
+        bad_chat = self.browser.get(url, params={"provider": "copilot", "chat_id": "../other"})
+        self.assertEqual(bad_chat.status_code, 400)
+        missing_chat = self.browser.get(url, params={
+            "provider": "copilot", "chat_id": str(uuid.uuid4()),
+        })
+        self.assertEqual(missing_chat.status_code, 404)
+        self.client.rpc.skills.discover.assert_not_awaited()
+
+    def test_composer_command_outputs_text_without_sending_a_model_prompt(self):
+        original_create = self.client.create_session.side_effect
+
+        async def create_session(*args, **kwargs):
+            handle = await original_create(*args, **kwargs)
+            handle.rpc.commands.invoke.return_value = SlashCommandTextResult(
+                "\x1b[32mSession usage\x1b[0m",
+            )
+            return handle
+
+        self.client.create_session.side_effect = create_session
+        job_id, chat_id = self.start_job(message="/usage")
+        job = self.wait_job(job_id)
+        self.assertEqual(job["status"], "done")
+        self.assertEqual(job["result"]["reply"], "Session usage")
+        self.assertIs(job["result"]["native_command"], True)
+        handle = self.sessions[chat_id]
+        self.assertEqual(handle.rpc.commands.invoke.await_args.args[0].name, "usage")
+        handle.send.assert_not_awaited()
+
+    def test_composer_command_uses_native_prompt_and_keeps_chat_permissions(self):
+        original_create = self.client.create_session.side_effect
+
+        async def create_session(*args, **kwargs):
+            handle = await original_create(*args, **kwargs)
+            handle.rpc.commands.invoke.return_value = SlashCommandAgentPromptResult(
+                display_prompt="/review tests", prompt="Review tests for regressions.",
+            )
+            return handle
+
+        self.client.create_session.side_effect = create_session
+        job_id, chat_id = self.start_job(message="/review tests", mode="ask", permissions="[]")
+        self.assertEqual(self.wait_job(job_id)["status"], "done")
+        handle = self.sessions[chat_id]
+        command = handle.rpc.commands.invoke.await_args.args[0]
+        self.assertEqual((command.name, command.input), ("review", "tests"))
+        self.assertEqual(handle.send.await_args.args, ("Review tests for regressions.",))
+        self.assertEqual(handle.send.await_args.kwargs["display_prompt"], "/review tests")
+        self.assertFalse(handle.rpc.permissions.configure.await_args.args[0]
+                         .approve_all_tool_permission_requests)
+
+    def test_composer_command_rejects_an_attachment_instead_of_ignoring_it(self):
+        response = self.browser.post(
+            "/api/chat/stream", data={"message": "/usage"},
+            files={"files": ("notes.txt", b"test data", "text/plain")},
+        )
+        self.assertEqual(response.status_code, 400, response.text)
+        self.client.create_session.assert_not_awaited()
+
+    def test_composer_command_plan_uses_read_only_turn_without_changing_saved_mode(self):
+        original_create = self.client.create_session.side_effect
+
+        async def create_session(*args, **kwargs):
+            handle = await original_create(*args, **kwargs)
+            handle.rpc.mode.get.return_value = SessionMode.PLAN
+            handle.rpc.commands.invoke.return_value = SlashCommandAgentPromptResult(
+                display_prompt="/plan outline changes", prompt="Plan the changes.",
+                mode=SessionMode.PLAN,
+            )
+            return handle
+
+        self.client.create_session.side_effect = create_session
+        job_id, chat_id = self.start_job(message="/plan outline changes", mode="agent", permissions='["all"]')
+        job = self.wait_job(job_id)
+        self.assertEqual(job["status"], "done")
+        self.assertTrue(job["result"]["pending_plan"])
+        handle = self.sessions[chat_id]
+        self.assertEqual(handle.send.await_args.kwargs["agent_mode"], "plan")
+        permissions = handle.rpc.permissions.configure.await_args.args[0]
+        self.assertFalse(permissions.approve_all_tool_permission_requests)
+        self.assertEqual({rule.kind for rule in permissions.rules.denied}, {"shell", "write", "url"})
+        self.assertEqual(self.browser.get(f"/api/chats/{chat_id}").headers["X-Bureau-Mode"], "agent")
+
+    def test_composer_command_routes_skills_only_when_advertised_by_the_current_session(self):
+        original_create = self.client.create_session.side_effect
+
+        async def create_session(*args, **kwargs):
+            handle = await original_create(*args, **kwargs)
+            handle.rpc.commands.list.return_value = SimpleNamespace(commands=[
+                SlashCommandInfo(False, "Project skill", SlashCommandKind.SKILL, "project-check"),
+            ])
+            handle.rpc.commands.invoke.return_value = SlashCommandAgentPromptResult(
+                display_prompt="/project-check docs", prompt="Run a project check on docs.",
+            )
+            return handle
+
+        self.client.create_session.side_effect = create_session
+        job_id, chat_id = self.start_job(message="/project-check docs", native_skill="true")
+        self.assertEqual(self.wait_job(job_id)["status"], "done")
+        handle = self.sessions[chat_id]
+        invoke = handle.rpc.commands.invoke.await_args.args[0]
+        self.assertEqual((invoke.name, invoke.input), ("project-check", "docs"))
+        self.assertEqual(handle.send.await_args.args, ("Run a project check on docs.",))
+
+        job_id, chat_id = self.start_job(message="/removed-skill", native_skill="true")
+        self.assertEqual(self.wait_job(job_id)["status"], "error")
+        self.sessions[chat_id].rpc.commands.invoke.assert_not_awaited()
+        self.sessions[chat_id].send.assert_not_awaited()
+
+    def test_composer_command_cannot_mutate_settings_through_a_subcommand(self):
+        for message in ("/session rename new title", "/skills remove a-skill", "/chronicle reindex"):
+            with self.subTest(message=message):
+                response = self.browser.post("/api/chat/stream", data={"message": message})
+                self.assertEqual(response.status_code, 400, response.text)
+        self.client.create_session.assert_not_awaited()
+
     def test_legacy_cli_alias_uses_modular_runtime_and_preserves_queue(self):
         self.use_real_connection_client()
         self.client.list_sessions = AsyncMock(side_effect=lambda: [

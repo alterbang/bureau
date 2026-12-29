@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A · Indice · mockup impostazioni</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="stylesheet" href="./shared.css">
+<style>
+/* L'indice prende il posto della barra laterale; un unico foglio, niente schede. */
+.app { display: grid; grid-template-columns: 292px minmax(0, 1fr); }
+.index { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: var(--panel-glass); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur)); }
+.index-top { display: grid; gap: 14px; padding: 14px 14px 10px; }
+.to-chat { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 5px 10px 5px 4px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.to-chat:hover { background: var(--control-hover); color: var(--text); }
+.index h1 { padding: 0 6px; font-size: 23px; font-weight: 650; letter-spacing: -.01em; }
+.index nav { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 12px; display: grid; align-content: start; gap: 1px; }
+.entry { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; text-align: left; }
+.entry > .ico { color: var(--muted); }
+.entry strong { display: block; font-weight: 550; }
+.entry small { display: block; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.entry:hover { background: color-mix(in srgb, var(--control-hover) 70%, transparent); }
+.entry[aria-current="page"] { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.entry[aria-current="page"] > .ico { color: var(--accent); }
+.entry .pip { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.entry mark { background: color-mix(in srgb, var(--accent) 40%, transparent); color: inherit; border-radius: 2px; }
+.index footer { padding: 10px 14px 14px; border-top: 1px solid var(--hair); }
+.index footer .btn { width: 100%; border-color: transparent; background: none; justify-content: flex-start; padding-left: 8px; }
+.no-hits { padding: 10px; color: var(--muted); }
+
+.sheet { overflow-y: auto; background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: blur(calc(var(--glass-blur) * 1.6)); -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.6)); scroll-behavior: smooth; }
+.page { max-width: 1010px; padding: 34px clamp(20px, 5vw, 68px) 90px; }
+.page > header { display: flex; align-items: center; gap: 8px; padding-bottom: 22px; }
+.page > header h2 { font-size: 28px; font-weight: 650; letter-spacing: -.015em; }
+.page > header .icon-btn { display: none; margin-left: -8px; }
+.block { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px 40px; padding: 26px 0; border-top: 1px solid var(--hair); scroll-margin-top: 12px; }
+.block > h3 { position: sticky; top: 24px; align-self: start; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.block.found > h3 { color: var(--accent); }
+.item-animation .segmented { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); justify-self: stretch; }
+.item-animation .segmented button { justify-content: flex-start; }
+
+@media (max-width: 900px) { .block { grid-template-columns: minmax(0, 1fr); } .block > h3 { position: static; font-size: 15px; } }
+@media (max-width: 720px) {
+  .app { display: block; overflow: hidden; }
+  .index, .sheet { position: absolute; inset: 0; transition: transform .26s cubic-bezier(.3, .8, .3, 1), visibility .26s; }
+  .index { border: 0; }
+  .sheet { background: var(--bg); transform: translateX(100%); visibility: hidden; }
+  .app.open .sheet { transform: none; visibility: visible; }
+  .app.open .index { transform: translateX(-26%); visibility: hidden; }
+  .entry[aria-current="page"] { background: none; } .entry[aria-current="page"] > .ico { color: var(--muted); }
+  .entry { padding: 12px 10px; } .entry strong { font-size: 16px; } .entry small { font-size: 13.5px; }
+  .page { padding: 10px 18px 70px; } .page > header { padding-bottom: 12px; } .page > header .icon-btn { display: inline-grid; } .page > header h2 { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+<script type="module">
+import * as B from "./shared.js";
+const { h, icon, live, state } = B;
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const PAGES = [
+  ["aspetto", "Aspetto", "palette", () => `${B.palette().name} · ${B.backgroundName()}`, ["palette", "background", "animation", "watermark", "language"]],
+  ["notifiche", "Notifiche", "bell", () => (state.push ? "Attive su questo dispositivo" : "Disattivate su questo dispositivo"), ["push"]],
+  ["agenti", "Agenti", "agents", () => B.activeProviders().map((item) => item.short.replace("GitHub ", "")).join(", ") || "Nessuno attivo", ["providers", "claudeBrowser", "claudeSuggestions", "directline", "compare"]],
+  ["consumi", "Consumi", "chart", () => `Claude, 7 giorni: ${B.LIMITS[1][1]}%`, ["usage"]],
+  ["strumenti", "Strumenti", "tools", () => `${count(B.mcpActive(), "server MCP", "server MCP")} · ${B.skillsActive()} skill e plugin`, ["mcp", "skills"]],
+  ["git", "Git e titoli", "git", () => (state.tasks.provider ? `Scrive ${B.provider(state.tasks.provider).short}` : "Nessun provider assegnato"), ["tasks", "github"]],
+  ["accesso", "Accesso e dispositivi", "lock", () => (state.transfer.saved ? "Trasferimento configurato" : "HTTPS, trasferimento chat"), ["https", "transfer"]],
+  ["servizio", "Servizio", "server", B.serviceLine, ["updates", "restart", "log", "versions", "tour"]],
+];
+const pageOf = (id) => PAGES.find((page) => page[4].includes(id));
+const TOPICS = ["theme", "push", "providers", "mcp", "skills", "tasks", "transfer", "service"];
+
+let current = PAGES.find(([id]) => `#${id}` === location.hash)?.[0] || "aspetto";
+let query = "";
+const sheet = h("main", { class: "sheet", tabindex: "-1" });
+const nav = h("nav", { "aria-label": "Sezioni impostazioni" });
+const search = h("input", { type: "search", placeholder: "Cerca", "aria-label": "Cerca nelle impostazioni", oninput: () => { query = search.value.trim(); drawIndex(); } });
+
+function mark(text) {
+  const at = text.toLowerCase().indexOf(query.toLowerCase());
+  return at < 0 ? text : [text.slice(0, at), h("mark", null, text.slice(at, at + query.length)), text.slice(at + query.length)];
+}
+function drawIndex() {
+  if (query) {
+    const hits = B.searchItems(query);
+    nav.replaceChildren(...hits.map((id) => h("button", { type: "button", class: "entry", onclick: () => open(pageOf(id)?.[0] || "accesso", id) },
+      icon(pageOf(id)?.[2] || "exit", 19), h("div", null, h("strong", null, mark(B.ITEMS[id].title)), h("small", null, pageOf(id)?.[1] || "")))));
+    if (!hits.length) nav.append(h("p", { class: "no-hits" }, "Nessun risultato"));
+    return;
+  }
+  nav.replaceChildren(...PAGES.map(([id, title, glyph, line]) => h("button", {
+    type: "button", class: "entry", "aria-current": id === current ? "page" : null, "data-page": id, onclick: () => open(id),
+  }, icon(glyph, 19), h("div", null, h("strong", null, title), live(TOPICS, line, "small", { class: "" })),
+  id === "servizio" && live("service", () => state.service.next && h("span", { class: "pip", title: "Aggiornamento disponibile" })))));
+}
+function open(id, target = null) {
+  current = id;
+  history.replaceState(null, "", `#${id}`);
+  const [, title, , , items] = PAGES.find((page) => page[0] === id);
+  sheet.replaceChildren(h("div", { class: "page" },
+    h("header", null, B.iconButton("back", "Impostazioni", () => { app.classList.remove("open"); nav.querySelector("[aria-current]")?.focus(); }), h("h2", null, title)),
+    items.map((key) => h("section", { class: `block ${key === target ? "found" : ""}`, id: `v-${key}` }, h("h3", null, B.ITEMS[key].title), B.item(key)))));
+  if (!query) drawIndex();
+  app.classList.add("open");
+  if (target) document.getElementById(`v-${target}`).scrollIntoView({ block: "start" });
+  else sheet.scrollTop = 0;
+}
+nav.addEventListener("keydown", (event) => {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const all = [...nav.querySelectorAll("button")];
+  all[(all.indexOf(document.activeElement) + step + all.length) % all.length]?.focus();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "/" && !event.target.closest("input, textarea, select, dialog")) { event.preventDefault(); search.focus(); }
+  if (event.key === "Escape" && document.activeElement === search) { search.value = query = ""; drawIndex(); }
+});
+const app = h("div", { class: "app" },
+  h("aside", { class: "index" },
+    h("div", { class: "index-top" }, h("button", { type: "button", class: "to-chat", onclick: () => B.toast("Qui si tornerebbe alla chat.") }, icon("back", 17), "Chat"),
+      h("h1", null, "Impostazioni"), h("div", { class: "field" }, icon("search", 16), search)),
+    nav, h("footer", null, B.item("logout"))),
+  sheet);
+B.mount("a-indice", app);
+open(current);
+if (innerWidth <= 720 && !location.hash.includes("!")) app.classList.remove("open");
+</script>
+</body>
+</html>

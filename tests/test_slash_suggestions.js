@@ -25,9 +25,15 @@ class Element {
 
 let mobile = false;
 let provider = "native";
+let chatId = "chat";
 let chatCommands = null;
 const notices = [];
 const fileRequests = [];
+const commandRequests = [];
+let commandResponse = () => ({ commands: [
+  { name: "/usage", description: "Session usage" },
+  { name: "/project-check", description: "Check the project", skill: true },
+] });
 let fileResponse = () => ({ files: ["src/app.js", "docs/nota mia.md"] });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 160));
 const native = ["compact", "context", "code-review", "review-pr", "init", "usage", "goal", "verify"]
@@ -36,7 +42,7 @@ const input = new Element();
 const panel = new Element();
 panel.hidden = true;
 const slashBtn = new Element();
-const { updateSlashSuggestions } = createSlashSuggestions({
+const { updateSlashSuggestions, isNativeSkill } = createSlashSuggestions({
   window: {
     matchMedia: () => ({ matches: mobile }),
     bureauI18n: { t: (key, parameters) => (parameters ? `${key}:${parameters.count}` : key) },
@@ -44,15 +50,28 @@ const { updateSlashSuggestions } = createSlashSuggestions({
   document: { createElement: () => new Element() },
   input, slashSuggestions: panel, slashBtn, autoResize() {},
   canUseMcpMentions: () => false, getMcpServers: () => [],
-  getCurrentChatId: () => "chat", getCurrentChatProvider: () => provider,
+  getCurrentChatId: () => chatId, getCurrentChatProvider: () => provider,
   getCurrentChatMetadata: () => (chatCommands ? { commands: chatCommands } : {}),
-  getProviderCommands: () => native,
-  getPendingChatId: () => null, getPendingChatProvider: () => null, providerSelect: {},
-  providerSupports: (id, capability) => capability === "native_session_metadata"
-    ? id === "native" : ["working_directory", "git_commands"].includes(capability),
-  providerDefinition: () => ({ short_label: "Native", mono_icon: "/icon" }),
+  getProviderCommands: (id) => id === "native" ? native : [],
+  getPendingChatId: () => null, getPendingChatProvider: () => null,
+  providerSelect: { value: "copilot" },
+  providerSupports: (id, capability) => (
+    (capability === "native_session_metadata" && id === "native")
+    || (capability === "composer_commands" && id === "copilot")
+    || ["working_directory", "git_commands"].includes(capability)
+  ),
+  providerDefinition: (id) => ({
+    short_label: id === "copilot" ? "GitHub Copilot" : "Native", mono_icon: "/icon",
+  }),
   showNotice: (message) => notices.push(message),
-  jsonRequest: async (url) => { fileRequests.push(url); return fileResponse(url); },
+  jsonRequest: async (url) => {
+    if (url.startsWith("/api/composer-commands")) {
+      commandRequests.push(url);
+      return commandResponse();
+    }
+    fileRequests.push(url);
+    return fileResponse(url);
+  },
 });
 
 const rows = () => panel.children[0].children[0].children;
@@ -164,6 +183,38 @@ assert.deepEqual(names(), ["/project-skill"]);
 provider = "plain";
 type("/");
 assert.equal(panel.children.length, 1);
+
+// Copilot's catalog is available before the first turn and does not inherit Claude's commands.
+chatId = null;
+type("/us");
+await Promise.resolve();
+assert.equal(tabs()[1].children[1].textContent, "GitHub Copilot");
+assert.equal(activeTab(), 1);
+assert.deepEqual(names(), ["/usage"]);
+assert.equal(isNativeSkill("/usage"), false);
+type("/check");
+assert.deepEqual(names(), ["/project-check"]);
+rows()[0].listeners.click();
+assert.equal(input.value, "/project-check ");
+assert.equal(isNativeSkill("/project-check some docs"), true);
+assert.deepEqual(commandRequests, ["/api/composer-commands?provider=copilot"]);
+type("/project");
+await Promise.resolve();
+assert.deepEqual(names(), ["/project-check"]);
+assert.equal(commandRequests.length, 2);
+
+let finishCatalog;
+commandResponse = () => new Promise((resolve) => { finishCatalog = resolve; });
+type("");
+type("/pro");
+assert.equal(panel.hidden, true);
+chatId = "chat";
+type("/");
+finishCatalog({ commands: [{ name: "/stale-skill", skill: true }] });
+await Promise.resolve();
+await Promise.resolve();
+assert.equal(panel.children.length, 1);
+assert.equal(isNativeSkill("/stale-skill"), false);
 
 // Files: only the last query is sent, and the path replaces the typed token.
 type("vedi @a");

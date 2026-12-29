@@ -1,5 +1,10 @@
 {
   "provider.copilot.label": "GitHub Copilot",
+  "provider.copilot.commands.attachments": "GitHub Copilot commands do not accept attachments",
+  "provider.copilot.commands.argumentRequired": "Enter a prompt after {command}",
+  "provider.copilot.commands.allowedSubcommands": "{command} supports these subcommands in Bureau: {choices}",
+  "provider.copilot.commands.skillUnavailable": "This skill is not available in the current GitHub Copilot session",
+  "provider.copilot.commands.unsupportedResult": "Bureau cannot handle the result of this GitHub Copilot command",
   "provider.copilot.error.closing": "SDK runtime is shutting down",
   "provider.copilot.error.protocol": "Incompatible SDK protocol: required {required}, received {received}",
   "provider.copilot.error.closeUnconfirmed": "SDK shutdown was not confirmed; restart the service",

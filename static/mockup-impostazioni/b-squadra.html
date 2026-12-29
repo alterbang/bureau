@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B · Squadra · mockup impostazioni</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="stylesheet" href="./shared.css">
+<style>
+/* Ogni agente ha il suo tesserino e il suo fascicolo; Bureau è l'ufficio che li ospita. */
+.app { display: grid; grid-template-columns: 236px minmax(0, 1fr); }
+.desk { overflow: hidden auto; padding: 26px clamp(16px, 3vw, 40px) 60px; --who: var(--accent); }
+.desk > * { max-width: 1120px; margin-inline: auto; }
+.badges { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding: 4px 0 0; }
+.badge { --own: var(--accent); position: relative; display: grid; align-content: start; justify-items: center; gap: 2px; min-width: 0; padding: 26px 8px 16px; border: 1px solid var(--border); border-bottom: 0; border-radius: 16px 16px 0 0; background: var(--panel-glass); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur)); color: var(--text); text-align: center; margin-top: 14px; transition: margin .22s cubic-bezier(.3, .9, .3, 1), background-color .2s; }
+.badge::before { content: ""; position: absolute; top: 10px; width: 38px; height: 7px; border-radius: 9px; background: var(--bg); box-shadow: inset 0 1px 2px #0007; }
+.badge .face { display: grid; place-items: center; width: 62px; height: 62px; margin: 6px 0 8px; border-radius: 18px; background: color-mix(in srgb, var(--own) 24%, var(--panel)); color: color-mix(in srgb, var(--own) 72%, var(--text)); }
+.badge .face img { width: 46px; height: 46px; }
+.badge strong { max-width: 100%; font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge small { color: var(--muted); font-size: 12.5px; }
+.badge.rest .face { background: none; box-shadow: inset 0 0 0 1.5px var(--border); color: var(--muted); }
+.badge.rest strong { color: var(--muted); }
+.badge:hover { margin-top: 8px; }
+.badge[aria-selected="true"] { margin-top: 0; padding-bottom: 30px; background: var(--panel); }
+.badge[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--panel); z-index: 2; }
+.badge .dot { position: absolute; top: 12px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+.file { position: relative; border: 1px solid var(--border); border-radius: 0 0 18px 18px; background: var(--panel); padding: 28px clamp(18px, 3vw, 36px) 36px; container-type: inline-size; }
+.file-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-bottom: 24px; }
+.file-head h2 { font-size: 26px; font-weight: 650; letter-spacing: -.015em; }
+.file-head > div:first-child { flex: 1; min-width: 200px; }
+.file-head > .item { container-type: normal; }
+.duty { display: flex; align-items: center; gap: 12px; }
+.columns { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 8px 52px; align-items: start; }
+@container (max-width: 760px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+.part { padding: 20px 0; border-top: 1px solid var(--hair); }
+.part > h3 { margin-bottom: 14px; font-size: 15px; font-weight: 620; }
+.off-note { padding: 18px 0; color: var(--muted); }
+
+/* Bureau: righe che dicono il valore e si aprono sul posto. */
+.drawer { border-top: 1px solid var(--hair); }
+.drawer > summary { display: grid; grid-template-columns: 22px minmax(0, auto) minmax(0, 1fr) 16px; align-items: center; gap: 12px; padding: 13px 0; cursor: pointer; list-style: none; }
+.drawer > summary::-webkit-details-marker { display: none; }
+.drawer > summary > .ico { color: var(--muted); }
+.drawer > summary strong { font-weight: 550; }
+.drawer > summary .value { color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer > summary .value.new { color: var(--accent); }
+.drawer > summary:hover strong { color: var(--accent); }
+.drawer > summary > .ico:last-child { transition: rotate .18s; }
+.drawer[open] > summary > .ico:last-child { rotate: 180deg; }
+.drawer > .item { padding: 4px 0 24px 34px; }
+.shelf + .shelf { margin-top: 26px; }
+.shelf > h3 { padding: 10px 0 12px; font-size: 15px; font-weight: 620; }
+
+.skills-of { display: grid; gap: 18px; }
+.can h4 { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.can ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.can li { padding: 4px 10px; border-radius: 99px; background: var(--field); font-size: 13px; }
+.can li.lost { background: none; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.can li.gain { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.versus { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wide-part { padding-top: 24px; }
+.item-animation .segmented { display: grid; justify-self: stretch; }
+.item-animation .segmented button { justify-content: flex-start; }
+.palettes, .scenes { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.wallpaper-art { scale: .145; }
+.top { display: none; }
+
+@media (max-width: 1080px) and (min-width: 721px) { .app { grid-template-columns: minmax(0, 1fr); } .app > .sidebar { display: none; } }
+@media (max-width: 720px) {
+  .app { grid-template-columns: minmax(0, 1fr); } .app > .sidebar { display: none; }
+  .desk { padding: 0 0 40px; }
+  .top { display: flex; align-items: center; gap: 6px; padding: 6px 10px; } .top h1 { font-size: 18px; font-weight: 620; }
+  .badges { display: flex; gap: 8px; padding: 4px 12px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 12px; }
+  .badge { flex: 0 0 114px; scroll-snap-align: start; padding: 22px 6px 12px; } .badge .face { width: 48px; height: 48px; border-radius: 14px; } .badge .face img { width: 36px; height: 36px; }
+  .file { border-width: 1px 0 0; border-radius: 0; padding: 20px 16px 30px; }
+  .drawer > .item { padding-left: 0; }
+}
+</style>
+</head>
+<body>
+<script type="module">
+import * as B from "./shared.js";
+const { h, icon, agentIcon, live, state } = B;
+const HUES = { copilot: "#8f7bf5", studio: "#17a3a3", claude: "#d97757", codex: "#6f8f86", antigravity: "#4a8af4" };
+const ORDER = ["bureau", "claude", "copilot", "codex", "antigravity", "studio"];
+const ROLES = { copilot: "SDK", studio: "Direct Line", claude: "Agent SDK", codex: "app-server", antigravity: "ACP" };
+let who = ORDER.includes(location.hash.slice(1)) ? location.hash.slice(1) : "bureau";
+let versus = "";
+
+const drawer = (id, glyph, keys, value) => h("details", { class: "drawer", name: "bureau" }, h("summary", null, icon(glyph, 19), h("strong", null, B.ITEMS[id].title),
+  live(keys, () => value(), "span", { class: "value" }), icon("down", 16)), B.item(id));
+
+function bureauFile() {
+  const token = () => (state.transfer.saved ? "Configurato" : "Non configurato");
+  return [
+    h("div", { class: "file-head" }, h("div", null, h("h2", null, "Bureau"), live("service", () => h("span", { class: "muted" }, `@${location.hostname || "hostname"} · ${state.service.version}`), "div")), B.item("logout")),
+    h("div", { class: "columns" }, h("div", null,
+      h("section", { class: "shelf" }, h("h3", null, "Aspetto e avvisi"),
+        drawer("palette", "palette", "theme", () => B.palette().name), drawer("background", "layers", "theme", B.backgroundName),
+        drawer("animation", "spark", "theme", B.animationName), drawer("watermark", "eye", "theme", () => (state.theme.watermark ? `${state.theme.wmOpacity}%` : "Nascosto")),
+        drawer("push", "bell", "push", () => (state.push ? "Attive" : "Disattivate")), drawer("language", "globe", "language", () => (state.language === "it" ? "Italiano" : "English"))),
+      h("section", { class: "shelf" }, h("h3", null, "Accesso"),
+        drawer("https", "lock", "language", () => location.host || "hostname:7891"), drawer("transfer", "swap", "transfer", token))),
+    h("div", null,
+      h("section", { class: "shelf" }, h("h3", null, "Servizio"),
+        drawer("updates", "download", "service", B.serviceLine), drawer("restart", "restart", "service", () => ""), drawer("log", "log", "log", B.logName),
+        drawer("versions", "server", "providers", () => `${B.COMPONENTS.length} componenti`), drawer("tour", "book", "language", () => "")),
+      h("section", { class: "shelf" }, h("h3", null, "In comune tra gli agenti"),
+        drawer("mcp", "tools", "mcp", () => `${B.mcpActive()} attivi su ${state.mcp.length}`),
+        drawer("tasks", "chat", "tasks", () => (state.tasks.provider ? B.provider(state.tasks.provider).short : "Nessun provider")),
+        drawer("github", "git", "github", () => state.github || "Non impostato")))),
+    h("section", { class: "part wide-part" }, h("h3", null, B.ITEMS.compare.title), B.item("compare")),
+  ];
+}
+function abilities(id) {
+  const own = B.provider(id);
+  const other = versus && B.provider(versus);
+  return h("div", { class: "skills-of" }, B.capabilityGroups().map(([title, list]) => {
+    const shown = list.filter((entry) => entry.has(own) || (other && entry.has(other)));
+    return shown.length > 0 && h("div", { class: "can" }, h("h4", null, title), h("ul", null, shown.map((entry) => h("li", {
+      class: !entry.has(own) ? "lost" : other && !entry.has(other) ? "gain" : "",
+    }, entry.label))));
+  }));
+}
+const part = (title, ...content) => h("section", { class: "part" }, title && h("h3", null, title), content);
+function agentFile(id) {
+  const data = B.provider(id);
+  const box = h("div", { class: "live" }, abilities(id));
+  const compareWith = h("select", { "aria-label": "Confronta con", onchange: (event) => { versus = event.target.value; box.replaceChildren(abilities(id)); } },
+    h("option", { value: "" }, "Confronta con…"), ORDER.filter((item) => item !== "bureau" && item !== id).map((item) => h("option", { value: item }, B.provider(item).short)));
+  versus = "";
+  return [
+    h("div", { class: "file-head" }, h("div", null, h("h2", null, data.label), live(["providers", "directline"], () => B.status(...B.providerState(id)), "div")),
+      h("label", { class: "duty" }, h("span", { class: "muted" }, "Attivo"), B.providerToggle(id))),
+    h("div", { class: "columns" },
+      h("div", null,
+        id === "claude" && part("Opzioni", h("div", { class: "stack" }, B.item("claudeSuggestions"), B.item("claudeBrowser"))),
+        id === "studio" && part("Secret Direct Line", B.item("directline")),
+        id === "copilot" && part("Skill e plugin", B.item("skills")),
+        data.capabilities.includes("bureau_mcp") && part("Server MCP", B.item("mcp")),
+        id !== "studio" && part("Versioni e compatibilità", B.versionsPanel(id))),
+      h("div", null,
+        B.hasUsage(id) && part("Consumi", h("div", { "data-item": "usage" }, B.usagePanel(id))),
+        h("section", { class: "part" }, h("div", { class: "versus" }, h("h3", null, "Cosa sa fare"), h("span", { class: "select" }, compareWith)), h("br"), box))),
+  ];
+}
+const file = h("section", { class: "file", role: "tabpanel", tabindex: "-1" });
+const badges = h("div", { class: "badges", role: "tablist", "aria-label": "Bureau e agenti" });
+function drawBadges() {
+  const active = badges.contains(document.activeElement);
+  badges.replaceChildren(...ORDER.map((id) => {
+    const bureau = id === "bureau";
+    const rest = !bureau && !state.providers[id];
+    return h("button", {
+      type: "button", role: "tab", class: `badge ${rest ? "rest" : ""}`, "aria-selected": String(who === id), tabindex: who === id ? "0" : "-1", "data-id": id,
+      style: { "--own": HUES[id] || "var(--accent)" }, onclick: () => open(id),
+    }, h("span", { class: "face" }, bureau ? h("img", { src: "../Bureau%20Logo%20Small.png", alt: "" }) : agentIcon(id, 31)),
+    h("strong", null, bureau ? "Bureau" : B.provider(id).short.replace("GitHub ", "")), h("small", null, bureau ? state.service.version : rest ? "Disattivato" : ROLES[id]),
+    bureau && state.service.next && h("span", { class: "dot", title: "Aggiornamento disponibile" }));
+  }));
+  if (active) badges.querySelector('[aria-selected="true"]').focus();
+}
+function open(id) {
+  who = id;
+  history.replaceState(null, "", `#${id}`);
+  drawBadges();
+  file.replaceChildren(...(id === "bureau" ? bureauFile() : agentFile(id)));
+  badges.querySelector('[aria-selected="true"]').scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+badges.addEventListener("keydown", (event) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+  if (step) { event.preventDefault(); open(ORDER[(ORDER.indexOf(who) + step + ORDER.length) % ORDER.length]); }
+});
+B.on(["providers", "service"], drawBadges);
+B.mount("b-squadra", h("div", { class: "app" }, B.chatSidebar(), h("main", { class: "desk" },
+  h("div", { class: "top" }, B.iconButton("back", "Chat", () => B.toast("Qui si tornerebbe alla chat.")), h("h1", null, "Impostazioni")), badges, file)));
+open(who);
+</script>
+</body>
+</html>

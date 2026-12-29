@@ -115,6 +115,7 @@
   "chat.attachments.drop": "Click to select files or drag them here",
   "chat.attachments.limit": "Any file type · up to 10 MB each",
   "chat.commands.label": "Commands",
+  "chat.commands.loadFailed": "Unable to load the provider commands",
   "chat.commands.more": "{count} more",
   "chat.commands.git": "Commit, pull, push, branch, release",
   "chat.commands.image": "Generate an image",

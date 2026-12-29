@@ -93,7 +93,7 @@ function renderProviderComparison(providers) {
   };
   const comparisonCapabilities = (provider) =>
     provider.capabilities.filter((capability) =>
-      !["copilot_sdk_runner", "rewind_fork"].includes(capability));
+      !["copilot_sdk_runner", "rewind_fork", "composer_commands"].includes(capability));
   const comparisonProviders = [...providers].sort((left, right) =>
     right.modes.length + comparisonCapabilities(right).length
       - left.modes.length - comparisonCapabilities(left).length);

@@ -1,4 +1,4 @@
-export function createChatSubmit({ state, window, document, sessionStorage, FormData = globalThis.FormData, input, modelSelect, reasoningSelect, permissionModeSelects, attachmentPicker, attachmentBtn, messagesEl, chatProviders, chatModels, chatAutoTiers, chatReasoningEfforts, chatUsages, chatPlans, showNotice, currentChatJob, submitInteractionDecision, submitGuidance, isCurrentChatBusy, ensureCwdChat, isDirectoryPickerCommand, openDirectoryPicker, modelForSelection, autoTiersAvailable, tierForSelection, reasoningControlsAvailable, selectedPermissions, canUseMcpMentions, extractMcpMentions, providerSupports, selectedMcpServerIds, renderMcpServers, updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement, sendCommand, hasPendingRelease = () => false, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList, rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage, attachPlanActions, openChat, updateSlashSuggestions, startWorktreeChat }) {
+export function createChatSubmit({ state, window, document, sessionStorage, FormData = globalThis.FormData, input, modelSelect, reasoningSelect, permissionModeSelects, attachmentPicker, attachmentBtn, messagesEl, chatProviders, chatModels, chatAutoTiers, chatReasoningEfforts, chatUsages, chatPlans, showNotice, currentChatJob, submitInteractionDecision, submitGuidance, isCurrentChatBusy, ensureCwdChat, isDirectoryPickerCommand, openDirectoryPicker, modelForSelection, autoTiersAvailable, tierForSelection, reasoningControlsAvailable, selectedPermissions, canUseMcpMentions, extractMcpMentions, providerSupports, selectedMcpServerIds, renderMcpServers, updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement, sendCommand, hasPendingRelease = () => false, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList, rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage, attachPlanActions, openChat, updateSlashSuggestions, isNativeSkill, startWorktreeChat }) {
   async function submitChat(e) {
     e.preventDefault();
     const selectedProvider = state.currentChatId
@@ -13,6 +13,7 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
     }
     const text = input.value.trim();
     const imageCommand = /^\/image(?:\s|$)/i.test(text);
+    const nativeSkill = isNativeSkill?.(text);
     const activeJob = currentChatJob();
     // Also while the agent works: the new chat does not touch its files.
     if (/^\/worktree(?:\s|$)/i.test(text) && providerSupports(selectedProvider, "working_directory")
@@ -185,6 +186,7 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
       }
       const formData = new FormData();
       formData.append("message", prompt);
+      if (nativeSkill) formData.append("native_skill", "true");
       formData.append("chat_id", submittedChatId || "");
       if (!submittedChatId && activeProvider === "copilot") {
         formData.append("provider", activeProvider);
@@ -238,8 +240,10 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
         } else {
           chatReasoningEfforts.delete(responseChatId);
         }
-        chatUsages.set(responseChatId, data.usage);
-        chatPlans.set(responseChatId, !!data.pending_plan);
+        if (!data.native_command) {
+          chatUsages.set(responseChatId, data.usage);
+          chatPlans.set(responseChatId, !!data.pending_plan);
+        }
         chatProviders.set(responseChatId, data.provider || activeProvider);
         if (chatSelected) {
           state.currentChatId = responseChatId;
@@ -253,7 +257,7 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
           } else if (providerSupports(state.currentChatProvider, "model_catalog")) {
             setModelControls(chatModel, true);
           }
-          state.pendingPlan = !!data.pending_plan;
+          if (!data.native_command) state.pendingPlan = !!data.pending_plan;
           renderMcpServers();
           renderChatUsage();
         }
@@ -261,21 +265,25 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
       }
       let historyRefreshFailed = false;
       if (isSubmittedChatSelected(data.chat_id)) {
-        const reply = data.reply || !imageCommand || state.pendingPlan ? addMessage(
-          data.reply || "", "bot", data.model, data.ts, data.message_usage, [],
-          data.auto_model === true,
-        ) : null;
-        if (state.pendingPlan) {
-          reply.classList.add("pending-plan-message");
-          attachPlanActions(reply);
-        }
-        try {
-          await refreshChatMessages(data.chat_id);
-        } catch (err) {
-          historyRefreshFailed = true;
-          showNotice(window.bureauI18n.t(
-            "chat.history.refreshFailed", { error: err.message },
-          ));
+        if (data.native_command) {
+          if (data.reply) addMessage(data.reply, "bot");
+        } else {
+          const reply = data.reply || !imageCommand || state.pendingPlan ? addMessage(
+            data.reply || "", "bot", data.model, data.ts, data.message_usage, [],
+            data.auto_model === true,
+          ) : null;
+          if (state.pendingPlan) {
+            reply.classList.add("pending-plan-message");
+            attachPlanActions(reply);
+          }
+          try {
+            await refreshChatMessages(data.chat_id);
+          } catch (err) {
+            historyRefreshFailed = true;
+            showNotice(window.bureauI18n.t(
+              "chat.history.refreshFailed", { error: err.message },
+            ));
+          }
         }
       }
       if (isSubmittedChatSelected(data.chat_id) && !historyRefreshFailed) {

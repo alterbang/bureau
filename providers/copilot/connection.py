@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from process_support import lock_exclusive_nonblocking
 
 from bureau.core.service_result import LocalizedRuntimeError, localized_message, raise_runtime_failure
+from .commands import list_commands
 from .models import AUTO_TIER_CACHE_SECONDS, COPILOT_AUTO_TIER_FLAGS, nonnegative_number
 
 
@@ -128,6 +129,16 @@ class CopilotConnection:
     async def list_models(self):
         client = await self.get_client()
         return await client.list_models()
+
+    async def list_commands(self, working_directory):
+        from copilot import JsonRpcError
+        from copilot._jsonrpc import ProcessExitedError
+
+        client = await self.get_client()
+        try:
+            return await list_commands(client, working_directory, str(self.profile()))
+        except (JsonRpcError, ProcessExitedError) as exc:
+            raise RuntimeError(str(exc)) from exc
 
     async def get_account_statistics(self):
         from copilot.rpc import AccountGetQuotaRequest

@@ -894,7 +894,7 @@ const { autoResize, renderAttachmentPreviews } = createAttachments({
   attachmentPreviews, attachmentInput, attachmentBtn, attachmentPicker, attachmentDropzone,
 });
 
-const { updateSlashSuggestions } = createSlashSuggestions({
+const { updateSlashSuggestions, isNativeSkill } = createSlashSuggestions({
   window, input, slashSuggestions, slashBtn, document, autoResize, canUseMcpMentions: () => canUseMcpMentions(),
   getMcpServers: () => mcpServers, getCurrentChatId: () => currentChatId,
   getCurrentChatProvider: () => currentChatProvider, getPendingChatId: () => pendingChatId,
@@ -1600,7 +1600,7 @@ const { submitChat } = createChatSubmit({
   updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement,
   sendCommand, hasPendingRelease, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList,
   rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage,
-  attachPlanActions, openChat, updateSlashSuggestions, startWorktreeChat,
+  attachPlanActions, openChat, updateSlashSuggestions, isNativeSkill, startWorktreeChat,
 });
 form.addEventListener("submit", submitChat);
 badgeStartBtn.addEventListener("click", () => {
