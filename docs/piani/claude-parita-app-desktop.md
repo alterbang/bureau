@@ -1,7 +1,7 @@
 # Piano: ridurre il divario tra Claude in Bureau e nell'app desktop
 
-Stato al 27/12/2026. Il preset di
-sistema `claude_code` è già impostato in `providers/claude/config.py`.
+Stato al 29/12/2026: piano completato. Il preset di sistema `claude_code` è
+impostato in `providers/claude/config.py`.
 
 ## Punto di partenza
 
@@ -55,8 +55,11 @@ richiede un virtualenv in formato Unix e aggiornerebbe tutte le dipendenze.
 Modalità Accept edits e Auto, contesto e limiti d'uso, task e subagent in
 background, invio di file e notifiche, menzioni `@file`,
 Claude nel browser, suggerimento del prossimo prompt,
-chat in worktree separati, attività programmate. I dettagli sono in
+chat in worktree separati, Pianificate. I dettagli sono in
 [ARCHITECTURE](../ARCHITECTURE.md#provider-claude).
+
+Provate con turni reali il 29/12/2026, tranne Claude nel browser, provato il
+27/12/2026 con Edge. Non provate: Pianificate con Copilot e Antigravity.
 
 La vista delle modifiche con commenti è esclusa per ora.
 

@@ -726,9 +726,12 @@ read tools. When a model lacks Auto support the CLI falls back to `default`.
 `GET /api/statistics/claude/limits` the account's last plan limits, shown in
 Statistics; both are kept in memory only. `AskUserQuestion`,
 including multiselect, uses persistent job interactions. Claude rewind
-forks before the selected message, without modifying the original session
-or restoring files. The new chat is initialized natively on its first
-send. Claude reasoning passes `effort` even for Auto; Claude Code may
+forks before the selected message, without modifying the original session.
+With files, `rewind_files` runs first on a temporary resumed client; only
+prompts from `chats.claude_files_from` onward have checkpoints, and a failure
+leaves the conversation unchanged with an `uncertain` outcome. The SDK does
+not list the files it restores. The new chat is initialized natively on its
+first send. Claude reasoning passes `effort` even for Auto; Claude Code may
 apply a lower effort based on model or settings.
 
 Outside Ask and Plan, each job offers the in-process `bureau` MCP server.
@@ -737,6 +740,24 @@ directories) to the profile's `shared-files` and exposes it only as an
 authenticated download; deleting the chat deletes the copies. `notify` queues
 a Web Push, at most ten per turn, and replaces the CLI's `PushNotification`,
 which needs Remote Control.
+
+The `claude_browser` setting, off by default, adds `--chrome` to turns outside
+Ask and Plan: the CLI talks to the Claude in Chrome extension on Bureau's
+host. Browser actions ask in Accept edits and may run unasked in Agent and
+Auto.
+
+With `claude_suggestions`, on by default, the CLI predicts the next message
+about a second after the result, using one more request, and may offer none.
+The Python SDK discards that message type, so `providers/claude/suggestions.py`
+extends its internal transport: recheck it at every SDK update. The job ends
+at once; the client stays open for up to eight seconds or until the next turn.
+The text arrives through the `suggestion` SSE event and `usage-status`, and is
+kept in memory only.
+
+`@` in the composer searches the chat directory with `GET /api/project-files`:
+files known to Git, except ignored ones, or a bounded walk outside
+repositories. Claude Code expands the inserted `@path` by attaching the file;
+other providers receive the path as text.
 
 `total_cost_usd` is session-cumulative; `usage` is per-turn. Bureau
 estimates turn cost from the difference between cumulative totals when

@@ -370,7 +370,9 @@ commit non uniti altrove.
 
 Per Copilot e Claude, **Copia** crea una chat indipendente in una cartella
 esistente senza copiare i file né cambiare branch Git. **Rewind** di Claude
-crea una nuova chat prima del messaggio selezionato, senza ripristinare i file.
+crea una nuova chat prima del messaggio selezionato. Con **Conversazione e file**
+riporti a quel punto anche i file del progetto; è disponibile per i messaggi inviati
+da Bureau da quando esistono i checkpoint dei file.
 **Plan** di Claude attende approvazione prima di implementare; alle sue domande
 si può rispondere nella chat.
 
