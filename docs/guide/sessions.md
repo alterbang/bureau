@@ -4,7 +4,9 @@
 
 For Copilot and Claude, **Copy** creates an independent chat in an existing
 folder without copying files or switching Git branches. Claude **Rewind** also
-creates a new chat before the selected message; it does not restore files.
+creates a new chat before the selected message. Choose **Conversation and files**
+to also restore the project files to that point; it is available for messages
+sent from Bureau since file checkpoints were introduced.
 Claude **Plan** waits for approval before implementation, and its questions
 can be answered in the chat.
 
