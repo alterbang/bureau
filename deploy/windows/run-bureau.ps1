@@ -33,7 +33,11 @@ while ($true) {
     $pythonw = Join-Path $RepoPath ".venv\Scripts\pythonw.exe"
     $appArguments = @((Join-Path $PSScriptRoot "run-hidden.py"), "--app", $PythonExe, "app.py")
     $quoted = foreach ($argument in $appArguments) { '"' + $argument + '"' }
-    $process = Start-Process -FilePath $pythonw -ArgumentList ($quoted -join " ") -Wait -PassThru
+    # -Wait would also wait for every descendant, such as a browser opened from a chat.
+    $process = Start-Process -FilePath $pythonw -ArgumentList ($quoted -join " ") -PassThru
+    # Windows PowerShell loses ExitCode unless the handle is cached while running.
+    $null = $process.Handle
+    $process.WaitForExit()
     $code = $process.ExitCode
     if ($code -eq 0) { break }
     # Wait longer if the process exits immediately to avoid a tight restart loop.

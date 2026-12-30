@@ -33,7 +33,8 @@ function Get-BureauTask {
     $matches = @($tasks | Where-Object {
         @($_.Actions).Count -eq 1 -and
         (
-            [IO.Path]::GetFileName($_.Actions[0].Execute) -in @("powershell.exe", "wscript.exe") -or
+            # Other tasks may quote Execute, which Path.GetFileName rejects on PowerShell 5.1.
+            $_.Actions[0].Execute -match '(?i)(?:^"?|[\\/])(?:powershell|wscript)\.exe"?$' -or
             ($_.Actions[0].Execute -eq $pythonw -and $_.Actions[0].Arguments -match $wrapperArgument)
         ) -and
         $_.Actions[0].WorkingDirectory -eq $Repo -and

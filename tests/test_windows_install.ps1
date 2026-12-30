@@ -115,7 +115,7 @@ exit /b 0
 }
 
 function Import-Module { param($Name) }
-function Get-ScheduledTask { param($TaskPath); $script:simulatedTask }
+function Get-ScheduledTask { param($TaskPath); $simulatedTask }
 function Start-ScheduledTask { throw "Unexpected real service dispatch" }
 function Stop-ScheduledTask { throw "Unexpected real service dispatch" }
 function Unregister-ScheduledTask { throw "Unexpected real service dispatch" }
@@ -213,6 +213,20 @@ $script:simulatedTask = [pscustomobject]@{
 }
 $update = Join-Path $repo "deploy\windows\update.ps1"
 Assert (Get-BureauTask -Repo $repo) "The legacy launcher must keep working"
+$bureauTask = $script:simulatedTask
+$script:simulatedTask = @(
+    [pscustomobject]@{
+        TaskName = "Quoted updater"
+        State = "Ready"
+        Principal = [pscustomobject]@{ UserId = $account.User.Value }
+        Actions = @([pscustomobject]@{
+            Execute = '"C:\Program Files\Vendor\Updater.exe"'; Arguments = ""; WorkingDirectory = ""
+        })
+    },
+    $bureauTask
+)
+Assert ((Get-BureauTask -Repo $repo).TaskName -eq "Bureau") "Quoted paths in other tasks must be ignored"
+$script:simulatedTask = $bureauTask
 $action.Execute = Join-Path $repo ".venv\Scripts\pythonw.exe"
 $action.Arguments = "`"$(Join-Path $repo 'deploy\windows\run-hidden.py')`" " +
     "`"-File`" `"$launcher`" `"-RepoPath`" `"$repo`""

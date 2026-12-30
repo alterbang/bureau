@@ -2,9 +2,12 @@ import isolated_env
 import os
 from pathlib import Path
 import runpy
+import signal
 import subprocess
+import sys
 import tempfile
 import unittest
+import venv
 from unittest.mock import patch
 
 
@@ -49,6 +52,42 @@ class HiddenLauncherTests(unittest.TestCase):
                         with self.assertRaisesRegex(OSError, "launch failed"):
                             main()
             self.assertIn("launch failed", (Path(directory) / "Bureau/bureau-service.log").read_text())
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows supervisor only")
+class SupervisorTests(unittest.TestCase):
+    def test_app_exit_is_noticed_while_a_descendant_is_still_running(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            repo = Path(directory)
+            venv.create(repo / ".venv", with_pip=False)
+            pid_file = repo / "descendant.pid"
+            (repo / "app.py").write_text(
+                "import subprocess, sys\n"
+                "from pathlib import Path\n"
+                "child = subprocess.Popen(\n"
+                "    [sys._base_executable, '-c', 'import time; time.sleep(90)'],\n"
+                "    cwd=sys.base_prefix, stdin=subprocess.DEVNULL,\n"
+                "    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,\n"
+                "    creationflags=subprocess.CREATE_NO_WINDOW,\n"
+                ")\n"
+                "Path('descendant.pid').write_text(str(child.pid))\n",
+                encoding="utf-8",
+            )
+            try:
+                result = subprocess.run(
+                    ["powershell.exe", "-NoProfile", "-NonInteractive",
+                     "-ExecutionPolicy", "Bypass",
+                     "-File", str(LAUNCHER.with_name("run-bureau.ps1")),
+                     "-RepoPath", str(repo),
+                     "-PythonExe", str(repo / ".venv/Scripts/python.exe")],
+                    env={**os.environ, "LOCALAPPDATA": directory},
+                    capture_output=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(pid_file.is_file())
+            finally:
+                if pid_file.is_file():
+                    os.kill(int(pid_file.read_text()), signal.SIGTERM)
 
 
 if __name__ == "__main__":
