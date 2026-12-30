@@ -43,7 +43,7 @@ function section(start, end) {
   context.clearBranchNotice();
   assert.equal(chatNotice.textContent, "other error", "Unrelated notices must be kept");
 
-  const openChat = section("async function openChat(", "showSettings(false);");
+  const openChat = section("async function openChat(", "showSettings(false, false);");
   assert.match(openChat, /currentChatId = chatId;\n  clearBranchNotice\(\);/);
   console.log("Notices: dismissal and per-chat branch errors verified.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -484,7 +484,7 @@ function showSearchView() {
   sidebar.classList.add("hidden");
 }
 
-function showSettings(open) {
+function showSettings(open, focusComposer = true) {
   if (open) chatOpenRequest += 1;
   setSearchVisible(false);
   setScheduleVisible(false);
@@ -508,7 +508,7 @@ function showSettings(open) {
     loadProviderSettings();
     void loadMcpStatus(currentChatId);
     syncPushNotificationSettings();
-  } else {
+  } else if (focusComposer) {
     input.focus();
   }
 }
@@ -1185,7 +1185,7 @@ async function openChat(chatId, refresh = false) {
     setModelControls(chatModels.get(chatId) || savedProviderModel(currentChatProvider), true);
     loadChatBranch(chatId);
   }
-  showSettings(false);
+  showSettings(false, false);
   pendingPlan = chatPlans.get(chatId) || false;
   renderMcpServers();
   updateChatBusyState();
@@ -1660,7 +1660,10 @@ async function restoreChat() {
       || sessionStorage.getItem("copilot-current-chat")
       || restoredJobs.find((job) => job.chat_id)?.chat_id;
     if (chatId) await openChat(chatId, true);
-    else updateChatBusyState();
+    else {
+      updateChatBusyState();
+      if (document.activeElement === document.body) input.focus();
+    }
     await recoverPendingRewind();
     await Promise.all(restoredJobs.map((job) => restorePendingJob(job)));
   } catch (err) {
