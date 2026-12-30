@@ -28,6 +28,8 @@ const skillsList = new Element("div");
 const skillAddForm = new Element("form");
 const skillSource = new Element("input");
 const skillAddButton = new Element("button");
+const skillsFilter = new Element("input");
+let summary = "";
 let request;
 let requestError = null;
 let confirmResult = true;
@@ -40,9 +42,11 @@ const context = {
       skillAddForm,
       skillSource,
       skillAddButton,
+      skillsFilter,
     })[id],
   },
   skillsList,
+  onSummary: (text) => { summary = text; },
   jsonRequest: async (...args) => {
     request = args;
     if (requestError) throw requestError;
@@ -80,6 +84,8 @@ const context = {
         "skills.group.skills": "Skill",
         "skills.group.plugins": "Plugin",
         "skills.empty": "Nessuna skill o plugin disponibile",
+        "settings.search.empty": "Nessun risultato",
+        "settings.skills.summary": `${parameters.count} attive`,
         "skills.added": "Skill aggiunta al profilo personale Copilot",
       })[key] || key,
     },
@@ -99,17 +105,31 @@ async function main() {
   assert.ok(shortDescription.length <= 110);
 
   await context.loadSkills();
-  assert.equal(skillsList.children.length, 1);
-  const group = skillsList.children[0];
+  const [group, noMatches] = skillsList.children;
+  assert.equal(skillsList.children.length, 2);
+  assert.equal(noMatches.textContent, "Nessun risultato");
+  assert.equal(noMatches.hidden, true);
+  assert.equal(summary, "1 attive");
   assert.equal(group.children[0].textContent, "Skill");
   const row = group.children[1];
-  const checkbox = row.children[0].children[0];
+  const [details, removeButton, checkbox] = row.children;
   assert.equal(checkbox.checked, true);
   assert.match(checkbox.attributes["aria-label"], /Disattiva/);
-  assert.ok(row.children[0].children[1].children[1].textContent.length <= 110);
-  assert.equal(row.children[1].textContent, "🗑");
-  assert.match(row.children[1].attributes["aria-label"], /web-tests/);
-  assert.equal(group.children[2].children.length, 1);
+  assert.ok(details.children[1].textContent.length <= 110);
+  assert.match(removeButton.attributes["aria-label"], /web-tests/);
+  const builtin = group.children[2];
+  assert.equal(builtin.children.length, 2, "A built-in skill cannot be removed");
+
+  skillsFilter.value = " BUILT ";
+  skillsFilter.listeners.input();
+  assert.deepEqual([row.hidden, builtin.hidden, group.hidden, noMatches.hidden],
+    [true, false, false, true]);
+  skillsFilter.value = "missing";
+  skillsFilter.listeners.input();
+  assert.deepEqual([builtin.hidden, group.hidden, noMatches.hidden], [true, true, false]);
+  skillsFilter.value = "";
+  skillsFilter.listeners.input();
+  assert.deepEqual([row.hidden, group.hidden, noMatches.hidden], [false, false, true]);
 
   checkbox.checked = false;
   await checkbox.listeners.change();
@@ -120,6 +140,7 @@ async function main() {
   assert.match(checkbox.attributes["aria-label"], /Attiva/);
   assert.equal(checkbox.disabled, false);
   assert.match(notices[0], /disattivata/);
+  assert.equal(summary, "0 attive");
 
   requestError = new Error("errore CLI");
   checkbox.checked = true;
@@ -146,7 +167,6 @@ async function main() {
   assert.equal(skillAddButton.disabled, false);
   assert.equal(notices[3], "skill rifiutata");
 
-  const removeButton = row.children[1];
   confirmResult = false;
   await removeButton.listeners.click();
   assert.match(confirmMessage, /Eliminare definitivamente/);

@@ -4,7 +4,7 @@ const translations = JSON.parse(fs.readFileSync("bureau/locales/it.json", "utf8"
 const html = fs.readFileSync("static/index.html", "utf8");
 const ids = ["copilot", "studio", "claude", "codex", "antigravity"];
 const labels = ["GitHub Copilot", "Copilot Studio", "Anthropic Claude", "OpenAI Codex", "Google Antigravity"];
-const comparisonLabels = ["GitHub Copilot", "Anthropic Claude", "OpenAI Codex", "Google Antigravity", "Copilot Studio"];
+const comparisonLabels = ["GitHub Copilot", "Claude", "Codex", "Antigravity", "Copilot Studio"];
 const providers = ids.map((id, index) => ({
   id, label: labels[index], icon: `${id}.svg`,
   legacy_ids: id === "copilot" ? ["cli"] : [],
@@ -41,6 +41,9 @@ function element(tag) {
     querySelectorAll() {
       return this.children.flatMap((child) => child.children.filter((item) => item.dataset?.providerEnabled));
     },
+    get text() {
+      return this.textContent ?? this.children.map((child) => child.text).join("");
+    },
   };
 }
 const tiles = element("div");
@@ -66,8 +69,7 @@ let failure = null;
 const requests = [];
 let context;
 context = {
-  window: { bureauI18n: { t: (key, parameters = {}) => key === "providers.comparison.mode"
-    ? `Modalità ${parameters.mode}` : key === "providers.comparison.feature"
+  window: { bureauI18n: { t: (key, parameters = {}) => key === "providers.comparison.feature"
       ? "Funzionalità" : key === "settings.providers.loadError"
         ? `Impossibile caricare i provider: ${parameters.error}`
         : key === "settings.providers.saveError"
@@ -77,8 +79,8 @@ context = {
               : translations[key] || key } },
   document: {
     getElementById: (id) => id === "providerComparison" ? comparison
-      : id === "providerStatisticsButtons" ? statisticsButtons : status,
-    querySelector: () => tiles,
+      : id === "providerTiles" ? tiles
+        : id === "providerStatisticsButtons" ? statisticsButtons : status,
     createElement: element,
     addEventListener() {},
   },
@@ -131,19 +133,13 @@ context = {
   context.providerDisplayName = (id) => providerDisplayName(id, context.providerDefinition);
   Object.assign(context, createProviderSettings({
     ...context, state: context, providersSettingsStatus: status,
+    onSummary: (text) => { context.summary = text; },
     loadModels: (provider) => context.loadModels(provider),
   }));
   await context.loadProviderCatalog();
   const toggles = context.providerToggles;
   const options = providerSelect.options;
-  assert.match(html, /id="providersSettingsTab"[^>]*role="tab"/);
-  assert.match(html, /<\/section>\s*<\/section>\s*<section id="providersSettingsPanel"/);
-  assert.match(html, /<div id="providerTiles" class="provider-tiles"><\/div>/);
-  const providerPanel = html.slice(
-    html.indexOf('<section id="providersSettingsPanel"'),
-    html.indexOf('<section id="guideSettingsPanel"'),
-  );
-  assert.match(providerPanel, /id="providerStatisticsButtons"[\s\S]*id="providerComparisonTitle"/);
+  assert.match(html, /<div id="providerTiles" class="settings-list"><\/div>/);
   assert.match(html, /id="providerComparison"[^>]*aria-labelledby="providerComparisonTitle"/);
   assert.deepEqual(Array.from(toggles, (toggle) => toggle.dataset.providerEnabled), ids);
   assert.deepEqual(Array.from(options, (option) => option.value), ids);
@@ -151,21 +147,31 @@ context = {
     ["GitHub Copilot", "Copilot Studio", "Claude", "Codex", "Antigravity"]);
   assert.deepEqual(Array.from(statisticsButtons.children, (button) => button.textContent),
     ["GitHub Copilot", "Codex"]);
+  assert.deepEqual(Array.from(statisticsButtons.children, (button) => button.dataset.statisticsProvider),
+    ["copilot", "codex"]);
   statisticsButtons.children[1].listeners.click();
   assert.equal(context.openedStatisticsProvider, "codex");
   assert.deepEqual(Array.from(ids, (id) => context.providerDisplayName(id)),
     ["GitHub Copilot", "Copilot Studio", "Claude", "Codex", "Antigravity"]);
-  assert.deepEqual(Array.from(tiles.children, (tile) => tile.children[1].textContent), labels);
-  const [head, body] = comparison.children;
-  assert.deepEqual(Array.from(head.children[0].children, (cell) => cell.textContent),
+  assert.deepEqual(Array.from(tiles.children, (tile) => tile.children[1].children[0].textContent), labels);
+  assert.deepEqual(Array.from(tiles.children, (tile) => tile.children[1].children[1].id),
+    ids.map((id) => `${id}ProviderStatus`));
+  const [head, ...groups] = comparison.children;
+  assert.deepEqual(Array.from(head.children[0].children, (cell) => cell.text),
     ["Funzionalità", ...comparisonLabels]);
+  assert.deepEqual(groups.map((group) => group.children[0].children[0].textContent),
+    ["Modalità", "Durante il turno", "File e immagini", "Sessione", "Modelli"]);
   function comparisonRow(label) {
-    return body.children.find((row) => row.children[0].textContent === label);
+    return groups.flatMap((group) => group.children.slice(1))
+      .find((row) => row.children[0].textContent === label);
   }
-  assert.deepEqual(Array.from(comparisonRow("Modalità Autopilot").children.slice(1),
+  assert.deepEqual(Array.from(comparisonRow("Autopilot").children.slice(1),
     (cell) => cell.textContent), ["✓", "-", "-", "-", "-"]);
-  assert.deepEqual(Array.from(comparisonRow("Modalità plan").children.slice(1),
+  assert.deepEqual(Array.from(comparisonRow("Plan").children.slice(1),
     (cell) => cell.textContent), ["✓", "✓", "-", "-", "-"]);
+  // The rows that every provider shares are the ones the filter hides.
+  assert.equal(comparisonRow("Plan").className, "is-different");
+  assert.equal(comparisonRow("Agent").className, undefined);
   assert.deepEqual(Array.from(comparisonRow("Piano").children.slice(1),
     (cell) => cell.textContent), ["✓", "✓", "-", "-", "-"]);
   assert.equal(comparisonRow("Copilot SDK runner"), undefined);
@@ -203,6 +209,7 @@ context = {
   await context.loadProviderSettings();
   assert.equal(newChatBtn.disabled, false);
   assert.ok(toggles.every((toggle) => toggle.checked && !toggle.disabled));
+  assert.equal(context.summary, "GitHub Copilot, Copilot Studio, Claude, Codex, Antigravity");
   toggles[0].checked = false;
   await toggles[0].change();
   assert.equal(providerSelect.value, "studio");
@@ -210,7 +217,7 @@ context = {
   assert.equal(options[0].disabled, true);
   assert.equal(options[0].hidden, true);
   assert.equal(options[1].hidden, false);
-  assert.deepEqual(Array.from(head.children[0].children.slice(1), (cell) => cell.textContent),
+  assert.deepEqual(Array.from(head.children[0].children.slice(1), (cell) => cell.text),
     comparisonLabels);
   context.currentChatId = "existing";
   providerSelect.value = "copilot";
@@ -225,6 +232,7 @@ context = {
   }
   assert.equal(providerSelect.disabled, true);
   assert.ok(options.every((option) => option.hidden));
+  assert.equal(context.summary, "Nessuno attivo");
   failure = "rete non disponibile";
   toggles[0].checked = true;
   await toggles[0].change();
@@ -255,15 +263,16 @@ context = {
   assert.equal(modeSelect.disabled, false);
   assert.equal(context.attachmentBtn.hidden, false);
   assert.equal(context.modelCatalogProvider, "nuovo");
-  const newRows = comparison.children[1].children;
+  const newRows = comparison.children.slice(1).flatMap((group) => group.children);
+  assert.equal(comparison.children.at(-1).children[0].children[0].textContent, "Altro");
   const newFeature = newRows.find((row) => row.children[0].textContent === "nuova_funzione");
-  const newMode = newRows.find((row) => row.children[0].textContent === "Modalità speciale");
+  const newMode = newRows.find((row) => row.children[0].textContent === "speciale");
   assert.deepEqual(Array.from(newFeature.children.slice(1), (cell) => cell.textContent),
     ["-", "-", "-", "-", "✓", "-"]);
   assert.equal(newMode.children[5].textContent, "✓");
   assert.deepEqual(Array.from(comparison.children[0].children[0].children.slice(1),
-    (cell) => cell.textContent),
-  ["GitHub Copilot", "Anthropic Claude", "OpenAI Codex", "Google Antigravity", "<Nuovo>", "Copilot Studio"]);
+    (cell) => cell.text),
+  ["GitHub Copilot", "Claude", "Codex", "Antigravity", "<Nuovo>", "Copilot Studio"]);
 
   const { createSlashSuggestions } = await import("../static/modules/slash-suggestions.js");
   const input = element("input");
@@ -320,28 +329,5 @@ context = {
   submitContext.chatProviders.set("existing", "claude");
   await submitContext.submitChat({ preventDefault() {} });
   assert.match(submitContext.notice, /Provider disattivato/);
-  const { initializeSettingsTabs } = await import("../static/modules/settings-tabs.js");
-  const tabIds = ["generalSettings", "themesSettings", "providersSettings", "guideSettings"];
-const tabElements = {};
-for (const id of tabIds) {
-  tabElements[`${id}Tab`] = {
-    attributes: {}, listeners: {},
-    setAttribute(name, value) { this.attributes[name] = value; },
-    addEventListener(name, callback) { this.listeners[name] = callback; },
-    focus() { this.focused = true; },
-  };
-  tabElements[`${id}Panel`] = {};
-}
-initializeSettingsTabs({ getElementById: (id) => tabElements[id] });
-tabElements.themesSettingsTab.listeners.keydown({ key: "ArrowRight", preventDefault() {} });
-assert.equal(tabElements.providersSettingsPanel.hidden, false);
-assert.equal(tabElements.themesSettingsPanel.hidden, true);
-assert.equal(tabElements.providersSettingsTab.attributes["aria-selected"], "true");
-tabElements.providersSettingsTab.listeners.keydown({ key: "End", preventDefault() {} });
-assert.equal(tabElements.guideSettingsPanel.hidden, false);
-assert.equal(tabElements.guideSettingsTab.focused, true);
-tabElements.guideSettingsTab.listeners.keydown({ key: "Home", preventDefault() {} });
-assert.equal(tabElements.generalSettingsPanel.hidden, false);
-assert.equal(tabElements.providersSettingsPanel.hidden, true);
   console.log("Impostazioni provider verificate");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

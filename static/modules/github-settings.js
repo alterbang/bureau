@@ -13,7 +13,7 @@ export function createGithubSettings({ document, window, jsonRequest }) {
         throw new Error(window.bureauI18n.t("settings.github.invalid"));
       }
       githubDefaultUser.value = data.default_user;
-      githubSettingsStatus.textContent = window.bureauI18n.t("settings.status.active");
+      githubSettingsStatus.textContent = "";
       githubDefaultUser.disabled = false;
       githubSettingsSave.disabled = false;
     } catch (error) {

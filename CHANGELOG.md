@@ -16,10 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The folder name below the composer opens the project picker. If the chat cannot change folder,
   the picker, also from `/cwd`, opens a new chat in the chosen one.
 - On phones the composer has narrower margins and sits closer to the keyboard.
-- Claude's plan limits move from the chat to **Settings → Providers → Statistics**.
+- Claude's plan limits move from the chat to **Settings → Usage**.
+- Settings open on an index with eight pages, each with its current state, and a search that goes
+  straight to a setting. Statistics become the Usage page.
 
 ### Fixed
 
+- Copilot's local statistics list the month's sessions again.
 - Opening an old Claude chat no longer moves it to the top of the list as if it were recent.
 
 ## [0.8.7] - 2026-12-27

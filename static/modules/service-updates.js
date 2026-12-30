@@ -1,10 +1,12 @@
-export function createServiceUpdates({ document, window, fetch, readApiResponse, showSettings, showNotice, settingsBtn, isBusy, Date = globalThis.Date, setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout }) {
+export function createServiceUpdates({ document, window, fetch, readApiResponse, showUpdates, showNotice, settingsBtn, isBusy, onSummary = () => {}, Date = globalThis.Date, setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout }) {
   const serviceUpdateIndicator = document.getElementById("serviceUpdateIndicator");
   const checkServiceUpdateBtn = document.getElementById("checkServiceUpdateBtn");
   const applyServiceUpdateBtn = document.getElementById("applyServiceUpdateBtn");
   const serviceUpdateVersion = document.getElementById("serviceUpdateVersion");
   const serviceUpdateStatus = document.getElementById("serviceUpdateStatus");
   const serviceUpdateNotes = document.getElementById("serviceUpdateNotes");
+  const serviceUpdateSteps = document.getElementById("serviceUpdateSteps");
+  const UPDATE_PHASES = ["checking", "pulling", "dependencies", "restarting"];
   let serviceUpdateInfo = null;
   let serviceUpdatePending = false;
   let serviceUpdateWatching = false;
@@ -42,26 +44,26 @@ export function createServiceUpdates({ document, window, fetch, readApiResponse,
   function renderServiceUpdate(data) {
     serviceUpdateInfo = data;
     serviceUpdateIndicator.hidden = !data.available;
+    document.getElementById("settingsUpdateDot").hidden = !data.available;
     const revision = data.head?.slice(0, 8)
       || data.revision?.slice(0, 8)
       || window.bureauI18n.t("service.revisionUnavailable");
     const installedVersion = data.installed_version
       || window.bureauI18n.t("service.versionUnknown");
     const branch = data.branch || window.bureauI18n.t("service.detachedHead");
-    serviceUpdateVersion.textContent = window.bureauI18n.t(
-      "service.currentVersion", { version: installedVersion, revision },
-    );
+    document.getElementById("serviceVersionInstalled").textContent = installedVersion;
+    document.getElementById("serviceVersionNext").hidden = !data.available;
+    document.getElementById("serviceVersionAvailable").textContent = data.version || "";
+    onSummary(data.available
+      ? window.bureauI18n.t("service.summary.available", { version: data.version })
+      : window.bureauI18n.t("service.summary.installed", { version: installedVersion }));
+    serviceUpdateVersion.textContent = window.bureauI18n.t("service.revision", { revision });
     serviceUpdateVersion.textContent += ` · ${window.bureauI18n.t(
       "service.branch", { branch },
     )}`;
     if (data.head && data.revision && data.head !== data.revision) {
       serviceUpdateVersion.textContent += ` · ${window.bureauI18n.t(
         "service.runningRevision", { revision: data.revision.slice(0, 8) },
-      )}`;
-    }
-    if (data.available) {
-      serviceUpdateVersion.textContent += ` · ${window.bureauI18n.t(
-        "service.availableVersion", { version: data.version, tag: data.tag },
       )}`;
     }
     if (data.checked_at) {
@@ -72,8 +74,14 @@ export function createServiceUpdates({ document, window, fetch, readApiResponse,
       )}`;
     }
     serviceUpdateNotes.textContent = data.notes || "";
-    serviceUpdateNotes.hidden = !serviceUpdateNotes.textContent;
+    document.getElementById("serviceUpdateNotesDetails").hidden = !data.notes;
+    document.getElementById("serviceUpdateNotesTitle").textContent = window.bureauI18n.t(
+      "service.releaseNotes", { version: data.version || "" },
+    );
     const active = !["idle", "failed"].includes(data.phase);
+    serviceUpdateSteps.hidden = !active;
+    serviceUpdateSteps.dataset.step = String(UPDATE_PHASES.indexOf(data.phase) + 1);
+    applyServiceUpdateBtn.hidden = !data.available;
     applyServiceUpdateBtn.disabled = serviceUpdatePending || serviceUpdateWatching
       || active || data.phase === "failed" || !data.available || !!data.blocked;
     const statusKey = data.state === "no_release" ? "service.updates.noRelease"
@@ -105,6 +113,7 @@ export function createServiceUpdates({ document, window, fetch, readApiResponse,
       serviceUpdateInfo = null;
       serviceUpdateIndicator.hidden = true;
       applyServiceUpdateBtn.disabled = true;
+      document.getElementById("settingsUpdateDot").hidden = true;
       serviceUpdateStatus.textContent = window.bureauI18n.t(
         "service.updates.checkFailed", { error: error.message },
       );
@@ -176,8 +185,7 @@ export function createServiceUpdates({ document, window, fetch, readApiResponse,
   }
 
   serviceUpdateIndicator.addEventListener("click", () => {
-    showSettings(true);
-    document.getElementById("updateSettingsTitle").scrollIntoView({ block: "start" });
+    showUpdates();
     loadServiceUpdate();
   });
   settingsBtn.addEventListener("click", () => loadServiceUpdate());

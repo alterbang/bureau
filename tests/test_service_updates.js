@@ -4,21 +4,13 @@ const fs = require("node:fs");
 const html = fs.readFileSync("static/index.html", "utf8");
 assert.match(html, /id="serviceUpdateIndicator"[^>]*hidden/);
 assert.match(html, /id="applyServiceUpdateBtn"[^>]*disabled/);
-const updateCard = html.match(/<section class="settings-card" aria-labelledby="updateSettingsTitle">([\s\S]*?)<\/section>/)?.[1];
+assert.match(html, /id="applyServiceUpdateBtn"[^>]*hidden/);
+const updateCard = html.match(/<section class="settings-block"[^>]*aria-labelledby="updateSettingsTitle"[^>]*>([\s\S]*?)<\/section>/)?.[1];
 assert(updateCard);
-const versionSummary = updateCard.match(/<div class="service-version-summary">([\s\S]*?)<\/div>/)?.[1];
-assert(versionSummary);
-assert.equal((versionSummary.match(/<p\b/g) || []).length, 4);
-for (const id of ["serviceUpdateVersion", "copilotSdkStatus", "claudeSdkStatus", "codexCliStatus"]) {
-  assert.match(versionSummary, new RegExp(`id="${id}"`));
-}
-assert.match(updateCard, /id="serviceUpdateVersion"[^>]*>[^<]*<\/p>\s*<p id="copilotSdkStatus"[^>]*>[^<]*<\/p>\s*<p id="claudeSdkStatus"/);
-assert.doesNotMatch(html, /Versioni SDK|appRevisionStatus/);
-for (const id of ["copilotSdkStatus", "claudeSdkStatus", "codexCliStatus"]) {
+for (const id of ["serviceVersionInstalled", "serviceVersionAvailable", "serviceUpdateVersion",
+  "serviceUpdateSteps", "serviceUpdateStatus", "serviceUpdateNotes"]) {
   assert.match(updateCard, new RegExp(`id="${id}"`));
-  assert.equal(html.split(`id="${id}"`).length - 1, 1);
 }
-assert.doesNotMatch(html, /runtimeSettingsTitle/);
 
 const info = {
   instance_id: "old", revision: "a".repeat(40),
@@ -38,11 +30,12 @@ function setup(createServiceUpdates, responses = [], options = {}) {
   const calls = [];
   let reloads = 0;
   let settingsOpened = false;
+  let summary = "";
   let now = 0;
   function element(id) {
     if (!elements.has(id)) {
       elements.set(id, {
-        disabled: false, hidden: true, textContent: "", handlers: {},
+        disabled: false, hidden: true, textContent: "", dataset: {}, handlers: {},
         addEventListener(event, handler) { this.handlers[event] = handler; },
         scrollIntoView() {},
       });
@@ -53,7 +46,8 @@ function setup(createServiceUpdates, responses = [], options = {}) {
     document: { getElementById: element },
     settingsBtn: element("settingsBtn"),
     isBusy: () => !!options.busy || !!options.job,
-    showSettings: () => { settingsOpened = true; },
+    showUpdates: () => { settingsOpened = true; },
+    onSummary: (text) => { summary = text; },
     showNotice: (message) => { element("serviceUpdateStatus").textContent = message; },
     window: {
       bureauDialog: { confirm: async () => options.confirm !== false },
@@ -62,9 +56,11 @@ function setup(createServiceUpdates, responses = [], options = {}) {
         "service.revisionUnavailable": "non disponibile",
         "service.versionUnknown": "release non identificata",
         "service.detachedHead": "HEAD scollegato",
-        "service.currentVersion": `Installata: ${parameters.version} · commit ${parameters.revision}`,
+        "service.revision": `commit ${parameters.revision}`,
+        "service.summary.available": `Disponibile ${parameters.version}`,
+        "service.summary.installed": `Versione ${parameters.version}`,
+        "service.releaseNotes": `Note della ${parameters.version}`,
         "service.branch": `Checkout: ${parameters.branch}`,
-        "service.availableVersion": `Release disponibile: ${parameters.version} (${parameters.tag})`,
         "service.currentRevision": `In esecuzione: ${parameters.revision}`,
         "service.upstream": `${parameters.branch} → ${parameters.upstream}`,
         "service.runningRevision": `processo in esecuzione: ${parameters.revision}`,
@@ -115,6 +111,7 @@ function setup(createServiceUpdates, responses = [], options = {}) {
     click: () => element("applyServiceUpdateBtn").handlers.click(),
     get reloads() { return reloads; },
     get settingsOpened() { return settingsOpened; },
+    get summary() { return summary; },
   };
 }
 
@@ -124,7 +121,20 @@ async function main() {
   assert.equal(display.element("serviceUpdateIndicator").hidden, false);
   assert.equal(display.element("applyServiceUpdateBtn").disabled, false);
   assert.equal(display.element("serviceUpdateNotes").textContent, info.notes);
-  assert.match(display.element("serviceUpdateVersion").textContent, /1\.0\.0.*main.*1\.0\.1/);
+  assert.equal(display.element("serviceUpdateNotesDetails").hidden, false);
+  assert.equal(display.element("serviceUpdateNotesTitle").textContent, "Note della 1.0.1");
+  assert.equal(display.element("serviceVersionInstalled").textContent, "1.0.0");
+  assert.equal(display.element("serviceVersionNext").hidden, false);
+  assert.equal(display.element("serviceVersionAvailable").textContent, "1.0.1");
+  assert.match(display.element("serviceUpdateVersion").textContent, /commit aaaaaaaa.*main/);
+  assert.equal(display.element("settingsUpdateDot").hidden, false);
+  assert.equal(display.element("applyServiceUpdateBtn").hidden, false);
+  assert.equal(display.element("serviceUpdateSteps").hidden, true);
+  assert.equal(display.summary, "Disponibile 1.0.1");
+  display.context.renderServiceUpdate(running("dependencies"));
+  assert.equal(display.element("serviceUpdateSteps").hidden, false);
+  assert.equal(display.element("serviceUpdateSteps").dataset.step, "3");
+  assert.equal(display.element("applyServiceUpdateBtn").disabled, true);
   display.context.renderServiceUpdate({ ...info, revision: "c".repeat(40) });
   assert.match(display.element("serviceUpdateVersion").textContent, /commit aaaaaaaa/);
   assert.match(display.element("serviceUpdateVersion").textContent, /processo in esecuzione: cccccccc/);
@@ -137,8 +147,14 @@ async function main() {
     installed_version: "1.0.1", state: "up_to_date",
   });
   assert.equal(display.element("serviceUpdateIndicator").hidden, true);
-  assert.match(display.element("serviceUpdateVersion").textContent, /Installata: 1\.0\.1/);
+  assert.equal(display.element("settingsUpdateDot").hidden, true);
+  assert.equal(display.element("applyServiceUpdateBtn").hidden, true);
+  assert.equal(display.element("serviceVersionInstalled").textContent, "1.0.1");
+  assert.equal(display.element("serviceVersionNext").hidden, true);
+  assert.equal(display.summary, "Versione 1.0.1");
   display.context.renderServiceUpdate(info);
+  display.element("serviceUpdateIndicator").handlers.click();
+  assert.equal(display.settingsOpened, true);
 
   const success = setup(createServiceUpdates, [
     response(running("checking"), 202), old, response(running("dependencies")),

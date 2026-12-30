@@ -179,7 +179,7 @@ per rilevare la CLI e aggiungere l’SDK.
 | Claude | Installa [Claude Code](https://code.claude.com/docs/en/setup) e accedi con `claude auth login`. Se il servizio ha una chiave `ANTHROPIC_API_KEY`, questa ha la precedenza. |
 | Codex | Installa [Codex CLI](https://developers.openai.com/codex/cli/) con supporto per `app-server` ed esegui `codex login`. |
 | Antigravity | Installa la [CLI di Antigravity](https://antigravity.google/docs/getting-started?tab=cli) ed esegui `agy acp --login`. La modalità Agent approva automaticamente comandi e modifiche ai file. |
-| Copilot Studio | Salva un secret Direct Line in **Impostazioni → Generali**. Bureau usa l’endpoint europeo. |
+| Copilot Studio | Salva un secret Direct Line in **Impostazioni → Agenti**. Bureau usa l’endpoint europeo. |
 
 **Per aggiungere un provider**, crea un modulo in `providers/` e dichiarane
 le funzionalità nel
@@ -251,10 +251,10 @@ dei messaggi possono apparire sulla schermata di blocco.
 
 La guida interattiva si apre al primo accesso in ogni profilo del browser.
 Puoi chiuderla con Esc e riaprirla da
-**Impostazioni → Guida → Avvia la guida interattiva**. Non invia messaggi.
-Puoi scegliere tra italiano e inglese in **Impostazioni → Generali → Lingua dell’istanza**.
+**Impostazioni → Servizio → Avvia la guida interattiva**. Non invia messaggi.
+Puoi scegliere tra italiano e inglese in **Impostazioni → Aspetto → Lingua dell’istanza**.
 
-1. In **Impostazioni → Provider** verifica che il tuo provider sia attivo.
+1. In **Impostazioni → Agenti** verifica che il tuo provider sia attivo.
    Riavvia il servizio se richiesto. **Confronto funzionalità** mostra
    modalità e strumenti supportati da ogni provider, anche se disattivato.
 
@@ -314,13 +314,13 @@ offrono questi strumenti.
 
 Per far usare a Claude Chrome o Edge del computer che ospita Bureau, installa lì
 l’[estensione Claude in Chrome](https://claude.ai/chrome), accedi con lo stesso
-account Claude e attiva **Impostazioni → Provider → Claude nel browser**. È
+account Claude e attiva **Impostazioni → Agenti → Claude nel browser**. È
 disattivato di default: in Agent e Auto, Claude può agire senza chiedere conferma
 sui siti in cui hai già fatto l’accesso.
 
 Dopo un turno di Claude può comparire sopra il composer un prossimo messaggio
 suggerito: toccalo, o premi Tab con il composer vuoto, poi modificalo o invialo.
-Si disattiva in **Impostazioni → Provider → Suggerimenti di Claude**.
+Si disattiva in **Impostazioni → Agenti → Suggerimenti di Claude**.
 
 ### Generare immagini
 
@@ -378,7 +378,7 @@ si può rispondere nella chat.
 
 ### Statistiche, crediti e cache
 
-Apri **Impostazioni → Provider → Statistiche**. Distingui la quota mensile
+Apri **Impostazioni → Consumi**. Distingui la quota mensile
 dell’account Copilot dai consumi giornalieri registrati sul computer. Per Codex
 controlla l’uso globale dell’account. Per Claude controlla i limiti del piano,
 aggiornati dopo ogni turno; richiedono un abbonamento Claude. Le statistiche locali
@@ -402,7 +402,7 @@ impostazioni della chat o i lavori in corso.
 > certificato del destinatario. Un impostore potrebbe intercettare il token e
 > la cronologia.
 
-1. In **Impostazioni → Generali → Trasferimento chat tra Bureau** genera
+1. In **Impostazioni → Accesso e dispositivi → Trasferimento chat tra Bureau** genera
    un token e salvalo su entrambe le istanze.
 
 2. Seleziona **Test** nelle Impostazioni, poi **Inoltra** nel menu della
@@ -430,7 +430,7 @@ Linux o `%LOCALAPPDATA%\Programs\Bureau` su Windows.
 | Disinstallare | `bash deploy/linux/uninstall.sh` | `.\deploy\windows\uninstall.ps1` |
 
 **Riavvio e aggiornamento.** Attendi la fine dei lavori in corso e in coda,
-poi risolvi eventuali rewind in sospeso. In **Impostazioni → Generali**
+poi risolvi eventuali rewind in sospeso. In **Impostazioni → Servizio**
 scegli **Riavvia servizio** oppure leggi le note in **Aggiornamenti Bureau**
 e seleziona **Aggiorna e riavvia**. Bureau installa solo la release stabile
 che confermi. Le CLI dei provider si aggiornano separatamente. Se un

@@ -11,7 +11,7 @@ so it can detect the CLI and add the SDK.
 | Claude | Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in with `claude auth login`. If set for the service, `ANTHROPIC_API_KEY` takes precedence. |
 | Codex | Install [Codex CLI](https://developers.openai.com/codex/cli/) with `app-server` support and run `codex login`. |
 | Antigravity | Install the [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli) and run `agy acp --login`. Agent mode automatically approves commands and file edits. |
-| Copilot Studio | Save a Direct Line secret in **Settings → General**. Bureau uses the European endpoint. |
+| Copilot Studio | Save a Direct Line secret in **Settings → Agents**. Bureau uses the European endpoint. |
 
 **To add a provider**, create a module in `providers/` and declare its
 capabilities in the [provider registry](../../providers/registry.py).

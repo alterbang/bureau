@@ -6,6 +6,9 @@ function button() {
     textContent: "",
     addEventListener(type, callback) {
       if (type === "click") this.click = callback;
+      if (type === "change") {
+        this.toggle = () => { this.checked = !this.checked; return callback(); };
+      }
     },
   };
 }
@@ -20,6 +23,7 @@ const publicKey = Buffer.from(Uint8Array.from({ length: 65 }, (_, i) => i)).toSt
 const toggle = button();
 const test = button();
 const status = { textContent: "" };
+let summary = "";
 const permission = {
   permission: "default",
   async requestPermission() {
@@ -48,6 +52,7 @@ const context = {
   pushNotificationToggle: toggle,
   pushNotificationTest: test,
   pushNotificationStatus: status,
+  onSummary: (text) => { summary = text; },
   Notification: permission,
   navigator: { serviceWorker: {
     ready: Promise.resolve(registration), register: async () => registration,
@@ -56,13 +61,11 @@ const context = {
     Notification: true, PushManager: true, isSecureContext: true,
     addEventListener() {},
     bureauI18n: { t: (key, parameters = {}) => ({
-      "push.settings.enable": "Attiva notifiche push",
-      "push.settings.disable": "Disattiva notifiche push",
+      "settings.notifications.enabled": "Attive",
+      "settings.notifications.disabled": "Disattivate",
       "push.settings.requiresHttps": "Le notifiche push richiedono HTTPS e un browser compatibile.",
       "push.settings.permissionDenied": "Permesso negato: abilita le notifiche nelle impostazioni del browser.",
-      "push.settings.active": "Notifiche push attive su questo dispositivo.",
       "push.settings.unverified": "Iscrizione push non ancora verificata.",
-      "push.settings.disabled": "Notifiche push disattivate su questo dispositivo.",
       "push.settings.verificationFailed": `Notifiche push non verificate: ${parameters.error}`,
       "push.settings.updateFailed": `Impossibile aggiornare le notifiche push: ${parameters.error}`,
       "push.settings.testAccepted": "Push accettata dal servizio: verifica la ricezione su questo dispositivo.",
@@ -101,14 +104,17 @@ async function main() {
   const { createPushNotifications } = await import("../static/modules/push-notifications.js");
   Object.assign(context, createPushNotifications(context));
   await context.syncPushNotificationSettings();
-  assert.equal(toggle.textContent, "Attiva notifiche push");
+  assert.equal(toggle.checked, false);
+  assert.equal(summary, "Disattivate");
+  assert.equal(status.textContent, "");
   assert.equal(test.disabled, true);
-  const enabling = toggle.click();
+  const enabling = toggle.toggle();
   assert.equal(permissionCalls, 1);
   await enabling;
   assert.equal(stored.get("bureau-push-notifications"), "enabled");
   assert.equal(stored.get("bureau-push-endpoint"), currentSubscription.endpoint);
-  assert.equal(toggle.textContent, "Disattiva notifiche push");
+  assert.equal(toggle.checked, true);
+  assert.equal(summary, "Attive");
   assert.equal(test.disabled, false);
   assert.equal(calls.find((call) => call.method === "POST").body.subscription.endpoint,
     currentSubscription.endpoint);
@@ -123,7 +129,7 @@ async function main() {
   assert.match(status.textContent, /iscrizione push scaduta/);
   assert.equal(test.disabled, true);
 
-  await toggle.click();
+  await toggle.toggle();
   assert.equal(currentSubscription, null);
   assert.equal(stored.has("bureau-push-notifications"), false);
   assert.equal(stored.has("bureau-push-endpoint"), false);
@@ -131,17 +137,17 @@ async function main() {
 
   failMethod = "POST";
   failMessage = "rete non disponibile";
-  await toggle.click();
+  await toggle.toggle();
   assert.match(status.textContent, /rete non disponibile/);
   assert.equal(stored.get("bureau-push-notifications"), "enabled");
   assert.equal(test.disabled, true);
   await context.syncPushNotificationSettings();
   assert.equal(test.disabled, false);
-  assert.match(status.textContent, /attive/);
+  assert.equal(status.textContent, "");
 
   stored.set("bureau-push-endpoint", "https://fcm.googleapis.com/fcm/send/old");
   failMethod = "DELETE";
-  await toggle.click();
+  await toggle.toggle();
   assert.equal(currentSubscription, null);
   assert.equal(stored.has("bureau-push-notifications"), false);
   assert.equal(stored.has("bureau-push-endpoint"), true);

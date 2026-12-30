@@ -30,7 +30,7 @@ async function run(result, viaEvents = false, skill = false) {
     chatAutoTiers: new Map(), chatReasoningEfforts: new Map(), chatUsages: new Map(),
     chatPlans: new Map(), messagesEl: { append() {} },
     attachmentPicker: {}, attachmentBtn: { setAttribute() {} },
-    settingsView: { hidden: true }, statisticsView: { hidden: true },
+    settingsView: { hidden: true },
     document: { hidden: false }, sessionStorage: { setItem() {} },
     FormData: class { append(name, value) { formFields.set(name, value); } },
     currentChatJob: () => null, isCurrentChatBusy: () => false,
@@ -203,7 +203,7 @@ async function run(result, viaEvents = false, skill = false) {
 
   const restored = {
     currentChatId: "chat-1", pendingChatId: null,
-    settingsView: { hidden: true }, statisticsView: { hidden: true },
+    settingsView: { hidden: true },
     renderJobProgress() {}, removeJobProgress() {}, updateChatBusyState() {},
     reconcileJob: async () => {}, terminalJobResults: new Map(), staleChats: new Set(),
     waitForJob: async () => ({ type: "cancelled", chat_id: "chat-1" }),

@@ -1,4 +1,25 @@
-export function createSkillsSettings({ document, window, skillsList, fetch, readApiResponse, jsonRequest, showNotice }) {
+export function createSkillsSettings({ document, window, skillsList, fetch, readApiResponse, jsonRequest, showNotice, onSummary = () => {} }) {
+  const filter = document.getElementById("skillsFilter");
+  let rows = [];
+  let noMatches = null;
+
+  function summarize() {
+    onSummary(window.bureauI18n.t("settings.skills.summary", {
+      count: rows.filter(({ checkbox }) => checkbox.checked).length,
+    }));
+  }
+
+  function applyFilter() {
+    const query = filter.value.trim().toLowerCase();
+    for (const { row, entry } of rows) {
+      row.hidden = !`${entry.name} ${entry.description || ""}`.toLowerCase().includes(query);
+    }
+    for (const group of new Set(rows.map((item) => item.group))) {
+      group.hidden = rows.every((item) => item.group !== group || item.row.hidden);
+    }
+    if (noMatches) noMatches.hidden = rows.some(({ row }) => !row.hidden);
+  }
+  filter.addEventListener("input", applyFilter);
   function shortSkillDescription(description) {
     const text = typeof description === "string" ? description.trim() : "";
     if (text.length <= 110) return text;
@@ -32,6 +53,7 @@ export function createSkillsSettings({ document, window, skillsList, fetch, read
       showNotice(err.message);
     } finally {
       checkbox.disabled = false;
+      summarize();
     }
   }
 
@@ -39,10 +61,10 @@ export function createSkillsSettings({ document, window, skillsList, fetch, read
     const row = document.createElement("div");
     row.className = "skill-toggle";
 
-    const label = document.createElement("label");
-    label.className = "skill-label";
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
+    checkbox.className = "settings-switch";
+    checkbox.setAttribute("role", "switch");
     checkbox.checked = entry.enabled !== false;
     checkbox.setAttribute("aria-label", window.bureauI18n.t(
       checkbox.checked ? "skills.disable" : "skills.enable", { name: entry.name },
@@ -60,17 +82,17 @@ export function createSkillsSettings({ document, window, skillsList, fetch, read
       summary.textContent = description;
       details.append(summary);
     }
-    label.append(checkbox, details);
-    row.append(label);
+    row.append(details);
     if (kind === "skills" && entry.removable) {
       const removeButton = document.createElement("button");
       removeButton.type = "button";
-      removeButton.className = "skill-remove";
+      removeButton.className = "settings-icon-button";
       removeButton.setAttribute(
         "aria-label", window.bureauI18n.t("skills.delete", { name: entry.name }),
       );
       removeButton.title = window.bureauI18n.t("skills.deleteTitle");
-      removeButton.textContent = "🗑";
+      removeButton.innerHTML = '<svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true">'
+        + '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.5 11v5M13.5 11v5"/></svg>';
       removeButton.addEventListener("click", async () => {
         if (!await window.bureauDialog.confirm({
           message: window.bureauI18n.t("dialog.skill.remove", { name: entry.name }),
@@ -91,7 +113,8 @@ export function createSkillsSettings({ document, window, skillsList, fetch, read
       });
       row.append(removeButton);
     }
-    return row;
+    row.append(checkbox);
+    return { row, checkbox, entry };
   }
 
   async function loadSkills() {
@@ -103,6 +126,8 @@ export function createSkillsSettings({ document, window, skillsList, fetch, read
         throw new Error(data.error || window.bureauI18n.t("skills.unavailable"));
       }
       skillsList.replaceChildren();
+      rows = [];
+      noMatches = null;
       for (const [kind, title, entries] of [
         ["skills", window.bureauI18n.t("skills.group.skills"), data.skills || []],
         ["plugins", window.bureauI18n.t("skills.group.plugins"), data.plugins || []],
@@ -114,13 +139,23 @@ export function createSkillsSettings({ document, window, skillsList, fetch, read
         heading.textContent = title;
         group.append(heading);
         for (const entry of entries) {
-          group.append(createSkillRow(kind, entry));
+          const item = createSkillRow(kind, entry);
+          rows.push({ ...item, group });
+          group.append(item.row);
         }
         skillsList.append(group);
       }
+      summarize();
       if (!skillsList.childElementCount) {
         skillsList.textContent = window.bureauI18n.t("skills.empty");
+        return;
       }
+      noMatches = document.createElement("p");
+      noMatches.className = "settings-status";
+      noMatches.setAttribute("role", "status");
+      noMatches.textContent = window.bureauI18n.t("settings.search.empty");
+      skillsList.append(noMatches);
+      applyFilter();
     } catch (err) {
       skillsList.textContent = err.message;
     }

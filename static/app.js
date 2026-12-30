@@ -8,7 +8,7 @@ import { createThemeSettings } from "./modules/theme-settings.js";
 import { createAttachments } from "./modules/attachments.js";
 import { loadChatRewindPoints as fetchChatRewindPoints } from "./modules/rewind-points.js";
 import { createModelCatalog, modelStorageKey as providerModelStorageKey } from "./modules/model-catalog.js";
-import { initializeSettingsTabs } from "./modules/settings-tabs.js";
+import { createSettingsIndex } from "./modules/settings-index.js";
 import { createProviderSettings, providerDisplayName as displayProviderName } from "./modules/provider-settings.js";
 import { initializePermissionMode } from "./modules/permission-mode.js";
 import { createChatCommand } from "./modules/chat-command.js";
@@ -80,7 +80,6 @@ const newChatBtn = document.getElementById("newChatBtn");
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsView = document.getElementById("settingsView");
 document.getElementById("settingsHttpsUrl").textContent = window.location.origin;
-const statisticsView = document.getElementById("statisticsView");
 const directoryPicker = document.getElementById("directoryPicker");
 const directoryPickerCurrent = document.getElementById("directoryPickerCurrent");
 const directoryPickerRoots = document.getElementById("directoryPickerRoots");
@@ -238,9 +237,16 @@ initializeChatVisibility({
   document, messagesEl, localStorage, showNotice, i18n: window.bureauI18n,
 });
 
+const settingsIndex = createSettingsIndex({
+  document, window, ResizeObserver,
+  onPageShown: (page) => { if (page === "usage") showStatistics(); },
+});
+const settingsSummary = (page, part = 0) => (text) => settingsIndex.setSummary(page, text, part);
+
 const { syncPushNotificationSettings } = createPushNotifications({
   window, navigator, localStorage, Notification: window.Notification,
   pushNotificationToggle, pushNotificationTest, pushNotificationStatus, jsonRequest,
+  onSummary: settingsSummary("notifications"),
 });
 
 if ("serviceWorker" in navigator) {
@@ -449,10 +455,9 @@ const { loadModels } = createModelCatalog({
   },
 });
 const { renderColorThemes, loadThemeSettings } = createThemeSettings({
-  document, window, fetch, showNotice, FileReader,
+  document, window, fetch, showNotice, FileReader, onSummary: settingsSummary("appearance"),
 });
 renderColorThemes();
-const { setSettingsTab } = initializeSettingsTabs(document);
 
 function setSearchVisible(visible) {
   searchView.hidden = !visible;
@@ -488,7 +493,6 @@ function showSettings(open, focusComposer = true) {
   if (open) chatOpenRequest += 1;
   setSearchVisible(false);
   setScheduleVisible(false);
-  statisticsView.hidden = true;
   settingsView.hidden = !open;
   chatView.hidden = open;
   renderChatHeaderTitle();
@@ -496,7 +500,7 @@ function showSettings(open, focusComposer = true) {
   settingsBtn.setAttribute("aria-expanded", String(open));
   if (open) {
     sidebar.classList.add("hidden");
-    settingsView.scrollTop = 0;
+    settingsIndex.show();
     document.getElementById("settingsTitle").focus();
     loadClaudeSettings();
     claudeToggles.forEach((setting) => setting.load());
@@ -513,12 +517,14 @@ function showSettings(open, focusComposer = true) {
   }
 }
 
-const { openStatistics } = createStatistics({
-  document, window, fetch, providerDefinition, showSettings,
-  invalidateChatOpen: () => { chatOpenRequest += 1; },
+const { openStatistics, showStatistics, loadUsageSummary } = createStatistics({
+  document, window, fetch, providerDefinition, providerDisplayName,
+  getProviders: () => [...providerDefinitions.values()],
+  isProviderAvailable: (provider) => Boolean(providerAvailability?.[provider]),
+  getListedChats: () => listedChats,
   statisticsMonth, statisticsChart, statisticsDaysTable, statisticsModelsTable,
   statisticsSessionsTable, statisticsPricesTable, sessionStatisticsDetails,
-  settingsView, statisticsView, chatView, settingsBtn, sidebar,
+  onSummary: settingsSummary("usage"),
 });
 
 // Leaving Settings or Search keeps the chat as it was, unless a job ended while it was hidden.
@@ -540,20 +546,21 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || event.defaultPrevented || event.repeat) return;
   // An open dialog or popover consumes Escape first.
   if (document.querySelector("dialog[open], :popover-open")) return;
-  if (!statisticsView.hidden) showSettings(true);
-  else if (!settingsView.hidden || !sidebarViews.hidden) closeSettings();
+  if (!settingsView.hidden || !sidebarViews.hidden) closeSettings();
   else return;
   event.preventDefault();
 });
 
 const { loadGithubSettings } = createGithubSettings({ document, window, jsonRequest });
 
-const { loadChatTransferSettings } = createChatTransferSettings({ document, window, jsonRequest });
+const { loadChatTransferSettings } = createChatTransferSettings({
+  document, window, jsonRequest, onSummary: settingsSummary("access"),
+});
 
 const { loadLogSettings } = createLogSettings({ document, window, fetch, readApiResponse });
 
 const { loadAutonameSettings } = createServiceTaskSettings({
-  document, window, fetch, readApiResponse, Option,
+  document, window, fetch, readApiResponse, Option, onSummary: settingsSummary("git"),
 });
 loadAutonameSettings();
 
@@ -609,6 +616,10 @@ const { defaultProviderMode, setProviderControls, setModeSelection, loadProvider
   attachmentBtn, attachmentPicker, renderAttachmentPreviews: () => renderAttachmentPreviews(), loadModels,
   openStatistics: (...args) => openStatistics(...args),
   updateChatBusyState: () => updateChatBusyState(), providersSettingsStatus, jsonRequest, showNotice,
+  onSummary: (text) => {
+    settingsIndex.setSummary("agents", text);
+    if (!settingsView.hidden) void loadUsageSummary();
+  },
 });
 
 let claudeTurnSettingsRequest = 0;
@@ -925,10 +936,12 @@ const { renderMcpServers, loadMcpServers, loadMcpStatus } = createMcpSettings({
   },
   document, window, fetch, mcpConfigList, parseMcpConfig, jsonRequest,
   readApiResponse, showNotice, updateSlashSuggestions, providerSupports,
+  onSummary: settingsSummary("tools"),
 });
 
 const { loadSkills } = createSkillsSettings({
   document, window, skillsList, fetch, readApiResponse, jsonRequest, showNotice,
+  onSummary: settingsSummary("tools", 1),
 });
 
 const {
@@ -936,7 +949,7 @@ const {
 } = createJobState({
   window, sessionStorage, activeJobs, chatContexts, terminalJobResults, staleChats,
   getCurrentChatId: () => currentChatId, getPendingChatId: () => pendingChatId,
-  settingsView, statisticsView, searchView: sidebarViews, renderJobProgress: (job) => renderJobProgress(job),
+  settingsView, searchView: sidebarViews, renderJobProgress: (job) => renderJobProgress(job),
   removeJobProgress: (job) => removeJobProgress(job), updateChatBusyState: () => updateChatBusyState(),
   renderChatUsage, reconcileJob: (job) => reconcileJob(job), waitForJob: (job) => waitForJob(job),
   loadChatList: (...args) => loadChatList(...args), openChat, showNotice,
@@ -1009,26 +1022,20 @@ const { startOnFirstVisit } = initializeGuidedTour({
   messages: messagesEl, currentChatJob, abortBtn, steerBtn, sendBtn, showNotice,
   beginPreview() {
     const app = sidebar.closest(".app");
-    const tab = settingsView.querySelector('[role="tab"][aria-selected="true"]');
-    const settingsScroll = settingsView.scrollTop;
+    const restoreSettings = settingsIndex.capture();
     return {
       show(section) {
         app.dataset.tourView = section;
-        if (section === "providers") {
-          setSettingsTab(document.getElementById("providersSettingsTab"));
-          settingsView.scrollTop = 0;
-        }
+        if (section === "providers") settingsIndex.openPage("agents");
       },
       restore() {
         delete app.dataset.tourView;
-        setSettingsTab(tab);
-        settingsView.scrollTop = settingsScroll;
+        restoreSettings();
       },
     };
   },
   fallbackFocus() {
     if (!settingsView.hidden) return document.getElementById("settingsTitle");
-    if (!statisticsView.hidden) return document.getElementById("statisticsTitle");
     return input.disabled ? (mobileLayout.matches ? menuBtn : settingsBtn) : input;
   },
 });
@@ -1550,8 +1557,7 @@ async function approvePlanAsync() {
     chatPlans.set(chatId, false);
     if (currentChatId === chatId) pendingPlan = false;
     await loadChatList();
-    if (currentChatId === chatId && settingsView.hidden && statisticsView.hidden
-        && sidebarViews.hidden) {
+    if (currentChatId === chatId && settingsView.hidden && sidebarViews.hidden) {
       await openChat(chatId, true);
     } else {
       staleChats.add(chatId);
@@ -1591,7 +1597,7 @@ const { submitChat } = createChatSubmit({
     get lastPermissionMode() { return lastPermissionMode; }, set lastPermissionMode(value) { lastPermissionMode = value; },
   },
   window, document, sessionStorage, input, modelSelect, reasoningSelect, permissionModeSelects,
-  attachmentPicker, attachmentBtn, messagesEl, settingsView, statisticsView, chatProviders,
+  attachmentPicker, attachmentBtn, messagesEl, chatProviders,
   chatModels, chatAutoTiers, chatReasoningEfforts, chatUsages, chatPlans, showNotice,
   currentChatJob, submitInteractionDecision, submitGuidance, isCurrentChatBusy, ensureCwdChat,
   isDirectoryPickerCommand, openDirectoryPicker, modelForSelection, autoTiersAvailable,
@@ -1693,7 +1699,14 @@ void initializeProviderUi().then(startOnFirstVisit);
 loadThemeSettings();
 
 const { loadServiceUpdate } = createServiceUpdates({
-  document, window, fetch, readApiResponse, showSettings, showNotice, settingsBtn,
+  document, window, fetch, readApiResponse, showNotice, settingsBtn,
+  showUpdates: () => {
+    showSettings(true);
+    settingsIndex.openPage(
+      "service", document.getElementById("updateSettingsTitle").closest(".settings-block"),
+    );
+  },
+  onSummary: settingsSummary("service"),
   isBusy: () => busy || activeJobs.size > 0,
 });
 

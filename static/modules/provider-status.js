@@ -1,9 +1,12 @@
 export function createProviderStatus({ document, window, fetch, readApiResponse }) {
-  const copilotSdkStatus = document.getElementById("copilotSdkStatus");
-  const claudeSdkStatus = document.getElementById("claudeSdkStatus");
+  // Each status belongs to its row in the provider list; a missing provider has none.
+  const providerStatus = (provider) =>
+    document.getElementById(`${provider}ProviderStatus`) || {};
 
   // Versioni e stato in sola lettura; i login si gestiscono sull'host.
   async function loadClaudeSettings() {
+    const copilotSdkStatus = providerStatus("copilot");
+    const claudeSdkStatus = providerStatus("claude");
     copilotSdkStatus.textContent = window.bureauI18n.t("settings.updates.loading.copilot");
     claudeSdkStatus.textContent = window.bureauI18n.t("settings.updates.loading.claude");
     try {
@@ -47,7 +50,7 @@ export function createProviderStatus({ document, window, fetch, readApiResponse 
   }
 
 async function loadCodexSettings() {
-  const status = document.getElementById("codexCliStatus");
+  const status = providerStatus("codex");
   status.textContent = window.bureauI18n.t("settings.updates.loading.codex");
   try {
     const response = await fetch("/api/codex/settings", { cache: "no-store" });

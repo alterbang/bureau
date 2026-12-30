@@ -6,22 +6,58 @@ const LIMIT_LABELS = {
 };
 
 export function createStatistics({
-  document, window, fetch, providerDefinition, showSettings, invalidateChatOpen,
+  document, window, fetch, providerDefinition, providerDisplayName, getProviders,
+  isProviderAvailable, getListedChats,
   statisticsMonth, statisticsChart, statisticsDaysTable, statisticsModelsTable,
   statisticsSessionsTable, statisticsPricesTable, sessionStatisticsDetails,
-  settingsView, statisticsView, chatView, settingsBtn, sidebar,
+  onSummary = () => {},
 }) {
 let statisticsPage = 1;
 let statisticsModelsLoaded = false;
 let statisticsLocalRequest = 0;
 let statisticsAccountRequest = 0;
-let statisticsProvider = "copilot";
+let statisticsProvider = null;
 function statisticsAmount(item) {
   return item.credits;
 }
 
 function statisticsUnit() {
   return "AI Credits";
+}
+
+function meter(label, percent, detail) {
+  const formatted = new Intl.NumberFormat(window.bureauI18n.language, {
+    style: "percent", maximumFractionDigits: 1,
+  }).format(percent / 100);
+  const element = document.createElement("div");
+  element.className = "usage-meter";
+  const heading = document.createElement("p");
+  const name = document.createElement("span");
+  name.textContent = label;
+  const value = document.createElement("strong");
+  value.textContent = formatted;
+  heading.append(name, value);
+  const track = document.createElement("div");
+  track.className = "usage-meter-track";
+  const fill = document.createElement("i");
+  fill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+  track.append(fill);
+  const note = document.createElement("small");
+  note.textContent = detail;
+  element.append(heading, track, note);
+  if (percent >= 80) element.classList.add("is-high");
+  return element;
+}
+
+// Providers that declare some statistics; the enabled ones come first.
+function statisticsProviders() {
+  return getProviders().filter((provider) => provider.statistics?.length)
+    .sort((left, right) => isProviderAvailable(right.id) - isProviderAvailable(left.id));
+}
+
+// A window that has already reset no longer describes the current usage.
+function currentWindows(limits) {
+  return (limits?.windows || []).filter((item) => item.resets_at * 1000 > Date.now());
 }
 
 async function loadCodexAccountStatistics() {
@@ -39,7 +75,6 @@ async function loadCodexAccountStatistics() {
     ];
     for (const [label, value] of values) {
       const item = document.createElement("div");
-      item.className = "statistics-summary-item";
       const heading = document.createElement("span");
       heading.textContent = label;
       const amount = document.createElement("strong");
@@ -75,21 +110,11 @@ async function loadPlanLimits() {
       `/api/statistics/${encodeURIComponent(provider)}/limits`,
     );
     if (provider !== statisticsProvider) return;
-    // A window that has already reset no longer describes the current usage.
-    const windows = (limits?.windows || []).filter((item) => item.resets_at * 1000 > Date.now());
-    summary.replaceChildren(...windows.map((item) => {
-      const card = document.createElement("div");
-      card.className = "statistics-summary-item";
-      const heading = document.createElement("span");
-      heading.textContent = t(LIMIT_LABELS[item.id]);
-      const amount = document.createElement("strong");
-      amount.textContent = t("usage.limits.value", {
-        percent: new Intl.NumberFormat(language, { style: "percent" }).format(item.used_percent / 100),
-        time: time(item.resets_at),
-      });
-      card.append(heading, amount);
-      return card;
-    }));
+    const windows = currentWindows(limits);
+    summary.replaceChildren(...windows.map((item) => meter(
+      t(LIMIT_LABELS[item.id]), item.used_percent,
+      t("usage.limits.reset", { time: time(item.resets_at) }),
+    )));
     status.textContent = windows.length
       ? `${t("usage.limits.updated")}: ${time(limits.updated_at)}` : t("common.unavailable");
   } catch (error) {
@@ -170,7 +195,6 @@ function renderStatisticsSummary(total) {
   ];
   for (const [label, value, partial] of items) {
     const card = document.createElement("div");
-    card.className = "statistics-summary-item";
     const title = document.createElement("span");
     title.textContent = label;
     const amount = document.createElement("strong");
@@ -198,6 +222,7 @@ function renderStatisticsChart(days) {
     const column = document.createElement("div");
     column.className = "statistics-day";
     const value = statisticsAmount(day) === null ? null : Number(statisticsAmount(day));
+    if (value && value === max) column.classList.add("is-max");
     const number = document.createElement("span");
     number.className = "statistics-day-value";
     number.textContent = formatStatisticsAmount(statisticsAmount(day));
@@ -256,7 +281,7 @@ function renderStatisticsModels(models) {
 
 function renderStatisticsSessions(sessions, pagination) {
   statisticsSessionsTable.replaceChildren();
-  const titlesById = new Map(listedChats.map((chat) => [chat.id, chat.title]));
+  const titlesById = new Map(getListedChats().map((chat) => [chat.id, chat.title]));
   for (const item of sessions) {
     const row = document.createElement("tr");
     const title = item.title || titlesById.get(item.session_id);
@@ -365,29 +390,8 @@ function renderAccountStatistics(data) {
     (item) => item.type !== "chat" && item.type !== "completions",
   )) {
     const card = document.createElement("section");
-    card.className = "statistics-account-quota";
-    const title = document.createElement("h4");
-    title.textContent = labels[quota.type] || quota.type;
-    card.appendChild(title);
-    if (!quota.unlimited && quota.entitlement > 0) {
-      const usedPercentage = 100 - quota.remaining_percentage;
-      const percentage = `${formatStatisticsCredits(usedPercentage)}%`;
-      const donut = document.createElement("div");
-      donut.className = "statistics-quota-donut";
-      donut.style.background = `conic-gradient(var(--accent) ${usedPercentage}%, #3a3f4f 0)`;
-      donut.setAttribute("role", "img");
-      donut.setAttribute("aria-label", window.bureauI18n.t("stats.quota.aria", {
-        title: title.textContent,
-        used: percentage,
-        remaining: `${formatStatisticsCredits(quota.remaining_percentage)}%`,
-      }));
-      const value = document.createElement("span");
-      value.textContent = percentage;
-      donut.appendChild(value);
-      card.appendChild(donut);
-    }
-    const usage = document.createElement("p");
-    usage.textContent = quota.unlimited
+    const label = labels[quota.type] || quota.type;
+    const usage = quota.unlimited
       ? window.bureauI18n.t("stats.quota.unlimitedUsage", {
         used: formatStatisticsTokens(quota.used),
       })
@@ -395,7 +399,15 @@ function renderAccountStatistics(data) {
         used: formatStatisticsTokens(quota.used),
         entitlement: formatStatisticsTokens(quota.entitlement),
       });
-    card.appendChild(usage);
+    if (!quota.unlimited && quota.entitlement > 0) {
+      card.appendChild(meter(label, 100 - quota.remaining_percentage, usage));
+    } else {
+      const title = document.createElement("h4");
+      title.textContent = label;
+      const amount = document.createElement("p");
+      amount.textContent = usage;
+      card.append(title, amount);
+    }
     const remaining = document.createElement("p");
     remaining.textContent = quota.unlimited
       ? window.bureauI18n.t("stats.quota.noLimit")
@@ -522,6 +534,7 @@ function renderSessionStatistics(data) {
 
 async function loadSessionStatistics(sessionId) {
   sessionStatisticsDetails.hidden = false;
+  document.getElementById("sessionStatisticsTitle").focus();
   const status = document.getElementById("sessionStatisticsStatus");
   status.textContent = window.bureauI18n.t("stats.session.loading");
   document.getElementById("sessionStatisticsContent").replaceChildren();
@@ -559,7 +572,40 @@ async function refreshStatistics(refresh = false) {
   }
 }
 
-function openStatistics(provider = "copilot") {
+// The index shows the weekly limit when known, otherwise who has statistics.
+async function loadUsageSummary() {
+  const { t, language } = window.bureauI18n;
+  const providers = statisticsProviders();
+  onSummary(providers.filter((provider) => isProviderAvailable(provider.id))
+    .map((provider) => providerDisplayName(provider.id)).join(", "));
+  const limited = providers.find((provider) => provider.statistics.includes("plan_limits")
+    && isProviderAvailable(provider.id));
+  if (!limited) return;
+  try {
+    const { usage_limits: limits } = await statisticsRequest(
+      `/api/statistics/${encodeURIComponent(limited.id)}/limits`,
+    );
+    const windows = currentWindows(limits);
+    const item = windows.find((entry) => entry.id === "seven_day") || windows[0];
+    if (!item) return;
+    onSummary(t("usage.limits.summary", {
+      provider: providerDisplayName(limited.id),
+      window: t(LIMIT_LABELS[item.id]),
+      percent: new Intl.NumberFormat(language, { style: "percent" }).format(item.used_percent / 100),
+    }));
+  } catch (error) {
+    // The page itself reports the error; the index keeps the provider names.
+    console.warn(error);
+  }
+}
+
+function showStatistics() {
+  const providers = statisticsProviders();
+  const provider = providers.find((item) => item.id === statisticsProvider) || providers[0];
+  if (provider) openStatistics(provider.id);
+}
+
+function openStatistics(provider) {
   if (provider !== statisticsProvider) {
     statisticsPage = 1;
     statisticsMonth.replaceChildren();
@@ -570,10 +616,9 @@ function openStatistics(provider = "copilot") {
   const statistics = definition?.statistics || [];
   statisticsLocalRequest += 1;
   statisticsAccountRequest += 1;
-  document.getElementById("statisticsTitle").textContent =
-    window.bureauI18n.t("stats.title", {
-      provider: definition?.short_label || definition?.label || provider,
-    });
+  document.querySelectorAll("[data-statistics-provider]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.statisticsProvider === provider));
+  });
   document.getElementById("accountStatisticsTitle").textContent =
     window.bureauI18n.t("stats.account.monthlyQuota");
   document.getElementById("accountStatisticsQuotas").replaceChildren();
@@ -587,7 +632,7 @@ function openStatistics(provider = "copilot") {
     !statistics.includes("copilot_account");
   document.getElementById("localStatisticsCard").hidden =
     !statistics.includes("local");
-  document.getElementById("statisticsPricesDetails").hidden =
+  document.getElementById("statisticsPricesCard").hidden =
     !statistics.includes("model_prices");
   sessionStatisticsDetails.hidden = true;
   for (const id of [
@@ -606,19 +651,9 @@ function openStatistics(provider = "copilot") {
   statisticsChart.setAttribute("aria-label", window.bureauI18n.t(
     "stats.chart.aria", { unit: statisticsUnit() },
   ));
-  invalidateChatOpen();
-  settingsView.hidden = true;
-  statisticsView.hidden = false;
-  chatView.hidden = true;
-  settingsBtn.classList.remove("active");
-  settingsBtn.setAttribute("aria-expanded", "false");
-  sidebar.classList.add("hidden");
-  statisticsView.scrollTop = 0;
-  document.getElementById("statisticsTitle").focus();
   void refreshStatistics();
 }
 
-document.getElementById("statisticsBackBtn").addEventListener("click", () => showSettings(true));
 document.getElementById("statisticsRefreshBtn").addEventListener("click", () => {
   void refreshStatistics(true);
 });
@@ -642,5 +677,5 @@ document.getElementById("statisticsPricesRefresh").addEventListener("click", () 
 });
 
 
-  return { openStatistics };
+  return { openStatistics, showStatistics, loadUsageSummary };
 }

@@ -87,7 +87,7 @@ covers the computer's Tailscale address.
 | Git commands in the chat | ✓ | ✓ | ✓ | ✓ | – |
 | Image generation | ✓ | – | ✓ | ✓ | – |
 
-**Settings → Providers → Feature comparison** has the full list. Providers are
+**Settings → Agents → Feature comparison** has the full list. Providers are
 modules: [add your own](CONTRIBUTING.md), for example for Ollama or Mistral.
 
 ## Where your data goes

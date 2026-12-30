@@ -2,10 +2,10 @@
 
 The interactive guide opens on your first sign-in in each browser profile.
 Press Esc to leave it, or replay it from
-**Settings → Guide → Start the interactive guide**. It sends no prompts.
-Switch between English and Italian in **Settings → General → Instance language**.
+**Settings → Service → Start the interactive guide**. It sends no prompts.
+Switch between English and Italian in **Settings → Appearance → Instance language**.
 
-1. Check that your provider is enabled in **Settings → Providers**.
+1. Check that your provider is enabled in **Settings → Agents**.
    Restart the service if prompted. **Feature comparison** shows which
    modes and tools each provider supports, including disabled providers.
 
@@ -61,13 +61,13 @@ offer these tools.
 
 To let Claude use Chrome or Edge on the computer running Bureau, install the
 [Claude in Chrome extension](https://claude.ai/chrome) there, sign in with the
-same Claude account, then turn on **Settings → Providers → Claude in the
+same Claude account, then turn on **Settings → Agents → Claude in the
 browser**. It is off by default: in Agent and Auto, Claude can act on sites
 where you are signed in without asking.
 
 After a Claude turn, a suggested next message may appear above the composer: tap
 it, or press Tab in the empty composer, then edit or send it. Turn it off in
-**Settings → Providers → Claude suggestions**.
+**Settings → Agents → Claude suggestions**.
 
 ## Slash commands and the project
 

@@ -21,7 +21,7 @@ transferred, not project files, attachments, chat settings or running jobs.
 > **Use only on a trusted private network.** Bureau does not verify the
 > recipient’s certificate. An impostor could intercept the token and history.
 
-1. Under **Settings → General → Transfer chats between Bureau instances**,
+1. Under **Settings → Access and devices → Transfer chats between Bureau instances**,
    generate a token and save it on both instances.
 
 2. Select **Test** in Settings, then **Forward** in the chat menu. Each time,

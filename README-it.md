@@ -87,7 +87,7 @@ l’indirizzo Tailscale del computer.
 | Comandi Git nella chat | ✓ | ✓ | ✓ | ✓ | – |
 | Generazione di immagini | ✓ | – | ✓ | ✓ | – |
 
-**Impostazioni → Provider → Confronto funzionalità** ha l’elenco completo. I
+**Impostazioni → Agenti → Confronto funzionalità** ha l’elenco completo. I
 provider sono moduli: [aggiungi il tuo](CONTRIBUTING.md), per esempio per
 Ollama o Mistral.
 

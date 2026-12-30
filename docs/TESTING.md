@@ -173,7 +173,7 @@ push effettiva richiede la prova Android descritta sotto.
 la chiusura, il ripristino della vista e i bersagli non disponibili.
 Su un'istanza di prova EN/IT verificare l'avvio automatico in un profilo
 nuovo, che non si ripeta al ricaricamento e che si possa riaprire da
-**Impostazioni → Guida**. Usare Tab, Invio ed Esc anche a schermo stretto;
+**Impostazioni → Servizio → Guida**. Usare Tab, Invio ed Esc anche a schermo stretto;
 verificare le posizioni dell'overlay e il ritorno del focus. Provare senza
 dati e con progresso simulato: stessa chat e bozza, nessun invio, job che
 si aggiorna durante e dopo la guida.

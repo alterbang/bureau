@@ -1,7 +1,13 @@
 export function createThemeSettings({
-  document, window, fetch, showNotice, FileReader,
+  document, window, fetch, showNotice, FileReader, onSummary = () => {},
 }) {
-const BACKGROUND_STYLES = ["aurora", "alpine", "topo", "blueprint", "nebula", "solid", "custom"];
+const BACKGROUND_LABELS = {
+  aurora: "themes.background.aurora", alpine: "themes.background.alpine",
+  topo: "themes.background.topo", blueprint: "themes.background.blueprint",
+  nebula: "themes.background.nebula", solid: "themes.background.solid",
+  custom: "themes.background.custom",
+};
+const BACKGROUND_STYLES = Object.keys(BACKGROUND_LABELS);
 const ANIMATION_PROFILES = ["off", "soft", "vivid", "cinema"];
 const COLOR_THEMES = [
   { id: "obsidian", labelKey: "themes.colors.obsidian", light: false, colors: {
@@ -129,6 +135,17 @@ function scheduleThemeSave(patch, delayMs = 0) {
   persistThemeSettings(patch);
 }
 
+function updateSummary() {
+  const theme = COLOR_THEMES.find((item) => item.id === themeSettingsState.color_theme);
+  onSummary([theme.labelKey, BACKGROUND_LABELS[themeSettingsState.background_style]]
+    .map((key) => window.bureauI18n.t(key)).join(" · "));
+}
+
+function syncAccentReset() {
+  const reset = document.getElementById("themeResetAccentBtn");
+  if (reset) reset.hidden = !themeSettingsState.custom_accent;
+}
+
 function applyCustomAccentOverride(hexColor) {
   const valid = typeof hexColor === "string" && /^#[0-9a-f]{6}$/i.test(hexColor);
   const picker = document.getElementById("themeCustomAccent");
@@ -165,6 +182,8 @@ function applyColorTheme(themeId, { keepCustomAccent = false, save = false } = {
       picker.value = theme.colors["--accent"];
     }
   }
+  syncAccentReset();
+  updateSummary();
   if (save) {
     scheduleThemeSave({
       color_theme: themeSettingsState.color_theme,
@@ -173,46 +192,29 @@ function applyColorTheme(themeId, { keepCustomAccent = false, save = false } = {
   }
 }
 
-function renderWallpaper(styleId, customDataUrl = null) {
-  const layer = document.getElementById("wallpaperLayer");
-  if (!layer) return;
-  const customImage = customDataUrl ?? themeSettingsState.custom_background;
-  const effective = BACKGROUND_STYLES.includes(styleId) ? styleId : "aurora";
-  if (effective === "solid") {
-    layer.innerHTML = "";
-    return;
-  }
-  if (effective === "custom" && customImage && /^data:image\//i.test(customImage)) {
-    layer.replaceChildren();
-    const img = document.createElement("img");
-    img.src = customImage;
-    img.alt = "";
-    layer.append(img);
-    return;
-  }
+function wallpaperMarkup(effective, suffix = "") {
+  if (effective === "solid") return "";
   if (effective === "blueprint") {
-    layer.innerHTML = '<div class="wallpaper-blob b1" style="opacity:.35"></div>'
+    return '<div class="wallpaper-blob b1" style="opacity:.35"></div>'
       + '<div class="wallpaper-grid"></div>';
-    return;
   }
   if (effective === "alpine") {
-    layer.innerHTML = '<svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
-      + '<defs><linearGradient id="bureauSky" x1="0" y1="0" x2="0" y2="1">'
+    return '<svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
+      + '<defs><linearGradient id="bureauSky' + suffix + '" x1="0" y1="0" x2="0" y2="1">'
       + '<stop offset="0%" stop-color="#1c274c"/><stop offset="52%" stop-color="#513c6b"/>'
       + '<stop offset="100%" stop-color="#c96d63"/></linearGradient>'
-      + '<linearGradient id="bureauMist" x1="0" y1="0" x2="0" y2="1">'
+      + '<linearGradient id="bureauMist' + suffix + '" x1="0" y1="0" x2="0" y2="1">'
       + '<stop offset="0%" stop-color="#ffbe98" stop-opacity=".35"/>'
       + '<stop offset="100%" stop-color="#0d1324" stop-opacity=".95"/></linearGradient></defs>'
-      + '<rect width="1200" height="800" fill="url(#bureauSky)"/>'
+      + '<rect width="1200" height="800" fill="url(#bureauSky' + suffix + ')"/>'
       + '<circle cx="860" cy="230" r="78" fill="#ffd8b5" opacity=".75"/>'
       + '<path d="M0 520 L210 340 L410 470 L660 270 L910 455 L1080 335 L1200 430 L1200 800 L0 800 Z" fill="#29274c" opacity=".85"/>'
       + '<path d="M0 590 L170 455 L390 560 L590 390 L830 545 L1030 420 L1200 535 L1200 800 L0 800 Z" fill="#191b34"/>'
-      + '<path d="M0 655 L280 545 L520 640 L790 510 L1200 650 L1200 800 L0 800 Z" fill="url(#bureauMist)"/>'
+      + '<path d="M0 655 L280 545 L520 640 L790 510 L1200 650 L1200 800 L0 800 Z" fill="url(#bureauMist' + suffix + ')"/>'
       + "</svg>";
-    return;
   }
   if (effective === "topo") {
-    layer.innerHTML = '<svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
+    return '<svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
       + '<g fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="1.5">'
       + '<path d="M-80 140 C 240 40, 440 280, 760 160 S 1120 40, 1280 190"/>'
       + '<path d="M-80 230 C 220 120, 470 360, 790 240 S 1100 130, 1280 280"/>'
@@ -222,19 +224,18 @@ function renderWallpaper(styleId, customDataUrl = null) {
       + '<ellipse cx="860" cy="270" rx="220" ry="110"/><ellipse cx="860" cy="270" rx="140" ry="66"/>'
       + '<ellipse cx="310" cy="540" rx="250" ry="120"/><ellipse cx="310" cy="540" rx="150" ry="70"/>'
       + '</g></svg><div class="wallpaper-blob b1" style="opacity:.28"></div>';
-    return;
   }
   if (effective === "nebula") {
-    layer.innerHTML = '<svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
-      + '<defs><radialGradient id="bureauN1" cx="30%" cy="35%" r="55%">'
+    return '<svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
+      + '<defs><radialGradient id="bureauN1' + suffix + '" cx="30%" cy="35%" r="55%">'
       + '<stop offset="0%" stop-color="#6d4aff" stop-opacity=".65"/>'
       + '<stop offset="100%" stop-color="#090b14" stop-opacity="0"/></radialGradient>'
-      + '<radialGradient id="bureauN2" cx="76%" cy="62%" r="50%">'
+      + '<radialGradient id="bureauN2' + suffix + '" cx="76%" cy="62%" r="50%">'
       + '<stop offset="0%" stop-color="#18b2c7" stop-opacity=".55"/>'
       + '<stop offset="100%" stop-color="#090b14" stop-opacity="0"/></radialGradient></defs>'
       + '<rect width="1200" height="800" fill="#070913"/>'
-      + '<rect width="1200" height="800" fill="url(#bureauN1)"/>'
-      + '<rect width="1200" height="800" fill="url(#bureauN2)"/>'
+      + '<rect width="1200" height="800" fill="url(#bureauN1' + suffix + ')"/>'
+      + '<rect width="1200" height="800" fill="url(#bureauN2' + suffix + ')"/>'
       + '<g fill="#ffffff" opacity=".7">'
       + '<circle cx="140" cy="120" r="1.5"/><circle cx="320" cy="88" r="1.2"/>'
       + '<circle cx="540" cy="190" r="1.8"/><circle cx="780" cy="110" r="1.3"/>'
@@ -242,21 +243,43 @@ function renderWallpaper(styleId, customDataUrl = null) {
       + '<circle cx="210" cy="430" r="1.6"/><circle cx="670" cy="520" r="1.4"/>'
       + '<circle cx="1090" cy="610" r="1.7"/><circle cx="430" cy="670" r="1.3"/>'
       + "</g></svg>";
-    return;
   }
-  layer.innerHTML = '<div class="wallpaper-blob b1"></div>'
+  return '<div class="wallpaper-blob b1"></div>'
     + '<div class="wallpaper-blob b2"></div>'
     + '<div class="wallpaper-blob b3"></div>'
     + '<div class="wallpaper-noise"></div>';
 }
 
+function renderWallpaper(styleId) {
+  const layer = document.getElementById("wallpaperLayer");
+  if (!layer) return;
+  const customImage = themeSettingsState.custom_background;
+  if (styleId === "custom" && customImage && /^data:image\//i.test(customImage)) {
+    const img = document.createElement("img");
+    img.src = customImage;
+    img.alt = "";
+    layer.replaceChildren(img);
+    return;
+  }
+  layer.innerHTML = wallpaperMarkup(styleId);
+}
+
+function syncRange(id, value, unit) {
+  const slider = document.getElementById(id);
+  const label = document.getElementById(`${id}Value`);
+  if (slider) {
+    slider.value = String(value);
+    slider.style.setProperty(
+      "--filled", `${((value - slider.min) / (slider.max - slider.min)) * 100}%`,
+    );
+  }
+  if (label) label.textContent = `${value}${unit}`;
+}
+
 function applyGlassBlur(value, { save = false, delayMs = 0 } = {}) {
   const numeric = Math.min(32, Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 18));
   document.documentElement.style.setProperty("--glass-blur", `${numeric}px`);
-  const slider = document.getElementById("themeGlassBlur");
-  const label = document.getElementById("themeGlassBlurValue");
-  if (slider) slider.value = String(numeric);
-  if (label) label.textContent = `${numeric} px`;
+  syncRange("themeGlassBlur", numeric, " px");
   themeSettingsState.glass_blur = numeric;
   if (save) scheduleThemeSave({ glass_blur: numeric }, delayMs);
 }
@@ -264,10 +287,7 @@ function applyGlassBlur(value, { save = false, delayMs = 0 } = {}) {
 function applyBackgroundOpacity(value, { save = false, delayMs = 0 } = {}) {
   const numeric = Math.min(100, Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 68));
   document.documentElement.style.setProperty("--bg-opacity", String(numeric / 100));
-  const slider = document.getElementById("themeBgOpacity");
-  const label = document.getElementById("themeBgOpacityValue");
-  if (slider) slider.value = String(numeric);
-  if (label) label.textContent = `${numeric}%`;
+  syncRange("themeBgOpacity", numeric, "%");
   themeSettingsState.bg_opacity = numeric;
   if (save) scheduleThemeSave({ bg_opacity: numeric }, delayMs);
 }
@@ -275,8 +295,9 @@ function applyBackgroundOpacity(value, { save = false, delayMs = 0 } = {}) {
 function applyAnimationProfile(profile, { save = false } = {}) {
   const effective = ANIMATION_PROFILES.includes(profile) ? profile : "vivid";
   document.documentElement.dataset.anim = effective;
-  const select = document.getElementById("themeAnimationSelect");
-  if (select) select.value = effective;
+  for (const radio of document.getElementById("themeAnimationChoices")?.elements || []) {
+    radio.checked = radio.value === effective;
+  }
   themeSettingsState.animation_profile = effective;
   if (save) scheduleThemeSave({ animation_profile: effective });
 }
@@ -284,8 +305,8 @@ function applyAnimationProfile(profile, { save = false } = {}) {
 function applyWatermarkVisibility(hidden, { save = false } = {}) {
   const effective = Boolean(hidden);
   document.documentElement.dataset.watermarkHidden = String(effective);
-  const toggle = document.getElementById("themeHideWatermark");
-  if (toggle) toggle.checked = effective;
+  const toggle = document.getElementById("themeShowWatermark");
+  if (toggle) toggle.checked = !effective;
   themeSettingsState.hide_watermark = effective;
   if (save) scheduleThemeSave({ hide_watermark: effective });
 }
@@ -293,10 +314,7 @@ function applyWatermarkVisibility(hidden, { save = false } = {}) {
 function applyWatermarkOpacity(value, { save = false, delayMs = 0 } = {}) {
   const numeric = Math.min(10, Math.max(1, Number.isFinite(Number(value)) ? Number(value) : 4));
   document.documentElement.style.setProperty("--watermark-opacity", String(numeric / 100));
-  const slider = document.getElementById("themeWatermarkOpacity");
-  const label = document.getElementById("themeWatermarkOpacityValue");
-  if (slider) slider.value = String(numeric);
-  if (label) label.textContent = `${numeric}%`;
+  syncRange("themeWatermarkOpacity", numeric, "%");
   themeSettingsState.watermark_opacity = numeric;
   if (save) scheduleThemeSave({ watermark_opacity: numeric }, delayMs);
 }
@@ -308,14 +326,17 @@ function applyBackgroundStyle(styleId, customDataUrl = undefined, { save = false
   const hasCustom = Boolean(themeSettingsState.custom_background);
   let effective = BACKGROUND_STYLES.includes(styleId) ? styleId : "aurora";
   if (effective === "custom" && !hasCustom) effective = "aurora";
-  const customOption = document.getElementById("themeCustomBgOption");
-  const clearBtn = document.getElementById("themeClearCustomBg");
-  const select = document.getElementById("themeBackgroundSelect");
-  if (customOption) customOption.hidden = !hasCustom;
-  if (clearBtn) clearBtn.hidden = !hasCustom;
-  if (select) select.value = effective;
+  const photo = document.getElementById("themeCustomBg");
+  if (photo) {
+    photo.hidden = !hasCustom;
+    document.getElementById("themeCustomBgPreview").src = themeSettingsState.custom_background || "";
+  }
+  document.querySelectorAll("[data-background]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.background === effective));
+  });
   themeSettingsState.background_style = effective;
-  renderWallpaper(effective, themeSettingsState.custom_background);
+  renderWallpaper(effective);
+  updateSummary();
   if (save) {
     const patch = { background_style: effective };
     if (customDataUrl !== undefined) patch.custom_background = themeSettingsState.custom_background;
@@ -348,71 +369,100 @@ async function loadThemeSettings() {
   }
 }
 
+function choiceButton(label, preview, onClick) {
+  const button = document.createElement("button");
+  const name = document.createElement("span");
+  button.type = "button";
+  button.className = "theme-choice";
+  button.setAttribute("aria-pressed", "false");
+  preview.setAttribute("aria-hidden", "true");
+  name.textContent = label;
+  button.append(preview, name);
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+// A small Bureau window drawn with the palette colors.
+function palettePreview(colors) {
+  const preview = document.createElement("span");
+  preview.className = "palette-preview";
+  for (const [name, property] of [
+    ["--preview-bg", "--bg"], ["--preview-panel", "--panel"], ["--preview-glow", "--accent-2"],
+    ["--preview-user", "--bubble-user-bg"], ["--preview-bot", "--bubble-bot"],
+    ["--preview-line", "--border"], ["--preview-muted", "--muted"],
+  ]) preview.style.setProperty(name, colors[property]);
+  preview.innerHTML = "<i><b></b><b></b><b></b></i><i></i><i><b></b><b></b></i>";
+  return preview;
+}
+
+function renderBackgrounds() {
+  const container = document.getElementById("themeBackgroundChoices");
+  if (!container) return;
+  const choices = BACKGROUND_STYLES.filter((style) => style !== "custom").map((style) => {
+    const preview = document.createElement("span");
+    const art = document.createElement("span");
+    preview.className = "background-preview";
+    art.className = "background-preview-art";
+    art.innerHTML = wallpaperMarkup(style, `-${style}`);
+    preview.append(art);
+    const button = choiceButton(
+      window.bureauI18n.t(BACKGROUND_LABELS[style]), preview,
+      () => applyBackgroundStyle(style, undefined, { save: true }),
+    );
+    button.dataset.background = style;
+    return button;
+  });
+  container.prepend(...choices);
+}
+
 function renderColorThemes() {
   const container = document.getElementById("colorThemeChoices");
   if (container) {
     for (const theme of COLOR_THEMES) {
-      const button = document.createElement("button");
-      const swatches = document.createElement("span");
-      const name = document.createElement("span");
-      button.type = "button";
-      button.className = "theme-choice";
+      const button = choiceButton(
+        window.bureauI18n.t(theme.labelKey), palettePreview(theme.colors),
+        () => applyColorTheme(theme.id, { save: true }),
+      );
       button.dataset.colorTheme = theme.id;
-      button.setAttribute("aria-pressed", "false");
-      swatches.className = "theme-choice-swatches";
-      swatches.setAttribute("aria-hidden", "true");
-      const previewColors = [
-        theme.colors["--bg"],
-        theme.colors["--panel"],
-        theme.colors["--button-accent"],
-        theme.colors["--accent-2"],
-        theme.colors["--bubble-user"],
-        theme.colors["--bubble-bot"],
-        theme.colors["--text"],
-      ];
-      for (const color of previewColors) {
-        const swatch = document.createElement("span");
-        swatch.style.backgroundColor = color;
-        swatches.append(swatch);
-      }
-      name.className = "theme-choice-name";
-      name.textContent = window.bureauI18n.t(theme.labelKey);
-      button.append(swatches, name);
-      button.addEventListener("click", () => applyColorTheme(theme.id, { save: true }));
       container.append(button);
     }
   }
+  renderBackgrounds();
   applyThemeSettings(DEFAULT_THEME_SETTINGS);
 
   const accentPicker = document.getElementById("themeCustomAccent");
   const resetAccentBtn = document.getElementById("themeResetAccentBtn");
-  const bgSelect = document.getElementById("themeBackgroundSelect");
+  const photoChoice = document.querySelector('[data-background="custom"]');
+  const bgUploadBtn = document.getElementById("themeUploadBtn");
   const bgUpload = document.getElementById("themeBackgroundUpload");
   const clearCustomBg = document.getElementById("themeClearCustomBg");
   const blurRange = document.getElementById("themeGlassBlur");
   const opacityRange = document.getElementById("themeBgOpacity");
-  const animSelect = document.getElementById("themeAnimationSelect");
-  const hideWatermark = document.getElementById("themeHideWatermark");
+  const animationChoices = document.getElementById("themeAnimationChoices");
+  const showWatermark = document.getElementById("themeShowWatermark");
   const watermarkOpacity = document.getElementById("themeWatermarkOpacity");
 
   accentPicker?.addEventListener("input", () => {
     if (applyCustomAccentOverride(accentPicker.value)) {
       themeSettingsState.custom_accent = accentPicker.value;
+      syncAccentReset();
       scheduleThemeSave({ custom_accent: accentPicker.value }, 250);
     }
   });
   accentPicker?.addEventListener("change", () => {
     if (applyCustomAccentOverride(accentPicker.value)) {
       themeSettingsState.custom_accent = accentPicker.value;
+      syncAccentReset();
       scheduleThemeSave({ custom_accent: accentPicker.value });
     }
   });
   resetAccentBtn?.addEventListener("click", () => {
     applyColorTheme(themeSettingsState.color_theme || DEFAULT_COLOR_THEME.id, { save: true });
   });
-  bgSelect?.addEventListener("change", () => {
-    applyBackgroundStyle(bgSelect.value, undefined, { save: true });
+  photoChoice?.addEventListener("click", () => {
+    applyBackgroundStyle("custom", undefined, { save: true });
   });
+  bgUploadBtn?.addEventListener("click", () => bgUpload.click());
   bgUpload?.addEventListener("change", () => {
     const file = bgUpload.files && bgUpload.files[0];
     if (!file) return;
@@ -439,9 +489,11 @@ function renderColorThemes() {
   blurRange?.addEventListener("change", () => applyGlassBlur(Number(blurRange.value), { save: true }));
   opacityRange?.addEventListener("input", () => applyBackgroundOpacity(Number(opacityRange.value), { save: true, delayMs: 250 }));
   opacityRange?.addEventListener("change", () => applyBackgroundOpacity(Number(opacityRange.value), { save: true }));
-  animSelect?.addEventListener("change", () => applyAnimationProfile(animSelect.value, { save: true }));
-  hideWatermark?.addEventListener("change", () => {
-    applyWatermarkVisibility(hideWatermark.checked, { save: true });
+  animationChoices?.addEventListener("change", (event) => {
+    applyAnimationProfile(event.target.value, { save: true });
+  });
+  showWatermark?.addEventListener("change", () => {
+    applyWatermarkVisibility(!showWatermark.checked, { save: true });
   });
   watermarkOpacity?.addEventListener("input", () => {
     applyWatermarkOpacity(Number(watermarkOpacity.value), { save: true, delayMs: 250 });

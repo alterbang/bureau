@@ -3,12 +3,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const html = fs.readFileSync(path.join(__dirname, "../static/index.html"), "utf8");
-const settings = html.slice(html.indexOf('<div class="settings-grid">'),
-  html.indexOf('<div class="settings-footer">'));
-const cards = [...settings.matchAll(/<section class="settings-card(?: [^"]*)?" aria-labelledby="([^"]+)"/g)];
-assert.equal(cards.at(-3)?.[1], "chatTransferSettingsTitle");
-assert.equal(cards.at(-2)?.[1], "versionsSettingsTitle");
-assert.equal(cards.at(-1)?.[1], "languageSettingsTitle");
 assert.doesNotMatch(html, /id="(?:chatTransferDirectory|chooseChatTransferDirectory)"/);
 assert.doesNotMatch(html, /id="(?:copyChatTransferToken|removeChatTransferToken)"/);
 function element() {

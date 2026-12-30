@@ -1,7 +1,16 @@
-export function createServiceTaskSettings({ document, window, fetch, readApiResponse, Option }) {
+export function createServiceTaskSettings({
+  document, window, fetch, readApiResponse, Option, onSummary = () => {},
+}) {
   const serviceTaskSettingsContainer = document.getElementById("serviceTaskSettings");
   const serviceTaskSettings = [];
 
+  function summarize(select) {
+    onSummary(select.value
+      ? window.bureauI18n.t("settings.tasks.summary", {
+        provider: [...select.options].find((option) => option.value === select.value).textContent,
+      })
+      : window.bureauI18n.t("settings.tasks.noProviderOption"));
+  }
   async function loadAutonameSettings() {
     try {
       const response = await fetch("/api/autoname/settings", { cache: "no-store" });
@@ -19,13 +28,14 @@ export function createServiceTaskSettings({ document, window, fetch, readApiResp
         throw new Error(window.bureauI18n.t("settings.tasks.invalid"));
       }
       const label = document.createElement("label");
-      label.className = "model-select";
+      label.className = "settings-row";
       label.textContent = taskData.label;
       const select = document.createElement("select");
       select.setAttribute("aria-label", taskData.label);
       const status = document.createElement("p");
       status.setAttribute("role", "status");
       status.setAttribute("aria-live", "polite");
+      status.className = "settings-status";
       status.hidden = true;
       label.appendChild(select);
       serviceTaskSettingsContainer.append(label, status);
@@ -48,12 +58,13 @@ export function createServiceTaskSettings({ document, window, fetch, readApiResp
         ));
       }
       select.value = taskData.provider || "";
+      summarize(select);
       if (!Array.isArray(taskData.languages)
           || (taskData.language !== null && !taskData.languages.includes(taskData.language))) {
         throw new Error(window.bureauI18n.t("settings.tasks.invalid"));
       }
       const languageLabel = document.createElement("label");
-      languageLabel.className = "model-select";
+      languageLabel.className = "settings-row";
       languageLabel.textContent = window.bureauI18n.t("settings.tasks.language");
       const languageSelect = document.createElement("select");
       languageSelect.setAttribute("aria-label", languageLabel.textContent);
@@ -76,6 +87,7 @@ export function createServiceTaskSettings({ document, window, fetch, readApiResp
       const status = document.createElement("p");
       status.setAttribute("role", "status");
       status.setAttribute("aria-live", "polite");
+      status.className = "settings-error";
       status.textContent = error.message;
       serviceTaskSettingsContainer.appendChild(status);
     }
@@ -101,6 +113,7 @@ export function createServiceTaskSettings({ document, window, fetch, readApiResp
       if (!response.ok) throw new Error(data.error || window.bureauI18n.t("common.httpError", { status: response.status }));
       setting.status.textContent = "";
       setting.status.hidden = true;
+      if (!setting.language) summarize(setting.select);
     } catch (error) {
       const restored = await loadAutonameSettings();
       if (restored) {
@@ -110,6 +123,7 @@ export function createServiceTaskSettings({ document, window, fetch, readApiResp
         const status = document.createElement("p");
         status.setAttribute("role", "status");
         status.setAttribute("aria-live", "polite");
+        status.className = "settings-error";
         status.textContent = error.message;
         serviceTaskSettingsContainer.appendChild(status);
       }

@@ -22,8 +22,11 @@ const assert = require("node:assert/strict");
     ],
   };
   const providersSettingsStatus = { textContent: "" };
+  let summary = "";
   const { applyProviderAvailability } = createProviderSettings({
     state, providerSelect, providersSettingsStatus, newChatBtn: {},
+    providerDisplayName: (id) => state.providerDefinitions.get(id).label,
+    onSummary: (text) => { summary = text; },
     document: { addEventListener() {} }, updateChatBusyState() {},
     window: { bureauI18n: { t: (key, parameters = {}) => ({
       "settings.providers.restartRequired": "Provider attivo dopo il riavvio di Bureau.",
@@ -38,6 +41,7 @@ const assert = require("node:assert/strict");
   assert.deepEqual(state.configuredProviders, { copilot: true, claude: true });
   assert.deepEqual(state.providerToggles.map((toggle) => toggle.checked), [true, true]);
   assert.equal(providerSelect.options[1].disabled, true);
+  assert.equal(summary, "GitHub Copilot", "Only the providers that can run a chat are listed");
   assert.match(providersSettingsStatus.textContent, /Anthropic Claude.*riavvio/);
   console.log("Stato moduli e disponibilità runtime provider verificati");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -14,7 +14,7 @@ Bureau. The default directory is `~/.local/share/bureau` on Linux or
 | Uninstall | `bash deploy/linux/uninstall.sh` | `.\deploy\windows\uninstall.ps1` |
 
 **Restart or update.** Wait for active and queued work to finish and resolve
-pending rewinds. In **Settings → General**, choose **Restart service** or
+pending rewinds. In **Settings → Service**, choose **Restart service** or
 review the notes under **Bureau updates** and select **Update and restart**.
 Bureau installs only the stable release you confirm. Update provider CLIs
 separately. If an update fails, check the logs before restarting. There is

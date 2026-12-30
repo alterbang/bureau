@@ -26,7 +26,7 @@ function createContext(overrides) {
   const values = {
     ...helpers, document, focused: 0,
     input: { focus() { values.focused += 1; } },
-    settingsView: element(), statisticsView: element(), chatView: element(),
+    settingsView: element(), chatView: element(),
     settingsBtn: element(), sidebar: element(),
     window: { bureauI18n: { t: (key) => key }, location: {} },
     sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },

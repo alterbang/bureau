@@ -2,7 +2,7 @@ const PUSH_NOTIFICATIONS_STORAGE_KEY = "bureau-push-notifications";
 const PUSH_ENDPOINT_STORAGE_KEY = "bureau-push-endpoint";
 const PUSH_PENDING_REMOVAL_STORAGE_KEY = "bureau-push-pending-removal";
 
-export function createPushNotifications({ window, navigator, localStorage, Notification, pushNotificationToggle, pushNotificationTest, pushNotificationStatus, jsonRequest, atob = globalThis.atob }) {
+export function createPushNotifications({ window, navigator, localStorage, Notification, pushNotificationToggle, pushNotificationTest, pushNotificationStatus, jsonRequest, onSummary = () => {}, atob = globalThis.atob }) {
   let pushNotificationReady = false;
   let pushNotificationBusy = false;
   let pushNotificationSync = null;
@@ -18,9 +18,10 @@ export function createPushNotifications({ window, navigator, localStorage, Notif
     pushNotificationToggle.disabled = !supported || pushNotificationBusy;
     pushNotificationTest.disabled = !supported || !enabled || !pushNotificationReady
       || pushNotificationBusy || Notification.permission !== "granted";
-    pushNotificationToggle.textContent = window.bureauI18n.t(
-      enabled ? "push.settings.disable" : "push.settings.enable",
-    );
+    pushNotificationToggle.checked = enabled;
+    onSummary(window.bureauI18n.t(
+      enabled ? "settings.notifications.enabled" : "settings.notifications.disabled",
+    ));
     if (message) {
       pushNotificationStatus.textContent = message;
     } else if (!supported) {
@@ -29,15 +30,11 @@ export function createPushNotifications({ window, navigator, localStorage, Notif
     } else if (Notification.permission === "denied") {
       pushNotificationStatus.textContent =
         window.bureauI18n.t("push.settings.permissionDenied");
-    } else if (enabled && pushNotificationReady) {
-      pushNotificationStatus.textContent =
-        window.bureauI18n.t("push.settings.active");
-    } else if (enabled) {
+    } else if (enabled && !pushNotificationReady) {
       pushNotificationStatus.textContent =
         window.bureauI18n.t("push.settings.unverified");
     } else {
-      pushNotificationStatus.textContent =
-        window.bureauI18n.t("push.settings.disabled");
+      pushNotificationStatus.textContent = "";
     }
   }
 
@@ -191,7 +188,7 @@ export function createPushNotifications({ window, navigator, localStorage, Notif
     pushNotificationReady = true;
   }
 
-  pushNotificationToggle.addEventListener("click", async () => {
+  pushNotificationToggle.addEventListener("change", async () => {
     pushNotificationBusy = true;
     updatePushNotificationSettings();
     let message = null;

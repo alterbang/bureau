@@ -1,11 +1,17 @@
 import { promptChatTransferRecipient } from "./chat-transfer-actions.js";
 
-export function createChatTransferSettings({ document, window, jsonRequest }) {
+export function createChatTransferSettings({ document, window, jsonRequest, onSummary = () => {} }) {
   const chatTransferSettingsForm = document.getElementById("chatTransferSettingsForm");
   const chatTransferToken = document.getElementById("chatTransferToken");
   const saveChatTransferSettings = document.getElementById("saveChatTransferSettings");
   const chatTransferSettingsStatus = document.getElementById("chatTransferSettingsStatus");
   let revealedChatTransferToken = null;
+
+  function summarize(configured) {
+    onSummary(window.bureauI18n.t(
+      configured ? "settings.transfer.summary.configured" : "settings.transfer.summary.missing",
+    ));
+  }
 
   async function loadChatTransferSettings() {
     saveChatTransferSettings.disabled = true;
@@ -27,6 +33,7 @@ export function createChatTransferSettings({ document, window, jsonRequest }) {
             : "settings.transfer.token.configured",
         )
         : window.bureauI18n.t("settings.transfer.token.missing");
+      summarize(data.token_configured);
       saveChatTransferSettings.disabled = false;
     } catch (error) {
       chatTransferSettingsStatus.textContent = error.message;
@@ -94,6 +101,7 @@ export function createChatTransferSettings({ document, window, jsonRequest }) {
       chatTransferSettingsStatus.textContent = data.token_configured
         ? window.bureauI18n.t("settings.transfer.saved")
         : window.bureauI18n.t("settings.transfer.token.missing");
+      summarize(data.token_configured);
     } catch (error) {
       chatTransferSettingsStatus.textContent = error.message;
     } finally {

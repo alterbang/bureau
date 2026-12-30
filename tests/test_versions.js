@@ -3,7 +3,7 @@ const fs = require("node:fs");
 
 const translations = JSON.parse(fs.readFileSync("bureau/locales/it.json", "utf8"));
 const html = fs.readFileSync("static/index.html", "utf8");
-const card = html.match(/<section class="settings-card" aria-labelledby="versionsSettingsTitle">([\s\S]*?)<\/section>/)?.[1];
+const card = html.match(/<section class="settings-block"[^>]*aria-labelledby="versionsSettingsTitle"[^>]*>([\s\S]*?)<\/section>/)?.[1];
 assert(card);
 for (const label of ["Componente", "Installata", "Verificata", "Stato"]) {
   assert.match(card, new RegExp(label));

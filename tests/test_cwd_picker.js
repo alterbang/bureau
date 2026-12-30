@@ -73,7 +73,7 @@ setup.ensureCwdChat = createEnsureCwdChat({
   const { submitChat } = createChatSubmit({
     state, input, window: { bureauI18n: { t: (key) => key } },
     document: { hidden: false }, settingsView: { hidden: true },
-    statisticsView: { hidden: true }, chatProviders: new Map(),
+    chatProviders: new Map(),
     modelSelect: { value: "auto" }, reasoningSelect: { value: "" },
     permissionModeSelects: [{ value: "agent" }],
     attachmentPicker: {}, attachmentBtn: { setAttribute() {} }, messagesEl: { append() {} },

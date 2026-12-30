@@ -12,7 +12,7 @@ const path = require("node:path");
     value: "agent", options: [],
     replaceChildren(...options) { this.options = options; this.value = ""; },
   }));
-  const elements = { modelSettings: {}, codexCliStatus: { textContent: "" } };
+  const elements = { modelSettings: {}, codexProviderStatus: { textContent: "" } };
   const definitions = new Map([
     ["copilot", { id: "copilot", modes: ["ask", "agent", "autopilot"],
       capabilities: ["permissions", "model_catalog", "images", "text_files"],
@@ -112,16 +112,15 @@ const path = require("node:path");
     document, window, fetch: (...args) => fetch(...args), readApiResponse,
   });
   await loadCodexSettings();
-  assert.match(elements.codexCliStatus.textContent, /Codex pronto.*chatgpt/);
+  assert.match(elements.codexProviderStatus.textContent, /Codex pronto.*chatgpt/);
   fetch = async () => ({ ok: true, status: 200, data: { available: false, error: "Esegui codex login" } });
   await loadCodexSettings();
-  assert.match(elements.codexCliStatus.textContent, /Esegui codex login/);
+  assert.match(elements.codexProviderStatus.textContent, /Esegui codex login/);
   fetch = async () => { throw new Error("Rete assente"); };
   await loadCodexSettings();
-  assert.equal(elements.codexCliStatus.textContent, "Rete assente");
+  assert.equal(elements.codexProviderStatus.textContent, "Rete assente");
   fetch = async () => ({ ok: false, status: 409, data: { error: "rewind non disponibile per Codex" } });
   assert.equal((await loadChatRewindPoints("codex-chat", { fetch, window, readApiResponse })).size, 0);
   assert.match(html, /<select id="providerSelect" aria-label="Provider" data-i18n-attr="aria-label=provider.label" disabled><\/select>/);
-  assert.match(html, /id="codexCliStatus"/);
   console.log("Codex: catalogo separato, permessi, modalita' e stato CLI");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

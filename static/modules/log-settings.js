@@ -16,7 +16,7 @@ export function createLogSettings({ document, window, fetch, readApiResponse }) 
         throw new Error(window.bureauI18n.t("settings.log.invalidLevel"));
       }
       logLevel.value = data.level;
-      logLevelStatus.textContent = window.bureauI18n.t("settings.status.active");
+      logLevelStatus.textContent = "";
       logLevel.disabled = false;
     } catch (error) {
       logLevelStatus.textContent = error.message;

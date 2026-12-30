@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const html = fs.readFileSync(path.join(__dirname, "../static/index.html"), "utf8");
-assert.match(html, /<div class="settings-grid">\s*<section class="settings-card" aria-labelledby="restartSettingsTitle">/);
+assert.match(html, /<section class="settings-block"[^>]*aria-labelledby="restartSettingsTitle"[^>]*>(?:(?!<\/section>)[\s\S])*id="restartServiceBtn"/);
 
 async function scenario(responses, busy = false, confirm = true, runningJob = false, onFetch = () => {}) {
   const { initializeServiceRestart } = await import("../static/modules/service-restart.js");

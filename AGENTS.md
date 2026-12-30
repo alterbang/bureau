@@ -40,13 +40,13 @@ their contents.
 | Interactive SDK prompts | `providers/copilot/interactions.py`, `bureau/core/jobs.py` | `modules/job-interactions.js` |
 | SDK Rewind | `bureau/core/rewind.py`, routes in `bureau/web/runtime.py` | `showChatRewindDialog`, `submitChatRewind` |
 | Usage, credits, cache | `bureau/services/usage_statistics.py`, routes in `bureau/web/runtime.py` | `formatChatUsage`, `attachMetadataPopover` |
-| Statistics | `bureau/services/usage_statistics.py`, routes in `bureau/web/runtime.py` | `openStatistics` |
+| Statistics | `bureau/services/usage_statistics.py`, routes in `bureau/web/runtime.py` | `modules/statistics.js` |
 | Slash commands, `/cwd`, `/git` | routes in `bureau/web/runtime.py`, services in `bureau/services/` | `updateSlashSuggestions`, `sendCommand` |
 | MCP, skills, plugins | routes and helpers in `bureau/web/runtime.py`, `providers/` | `renderMcpServers`, `loadSkills` |
 | Images and `web_fetch` previews | `bureau/web/runtime.py`, `web_fetch_images.py` | `renderMarkdown`, `imageUrl` |
 | Markdown, messages, Thought | — | `modules/markdown.js`, `message-renderer.js`, `job-progress.js` |
 | Guide and tour | — | `modules/guided-tour.js`, `index.html` |
-| Settings and restart | routes in `bureau/web/runtime.py`, services in `bureau/services/` | `showSettings`, `loadClaudeSettings` |
+| Settings and restart | routes in `bureau/web/runtime.py`, services in `bureau/services/` | `modules/settings-index.js`, `showSettings` |
 | Release updates | `service_updates.py`, `bureau/services/service_control.py`, `utilities/update_release.py` | `modules/service-updates.js` |
 | Versions and compatibility | `bureau/services/versions.py`, routes in `bureau/web/runtime.py` | `loadVersions` |
 | API error codes | `bureau/web/error_codes.py`, hooks in `bureau/web/runtime.py` | existing error handling |
@@ -119,10 +119,11 @@ Installation, configuration, and usage: [guide](docs/guide/README.md).
   features.
 - For screenshots and visual details, verify the element in code or data;
   distinguish facts from assumptions.
-- Keep **General** as the first Settings tab and **Service restart** as its
-  first card.
-- Always add new Settings features at the bottom, unless explicitly
-  instructed otherwise by the user.
+- Settings is an index with one page per topic: put each setting on the page of
+  its topic, as a `data-settings-item` block with search keywords, and list it
+  in `tests/test_settings_index.js`.
+- Always add new Settings features at the bottom of their page, unless
+  explicitly instructed otherwise by the user.
 - `app.py`, `static/app.js`, `static/index.html`, `README.md`, `README-it.md`,
   and `docs/` use CRLF line endings: preserve them, otherwise the diff rewrites
   the entire file.

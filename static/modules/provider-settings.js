@@ -3,12 +3,26 @@ export function providerDisplayName(provider, providerDefinition) {
   return definition?.short_label || definition?.label || provider;
 }
 
+const COMPARISON_GROUPS = [
+  ["providers.group.turn", ["permissions", "plan", "abort", "steering", "queue",
+    "background_tasks", "turn_settings", "transient_usage", "submission"]],
+  ["providers.group.files", ["images", "text_files", "binary_files", "image_generation",
+    "image_generation_quality", "image_prompt_marker"]],
+  ["providers.group.session", ["rename", "rewind", "copy", "transfer", "working_directory",
+    "change_directory", "session_instructions", "native_session_metadata",
+    "native_thread_metadata"]],
+  ["providers.group.models", ["model_catalog", "reasoning_effort", "auto_tier_catalog",
+    "auto_model_preserves_selection", "usage_limits"]],
+  ["providers.group.tools", ["bureau_mcp", "live_mcp", "git_commands", "service_autoname",
+    "service_commit_message"]],
+];
+
 export function createProviderSettings({
   state, document, window, Option, providerDefinition, providerDisplayName,
   providerSupports, providerSelect, newChatBtn, permissionModeSelects,
   modelSelect, reasoningSettings, claudeTurnSettings, attachmentBtn, attachmentPicker,
   renderAttachmentPreviews, loadModels, openStatistics, updateChatBusyState,
-  providersSettingsStatus, jsonRequest, showNotice,
+  providersSettingsStatus, jsonRequest, showNotice, onSummary = () => {},
 }) {
 function defaultProviderMode(provider) {
   const modes = providerDefinition(provider)?.modes || [];
@@ -89,7 +103,8 @@ function renderProviderComparison(providers) {
     service_commit_message: "provider.capability.serviceCommitMessage",
   };
   const modeLabels = {
-    ask: "Ask", agent: "Agent", autopilot: "Autopilot", accept_edits: "Accept edits", auto: "Auto",
+    ask: "Ask", agent: "Agent", plan: "Plan", autopilot: "Autopilot",
+    accept_edits: "Accept edits", auto: "Auto",
   };
   const comparisonCapabilities = (provider) =>
     provider.capabilities.filter((capability) =>
@@ -113,43 +128,67 @@ function renderProviderComparison(providers) {
   for (const provider of comparisonProviders) {
     const cell = document.createElement("th");
     cell.scope = "col";
-    cell.textContent = provider.label;
+    if (provider.mono_icon) cell.append(providerIcon(provider));
+    const name = document.createElement("span");
+    name.textContent = provider.short_label || provider.label;
+    cell.append(name);
     header.appendChild(cell);
   }
   head.appendChild(header);
-  const body = document.createElement("tbody");
-  const rows = [
-    ...modes.map((mode) => ({
-      label: window.bureauI18n.t("providers.comparison.mode", {
-        mode: modeLabels[mode] || mode,
-      }),
+  const grouped = new Set(COMPARISON_GROUPS.flatMap(([, ids]) => ids));
+  const groups = [
+    ["schedule.mode", modes.map((mode) => ({
+      label: modeLabels[mode] || mode,
       supports: (provider) => provider.modes.includes(mode),
-    })),
-    ...capabilities.map((capability) => ({
-      label: capabilityLabels[capability]
-        ? window.bureauI18n.t(capabilityLabels[capability]) : capability,
-      supports: (provider) => provider.capabilities.includes(capability),
-    })),
-  ];
-  for (const row of rows) {
-    const tr = document.createElement("tr");
-    const label = document.createElement("th");
-    label.scope = "row";
-    label.textContent = row.label;
-    tr.appendChild(label);
-    for (const provider of comparisonProviders) {
-      const cell = document.createElement("td");
-      const supported = row.supports(provider);
-      cell.className = supported ? "provider-comparison-mark is-supported" : "provider-comparison-mark";
-      cell.textContent = supported ? "✓" : "-";
-      cell.setAttribute("aria-label", window.bureauI18n.t(
-        supported ? "providers.feature.declared" : "providers.feature.notDeclared",
-      ));
-      tr.appendChild(cell);
+    }))],
+    ...[...COMPARISON_GROUPS,
+      ["providers.group.other", capabilities.filter((capability) => !grouped.has(capability))],
+    ].map(([title, ids]) => [title, ids.filter((id) => capabilities.includes(id))
+      .map((capability) => ({
+        label: capabilityLabels[capability]
+          ? window.bureauI18n.t(capabilityLabels[capability]) : capability,
+        supports: (provider) => provider.capabilities.includes(capability),
+      }))]),
+  ].filter(([, rows]) => rows.length);
+  table.replaceChildren(head, ...groups.map(([title, rows]) => {
+    const body = document.createElement("tbody");
+    const titleRow = document.createElement("tr");
+    const titleCell = document.createElement("th");
+    titleCell.scope = "rowgroup";
+    titleCell.colSpan = comparisonProviders.length + 1;
+    titleCell.textContent = window.bureauI18n.t(title);
+    titleRow.className = "provider-comparison-group";
+    titleRow.append(titleCell);
+    body.append(titleRow);
+    for (const row of rows) {
+      const tr = document.createElement("tr");
+      const label = document.createElement("th");
+      label.scope = "row";
+      label.textContent = row.label;
+      tr.appendChild(label);
+      const supports = comparisonProviders.map(row.supports);
+      if (new Set(supports).size > 1) tr.className = "is-different";
+      for (const supported of supports) {
+        const cell = document.createElement("td");
+        cell.className = supported ? "provider-comparison-mark is-supported" : "provider-comparison-mark";
+        cell.textContent = supported ? "✓" : "-";
+        cell.setAttribute("aria-label", window.bureauI18n.t(
+          supported ? "providers.feature.declared" : "providers.feature.notDeclared",
+        ));
+        tr.appendChild(cell);
+      }
+      body.appendChild(tr);
     }
-    body.appendChild(tr);
-  }
-  table.replaceChildren(head, body);
+    return body;
+  }));
+}
+
+function providerIcon(provider) {
+  const icon = document.createElement("span");
+  icon.className = "chat-provider-icon";
+  icon.style.setProperty("--provider-icon", `url("${provider.mono_icon}")`);
+  icon.setAttribute("aria-hidden", "true");
+  return icon;
 }
 
 function renderProviderCatalog(providers) {
@@ -175,13 +214,7 @@ function renderProviderCatalog(providers) {
   const richSelect = Boolean(window.CSS?.supports("appearance", "base-select"));
   const options = providers.map((provider) => {
     const option = new Option(providerDisplayName(provider.id), provider.id);
-    if (richSelect && provider.mono_icon) {
-      const icon = document.createElement("span");
-      icon.className = "chat-provider-icon";
-      icon.style.setProperty("--provider-icon", `url("${provider.mono_icon}")`);
-      icon.setAttribute("aria-hidden", "true");
-      option.prepend(icon);
-    }
+    if (richSelect && provider.mono_icon) option.prepend(providerIcon(provider));
     return option;
   });
   if (richSelect) {
@@ -197,10 +230,11 @@ function renderProviderCatalog(providers) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = provider.short_label || provider.label;
+    button.dataset.statisticsProvider = provider.id;
     button.addEventListener("click", () => openStatistics(provider.id));
     statisticsButtons.appendChild(button);
   }
-  const tiles = document.querySelector(".provider-tiles");
+  const tiles = document.getElementById("providerTiles");
   tiles.replaceChildren();
   for (const provider of providers) {
     const label = document.createElement("label");
@@ -209,14 +243,21 @@ function renderProviderCatalog(providers) {
     icon.src = provider.icon;
     icon.alt = "";
     icon.referrerPolicy = "no-referrer";
-    const name = document.createElement("span");
+    const text = document.createElement("span");
+    const name = document.createElement("strong");
     name.textContent = provider.label;
+    const status = document.createElement("small");
+    status.id = `${provider.id}ProviderStatus`;
+    text.append(name, status);
     const toggle = document.createElement("input");
     toggle.type = "checkbox";
+    toggle.className = "settings-switch";
+    toggle.setAttribute("role", "switch");
+    toggle.setAttribute("aria-label", provider.label);
     toggle.dataset.providerEnabled = provider.id;
     toggle.disabled = true;
     toggle.addEventListener("change", () => saveProviderToggle(toggle));
-    label.append(icon, name, toggle);
+    label.append(icon, text, toggle);
     tiles.appendChild(label);
   }
   state.providerToggles = [...tiles.querySelectorAll("[data-provider-enabled]")];
@@ -256,6 +297,9 @@ function applyProviderAvailability(providers, moduleStatus) {
   state.providerAvailability = Object.fromEntries(ids.map((id) => [
     id, providers[id] && moduleStatus[id].state === "loaded",
   ]));
+  onSummary(ids.filter((id) => state.providerAvailability[id])
+    .map((id) => providerDisplayName(id)).join(", ")
+    || window.bureauI18n.t("settings.providers.noneActive"));
   if (!ids.length) {
     providersSettingsStatus.textContent =
       window.bureauI18n.t("settings.providers.none");

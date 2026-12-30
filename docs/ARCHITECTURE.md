@@ -136,6 +136,13 @@ provider che ne hanno bisogno. Un modulo assente o non caricabile resta
 indisponibile senza impedire l'avvio o cancellare le sue sessioni e preferenze;
 le statistiche di un altro provider non devono dipendere da esso.
 
+Le Impostazioni sono un indice (`static/modules/settings-index.js`) con otto
+pagine in `index.html`. Ogni impostazione è un blocco `data-settings-item` con
+titolo e parole chiave: la ricerca legge questi blocchi, non un elenco separato.
+I moduli scrivono nell'indice lo stato della loro pagina con `onSummary`. Indice
+e pagina stanno nel pannello centrale, accanto alla barra laterale; se lo spazio
+non basta per entrambi se ne vede uno alla volta.
+
 I test costruiscono applicazioni isolate con la factory e una configurazione
 temporanea. `TestClient` gestisce il lifespan per i test di route; le verifiche
 dei comportamenti osservabili usano richieste e risposte su un listener Uvicorn
@@ -178,7 +185,7 @@ I test Node importano direttamente i moduli in `static/modules/`.
 
 Il tour è un dialogo della UI autenticata (`static/modules/guided-tour.js`).
 Si avvia al primo caricamento autenticato e conserva nel browser soltanto
-il marker di avvio. È riapribile dalla scheda Guida nelle Impostazioni.
+il marker di avvio. È riapribile da Impostazioni → Servizio.
 Mostra temporaneamente le sezioni, si posiziona accanto ai controlli reali
 e usa esempi locali quando mancano dati. Non aziona i controlli e non crea
 endpoint o stream. All'uscita ripristina la vista e il focus precedenti.
@@ -438,7 +445,7 @@ storico e metriche giornaliere). Non è una misura di costo o della quota residu
 
 Nell'SDK fissato `account.getQuota` espone snapshot di richieste, non una
 dotazione in AI Credits. `GET /api/statistics/account` interroga l'account
-autenticato a ogni aggiornamento: la ciambella mostra la percentuale consumata
+autenticato a ogni aggiornamento: la barra mostra la percentuale consumata
 e il residuo per le quote finite positive, con richieste usate/incluse,
 rinnovo ed extra separati dai consumi locali. Quote illimitate, nulle o assenti
 non producono percentuali inventate; gli errori SDK producono JSON non-2xx.

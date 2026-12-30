@@ -3,14 +3,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const html = fs.readFileSync(path.join(__dirname, "../static/index.html"), "utf8");
 assert.match(html, /<select id="providerSelect" aria-label="Provider" data-i18n-attr="aria-label=provider.label" disabled><\/select>/);
-assert.match(html, /id="copilotSdkStatus"/);
-assert.match(html, /id="claudeSdkStatus"/);
 assert.doesNotMatch(html, /id="appRevisionStatus"/);
 assert.doesNotMatch(html, /sessionsSettingsTitle/);
 
 function setup(response, createProviderStatus) {
   const statuses = Object.fromEntries(
-    ["copilotSdkStatus", "claudeSdkStatus"]
+    ["copilotProviderStatus", "claudeProviderStatus"]
       .map((id) => [id, { textContent: "" }]),
   );
   const context = {
@@ -53,9 +51,9 @@ function setup(response, createProviderStatus) {
     },
   }, createProviderStatus);
   await context.loadClaudeSettings();
-  assert.equal(statuses.copilotSdkStatus.textContent,
+  assert.equal(statuses.copilotProviderStatus.textContent,
     "Copilot SDK pronto.");
-  assert.equal(statuses.claudeSdkStatus.textContent,
+  assert.equal(statuses.claudeProviderStatus.textContent,
     "Claude Agent SDK pronto · login claude.ai.");
 
   ({ context, statuses } = setup({
@@ -68,8 +66,8 @@ function setup(response, createProviderStatus) {
     },
   }, createProviderStatus));
   await context.loadClaudeSettings();
-  assert.match(statuses.copilotSdkStatus.textContent, /SDK non installato/);
-  assert.match(statuses.claudeSdkStatus.textContent, /ANTHROPIC_API_KEY configurata/);
+  assert.match(statuses.copilotProviderStatus.textContent, /SDK non installato/);
+  assert.match(statuses.claudeProviderStatus.textContent, /ANTHROPIC_API_KEY configurata/);
 
   ({ context, statuses } = setup({
     ok: true, status: 200, data: {
@@ -78,11 +76,11 @@ function setup(response, createProviderStatus) {
     },
   }, createProviderStatus));
   await context.loadClaudeSettings();
-  assert.match(statuses.claudeSdkStatus.textContent, /Accesso: Claude Code non è autenticato/);
+  assert.match(statuses.claudeProviderStatus.textContent, /Accesso: Claude Code non è autenticato/);
 
   ({ context, statuses } = setup(new Error("rete non raggiungibile"), createProviderStatus));
   await context.loadClaudeSettings();
-  assert.equal(statuses.copilotSdkStatus.textContent, "rete non raggiungibile");
-  assert.equal(statuses.claudeSdkStatus.textContent, "rete non raggiungibile");
+  assert.equal(statuses.copilotProviderStatus.textContent, "rete non raggiungibile");
+  assert.equal(statuses.claudeProviderStatus.textContent, "rete non raggiungibile");
   console.log("Impostazioni: versioni SDK ed errori espliciti senza commit duplicato");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
