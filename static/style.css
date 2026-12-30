@@ -946,8 +946,8 @@ input[value="cinema"] + .animation-dots i { --dot-lift: -5px; animation: animati
 }
 .provider-tile { cursor: pointer; }
 .provider-tile img {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   padding: 3px;
   border-radius: 7px;
   background: #ffffff;
