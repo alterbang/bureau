@@ -114,7 +114,12 @@ class ChatMetadataService:
             return self._error(localized_message("api.chat.notFound"), 404)
         module = self.provider_registry.module(chat["provider"])
         if module and module.supports("reasoning_effort"):
-            if not module.validate_reasoning_effort(effort):
+            try:
+                supported = module.validate_reasoning_effort(effort, model=chat["model"])
+            except (OSError, RuntimeError, TimeoutError, ValueError):
+                self.logger.exception("Cannot verify reasoning effort")
+                return self._error(localized_message("api.chat.modelVerificationUnavailable"), 503)
+            if not supported:
                 return self._error(
                     localized_message("api.chat.reasoningEffortUnsupported"), 400,
                 )

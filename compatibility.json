@@ -2,7 +2,7 @@
   "cli": {
     "copilot": "1.0.118",
     "claude": "2.1.337",
-    "codex": "0.169.0",
+    "codex": "0.180.0",
     "agy": "1.5.19"
   },
   "database_schema": null

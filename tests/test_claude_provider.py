@@ -1257,8 +1257,8 @@ class ClaudeProviderTests(unittest.TestCase):
         jobs = {}
         with self.backend.DATABASE_SCOPE.open():
             db = self.backend.get_db()
-            db.execute("UPDATE chats SET provider = 'codex' WHERE id = ?", (other_chat,))
-            for name, chat_id in (("claude", claude_chat), ("codex", other_chat)):
+            db.execute("UPDATE chats SET provider = 'antigravity' WHERE id = ?", (other_chat,))
+            for name, chat_id in (("claude", claude_chat), ("antigravity", other_chat)):
                 jobs[name] = str(uuid.uuid4())
                 db.execute(
                     "INSERT INTO chat_jobs (id, chat_id, status, owner_pid, runner, runtime_generation) "
@@ -1271,10 +1271,10 @@ class ClaudeProviderTests(unittest.TestCase):
                 "request_id": str(uuid.uuid4()), "text": "guida",
             }) for name, job_id in jobs.items()
         }
-        # Claude reaches the runtime check (no active turn here); codex is refused by capability.
+        # Claude reaches the runtime check; Antigravity is refused by capability.
         self.assertEqual(responses["claude"].status_code, 409)
-        self.assertEqual(responses["codex"].status_code, 409)
-        self.assertNotEqual(responses["claude"].json()["error"], responses["codex"].json()["error"])
+        self.assertEqual(responses["antigravity"].status_code, 409)
+        self.assertNotEqual(responses["claude"].json()["error"], responses["antigravity"].json()["error"])
 
     def start_queue_turn(self, chat_id, release, mode="agent"):
         async def wait(_options):

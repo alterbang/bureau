@@ -294,8 +294,14 @@ In **Auto** è Claude a controllare ogni azione; i modelli che non supportano Au
 chiedono invece conferma per scritture e comandi. Ogni approvazione vale per una
 sola chiamata.
 
-Per Claude, la riga sotto il composer mostra dopo ogni turno l’uso del contesto,
-con un cerchio che si riempie. Selezionalo per i dettagli.
+Per Codex, **Agent (chiedi approvazione)** parte in sola lettura e permette di
+decidere se concedere gli accessi richiesti da Codex. **Agent** standard opera
+senza sandbox. Durante un turno puoi correggere le istruzioni in corso o mettere
+in coda un messaggio separato. I livelli di ragionamento dipendono dal modello.
+
+Per Claude, Codex e GitHub Copilot, il cerchio sotto il composer mostra dopo ogni turno
+l’uso del contesto, se disponibile. Selezionalo per vedere il dettaglio per
+categoria quando il modello lo fornisce.
 
 ### Far conoscere Bureau all’agente
 
@@ -368,11 +374,14 @@ commit non uniti altrove.
 
 ### Copiare una chat o tornare a un messaggio precedente
 
-Per Copilot e Claude, **Copia** crea una chat indipendente in una cartella
+Per Copilot, Claude e Codex, **Copia** crea una chat indipendente in una cartella
 esistente senza copiare i file né cambiare branch Git. **Rewind** di Claude
 crea una nuova chat prima del messaggio selezionato. Con **Conversazione e file**
 riporti a quel punto anche i file del progetto; è disponibile per i messaggi inviati
 da Bureau da quando esistono i checkpoint dei file.
+**Rewind** di Codex crea una nuova chat fino al turno selezionato, escluso.
+Non ripristina i file. Scegli il messaggio iniziale del secondo turno o di uno
+successivo, non un messaggio inviato durante il turno.
 **Plan** di Claude attende approvazione prima di implementare; alle sue domande
 si può rispondere nella chat.
 
@@ -380,7 +389,9 @@ si può rispondere nella chat.
 
 Apri **Impostazioni → Consumi**. Distingui la quota mensile
 dell’account Copilot dai consumi giornalieri registrati sul computer. Per Codex
-controlla l’uso globale dell’account. Per Claude controlla i limiti del piano,
+controlla l’uso globale e gli eventuali limiti comunicati dall’account. Trovi
+token e cache nei dettagli delle risposte per i turni registrati da Bureau.
+Per Claude controlla i limiti del piano,
 aggiornati dopo ogni turno; richiedono un abbonamento Claude. Le statistiche locali
 non sono una fattura: uno zero può indicare che non sono stati registrati eventi.
 

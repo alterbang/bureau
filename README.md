@@ -80,10 +80,11 @@ covers the computer's Tailscale address.
 
 | | Copilot | Claude | Codex | Antigravity | Copilot Studio |
 | --- | --- | --- | --- | --- | --- |
-| Modes | Ask, Plan, Agent, Autopilot | Ask, Plan, Accept edits, Auto, Agent | Ask, Agent | Agent | Agent |
+| Modes | Ask, Plan, Agent, Autopilot | Ask, Plan, Accept edits, Auto, Agent | Ask, Agent, Agent (request approval) | Agent | Agent |
 | Sessions started in the terminal | ✓ | ✓ | ✓ | – | – |
-| Steer or queue while it works | ✓ | ✓ | – | – | – |
-| Rewind, copy and forward chats | ✓ | ✓ | – | – | – |
+| Steer or queue while it works | ✓ | ✓ | ✓ | – | – |
+| Rewind and copy chats | ✓ | ✓ | ✓ | – | – |
+| Forward chats | ✓ | ✓ | – | – | – |
 | Git commands in the chat | ✓ | ✓ | ✓ | ✓ | – |
 | Image generation | ✓ | – | ✓ | ✓ | – |
 

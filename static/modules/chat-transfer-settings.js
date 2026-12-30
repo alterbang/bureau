@@ -5,7 +5,17 @@ export function createChatTransferSettings({ document, window, jsonRequest, onSu
   const chatTransferToken = document.getElementById("chatTransferToken");
   const saveChatTransferSettings = document.getElementById("saveChatTransferSettings");
   const chatTransferSettingsStatus = document.getElementById("chatTransferSettingsStatus");
+  const toggleChatTransferToken = document.getElementById("toggleChatTransferToken");
   let revealedChatTransferToken = null;
+
+  function showToken(visible) {
+    chatTransferToken.type = visible ? "text" : "password";
+    const label = window.bureauI18n.t(
+      visible ? "settings.transfer.hide" : "settings.transfer.show",
+    );
+    toggleChatTransferToken.setAttribute("aria-label", label);
+    toggleChatTransferToken.setAttribute("title", label);
+  }
 
   function summarize(configured) {
     onSummary(window.bureauI18n.t(
@@ -22,10 +32,7 @@ export function createChatTransferSettings({ document, window, jsonRequest, onSu
       }
       chatTransferToken.value = "";
       revealedChatTransferToken = null;
-      chatTransferToken.type = "password";
-      document.getElementById("toggleChatTransferToken").textContent =
-        window.bureauI18n.t("settings.transfer.show");
-      document.getElementById("toggleChatTransferToken").setAttribute("aria-pressed", "false");
+      showToken(false);
       chatTransferSettingsStatus.textContent = data.token_configured
         ? window.bureauI18n.t(
           data.token_source === "environment"
@@ -50,15 +57,12 @@ export function createChatTransferSettings({ document, window, jsonRequest, onSu
     window.crypto.getRandomValues(bytes);
     revealedChatTransferToken = null;
     chatTransferToken.value = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    chatTransferToken.type = "text";
-    document.getElementById("toggleChatTransferToken").textContent =
-      window.bureauI18n.t("settings.transfer.hide");
-    document.getElementById("toggleChatTransferToken").setAttribute("aria-pressed", "true");
+    showToken(true);
     chatTransferSettingsStatus.textContent =
       window.bureauI18n.t("settings.transfer.token.generated");
   });
 
-  document.getElementById("toggleChatTransferToken").addEventListener("click", async (event) => {
+  toggleChatTransferToken.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     const visible = chatTransferToken.type === "text";
     if (!visible && !chatTransferToken.value) {
@@ -83,11 +87,7 @@ export function createChatTransferSettings({ document, window, jsonRequest, onSu
         button.disabled = false;
       }
     }
-    chatTransferToken.type = visible ? "password" : "text";
-    button.textContent = window.bureauI18n.t(
-      visible ? "settings.transfer.show" : "settings.transfer.hide",
-    );
-    button.setAttribute("aria-pressed", String(!visible));
+    showToken(!visible);
   });
 
   chatTransferSettingsForm.addEventListener("submit", async (event) => {

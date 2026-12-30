@@ -78,6 +78,11 @@ function setup(response, createProviderStatus) {
     await other.context.loadVersions();
     assert.equal(other.rows[0].children[3].textContent, label);
   }
+  // The icon next to each status depends on these classes.
+  assert.deepEqual(rows.map((row) => row.children[3].className.trim()), [
+    "settings-state is-ok", "settings-state is-warning", "settings-state",
+    "settings-state is-error", "settings-state is-warning", "settings-state",
+  ]);
   assert.equal(rows[2].children[1].textContent, "non installata");
   assert.equal(rows[3].children[3].textContent, "Errore: timeout");
   assert.deepEqual(rows[4].children.map((cell) => cell.textContent),

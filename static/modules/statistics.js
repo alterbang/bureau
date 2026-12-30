@@ -1,4 +1,6 @@
 const LIMIT_LABELS = {
+  primary: "usage.limits.primary",
+  secondary: "usage.limits.secondary",
   five_hour: "usage.limits.five_hour",
   seven_day: "usage.limits.seven_day",
   seven_day_opus: "usage.limits.seven_day_opus",
@@ -57,7 +59,16 @@ function statisticsProviders() {
 
 // A window that has already reset no longer describes the current usage.
 function currentWindows(limits) {
-  return (limits?.windows || []).filter((item) => item.resets_at * 1000 > Date.now());
+  return (limits?.windows || []).filter((item) => item.resets_at === null
+    || item.resets_at * 1000 > Date.now());
+}
+
+function limitLabel(item) {
+  const { t } = window.bureauI18n;
+  const duration = item.duration_minutes && ["primary", "secondary"].includes(item.id)
+    ? t("usage.limits.minutes", { minutes: item.duration_minutes })
+    : t(LIMIT_LABELS[item.id]);
+  return item.name ? `${item.name} · ${duration}` : duration;
 }
 
 async function loadCodexAccountStatistics() {
@@ -112,8 +123,8 @@ async function loadPlanLimits() {
     if (provider !== statisticsProvider) return;
     const windows = currentWindows(limits);
     summary.replaceChildren(...windows.map((item) => meter(
-      t(LIMIT_LABELS[item.id]), item.used_percent,
-      t("usage.limits.reset", { time: time(item.resets_at) }),
+      limitLabel(item), item.used_percent,
+      item.resets_at === null ? "" : t("usage.limits.reset", { time: time(item.resets_at) }),
     )));
     status.textContent = windows.length
       ? `${t("usage.limits.updated")}: ${time(limits.updated_at)}` : t("common.unavailable");
@@ -236,7 +247,6 @@ function renderStatisticsChart(days) {
       unit: statisticsUnit(),
       partial: day.cost_partial ? `, ${window.bureauI18n.t("stats.partial")}` : "",
     }));
-    bar.title = bar.getAttribute("aria-label");
     const fill = document.createElement("span");
     fill.className = "statistics-bar-fill";
     const height = value === null || value === 0 || max === 0
@@ -590,7 +600,7 @@ async function loadUsageSummary() {
     if (!item) return;
     onSummary(t("usage.limits.summary", {
       provider: providerDisplayName(limited.id),
-      window: t(LIMIT_LABELS[item.id]),
+      window: limitLabel(item),
       percent: new Intl.NumberFormat(language, { style: "percent" }).format(item.used_percent / 100),
     }));
   } catch (error) {

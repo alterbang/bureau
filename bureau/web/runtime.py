@@ -485,7 +485,7 @@ CLAUDE_MODEL_CACHE_SECONDS = 600
 
 CODEX_BIN = CONFIG.codex_bin
 CODEX_HOME = CONFIG.codex_home
-CODEX_MODES = {"ask", "agent"}
+CODEX_MODES = {"ask", "agent", "on_request"}
 ANTIGRAVITY_BIN = CONFIG.antigravity_bin
 ANTIGRAVITY_DIR = CONFIG.antigravity_dir
 
@@ -592,9 +592,9 @@ IMAGE_TYPES = {
     ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
 }
 PERMISSIONS = {"shell", "write", "all"}
-CHAT_MODES = {"ask", "agent", "autopilot", "plan", "accept_edits", "auto"}
+CHAT_MODES = {"ask", "agent", "autopilot", "plan", "accept_edits", "auto", "on_request"}
 CHAT_MODE_PERMISSIONS = {
-    "ask": (),
+    "ask": (), "on_request": (),
     "agent": ("all",), "autopilot": ("all",), "plan": ("all",),
     "accept_edits": ("all",), "auto": ("all",),
 }
@@ -1978,6 +1978,12 @@ def codex_available():
 def codex_thread_options(mode, cwd, model="auto"):
     return codex_build_options(mode, cwd, model)
 
+
+def question_notification(chat_id, interaction_id):
+    with DATABASE_SCOPE.open():
+        web_push_service().schedule_event("question", chat_id, interaction_id)
+
+
 if provider_is_loaded("codex"):
     class CodexManager(CodexRuntime):
         def __init__(self):
@@ -1988,6 +1994,11 @@ if provider_is_loaded("codex"):
                 available=lambda: codex_available(),
                 thread_options=lambda *args: codex_thread_options(*args),
                 logger=LOGGER,
+                run_db=lambda operation: database.run_async(DB_PATH, operation),
+                notify=question_notification,
+                publish=lambda job_id: COMPONENTS["bureau.jobs"].schedule_job_update(job_id),
+                human_request_timeout=HUMAN_REQUEST_TIMEOUT,
+                interaction_text_limit=INTERACTION_TEXT_LIMIT,
                 abort_confirmation_timeout=ABORT_CONFIRMATION_TIMEOUT,
                 human_job_timeout=HUMAN_JOB_TIMEOUT,
                 host=ASYNC_HOST,
@@ -2070,9 +2081,7 @@ if provider_is_loaded("claude"):
                 model_cache_seconds=CLAUDE_MODEL_CACHE_SECONDS,
                 host=ASYNC_HOST,
                 run_db=lambda operation: database.run_async(DB_PATH, operation),
-                notify=lambda chat_id, interaction_id: claude_question_notification(
-                    chat_id, interaction_id,
-                ),
+                notify=question_notification,
                 publish=lambda job_id: COMPONENTS["bureau.jobs"].schedule_job_update(job_id),
                 human_request_timeout=HUMAN_REQUEST_TIMEOUT,
                 human_job_timeout=HUMAN_JOB_TIMEOUT,
@@ -2087,10 +2096,6 @@ if provider_is_loaded("claude"):
     def claude_push_message(chat_id, message):
         with DATABASE_SCOPE.open():
             return web_push_service().schedule_message(chat_id, message)
-
-    def claude_question_notification(chat_id, interaction_id):
-        with DATABASE_SCOPE.open():
-            web_push_service().schedule_event("question", chat_id, interaction_id)
 
     claude_manager = ClaudeSdkManager()
 else:
@@ -3494,6 +3499,22 @@ def get_chat(chat_id):
         response.headers["X-Bureau-Provider"] = row["provider"]
         response.headers["X-Bureau-Mode"] = row["mode"]
     return response
+
+
+@route("/api/chats/<chat_id>/usage-status", methods=["GET"])
+def get_chat_usage_status(chat_id):
+    row = get_db().execute(
+        "SELECT provider FROM chats WHERE id = ?", (chat_id,),
+    ).fetchone() if valid_session_id(chat_id) else None
+    if row is None:
+        return localized_api_error("api.chat.notFound", 404)
+    if not provider_supports(row["provider"], "context_usage"):
+        return localized_api_error("api.chat.usageStatusUnsupported", 409)
+    module = PROVIDER_REGISTRY.module(row["provider"])
+    if module is None:
+        return localized_api_error("api.chat.providerUnavailable", 503)
+    data = resolve_localized_value(module.usage_status(chat_id), translate_api_error)
+    return ServicePayload(data, no_store=True)
 
 
 @route("/api/chats/<chat_id>/instructions", methods=["GET"])

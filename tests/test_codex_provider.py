@@ -43,9 +43,18 @@ def fake_server():
     }]}
     requests = []
     reversed_requests = []
+    interactive = {}
+    replies = []
     for line in sys.stdin:
         message = json.loads(line)
         if "method" not in message:
+            replies.append(message)
+            if "result" in message and message["id"] in interactive:
+                chat, active, acknowledge = interactive.pop(message["id"])
+                if acknowledge:
+                    notify("serverRequest/resolved", {"threadId": chat, "requestId": message["id"]})
+                active["status"] = "completed"
+                notify("turn/completed", {"threadId": chat, "turn": active})
             continue
         method, params = message["method"], message.get("params", {})
         requests.append(message)
@@ -59,10 +68,33 @@ def fake_server():
                                   "currentStreakDays": 2, "longestStreakDays": 4},
                       "dailyUsageBuckets": [{"startDate": "2026-11-12", "tokens": 300}]}
         elif method == "model/list":
-            result = {"data": [{"model": "codex-test", "hidden": False}], "nextCursor": None}
+            result = {"data": [{
+                "model": "codex-test", "hidden": False, "defaultReasoningEffort": "medium",
+                "supportedReasoningEfforts": [{"reasoningEffort": "medium"}, {"reasoningEffort": "high"}],
+            }, {"model": "hidden", "hidden": True}], "nextCursor": None}
+        elif method == "account/rateLimits/read":
+            result = {"rateLimitsByLimitId": {"codex": {
+                "primary": {"usedPercent": 21, "resetsAt": int(time.time()) + 500,
+                            "windowDurationMins": 300},
+                "secondary": {"usedPercent": 75, "resetsAt": 100},
+                "credits": {"balance": "private"},
+            }}}
         elif method == "thread/start":
             thread_id = str(uuid.uuid4())
             threads[thread_id] = {**thread(thread_id), "cwd": params["cwd"]}
+            result = {"thread": threads[thread_id]}
+        elif method == "thread/fork":
+            source = params["threadId"]
+            thread_id = str(uuid.uuid4())
+            threads[thread_id] = {
+                **thread(thread_id), "cwd": params.get("cwd", threads[source]["cwd"]),
+                "forkedFromId": source,
+            }
+            turns[thread_id] = []
+            for turn in turns[source]:
+                turns[thread_id].append(turn)
+                if turn["id"] == params.get("lastTurnId"):
+                    break
             result = {"thread": threads[thread_id]}
         elif method in {"thread/read", "thread/resume"}:
             result = {"thread": threads[params["threadId"]]}
@@ -87,9 +119,46 @@ def fake_server():
             if text == "not-started":
                 continue
             notify("turn/started", {"threadId": thread_id, "turn": turn})
+            if text == "usage":
+                for amount, total in [(10, 110), (30, 140), (30, 140)]:
+                    notify("thread/tokenUsage/updated", {
+                        "threadId": thread_id, "turnId": turn["id"], "tokenUsage": {
+                            "modelContextWindow": 500,
+                            "last": {"inputTokens": amount, "outputTokens": 3, "totalTokens": amount + 3,
+                                     "cachedInputTokens": 5},
+                            "total": {"inputTokens": total, "outputTokens": 3 if total == 110 else 6,
+                                      "totalTokens": 113 if total == 110 else 146,
+                                      "cachedInputTokens": 5 if total == 110 else 10},
+                        },
+                    })
             if text == "interaction":
                 send({"id": "interactive", "method": "item/tool/requestUserInput",
                       "params": {"threadId": thread_id}})
+                continue
+            if text.startswith("request:"):
+                kind = text.split(":")[1]
+                details = {"threadId": thread_id, "turnId": turn["id"], "itemId": "tool"}
+                rpc = f"item/{kind}/requestApproval"
+                if kind in ("question", "secret"):
+                    rpc = "item/tool/requestUserInput"
+                    details["questions"] = [
+                        {"id": "select", "header": "Choice", "question": "Choose",
+                         "options": [{"label": "A", "description": "First"}]},
+                        {"id": "text", "header": "Text", "question": "Why?",
+                         "options": None, "isSecret": kind == "secret"},
+                    ]
+                elif kind == "commandExecution":
+                    details["command"] = "echo hello"
+                elif kind == "fileChange":
+                    notify("item/started", {**details, "item": {
+                        "id": "tool", "type": "fileChange",
+                        "changes": [{"path": "a.py", "diff": "+hello"}],
+                    }})
+                elif kind == "permissions":
+                    details["permissions"] = {"network": {"enabled": True}}
+                request_id = len(replies)
+                interactive[request_id] = thread_id, turn, not text.endswith(":no-ack")
+                send({"id": request_id, "method": rpc, "params": details})
                 continue
             notify("item/started", {"threadId": thread_id, "item": {
                 "type": "commandExecution", "id": "cmd", "command": "echo ciao",
@@ -116,12 +185,33 @@ def fake_server():
             notify("item/completed", {"threadId": thread_id, "item": item})
             notify("turn/completed", {"threadId": thread_id, "turn": turn})
             continue
+        elif method == "turn/steer":
+            turn = turns[params["threadId"]][-1]
+            if params["input"][0]["text"] == "wrong-ack":
+                result = {"turnId": "different-turn"}
+            elif params["input"][0]["text"] == "no-ack":
+                continue
+            else:
+                result = {"turnId": turn["id"]}
+                turn["items"].append({
+                    "type": "userMessage", "id": str(uuid.uuid4()),
+                    "clientId": params["clientUserMessageId"], "content": params["input"],
+                })
+        elif method == "test/finish-held":
+            turn = turns[params["threadId"]][-1]
+            turn["status"] = "completed"
+            notify("turn/completed", {"threadId": params["threadId"], "turn": turn})
         elif method == "turn/interrupt":
             turn = turns[params["threadId"]][-1]
+            for request_id, (_, active, _) in interactive.items():
+                if active is turn:
+                    notify("serverRequest/resolved", {"threadId": params["threadId"], "requestId": request_id})
             turn["status"] = "interrupted"
             notify("turn/completed", {"threadId": params["threadId"], "turn": turn})
         elif method == "test/requests":
             result = requests[:-1]
+        elif method == "test/replies":
+            result = replies
         elif method == "test/activate":
             notify("turn/started", {
                 "threadId": params["threadId"], "turn": turns[params["threadId"]][-1],
@@ -242,6 +332,60 @@ class CodexProviderTests(unittest.TestCase):
         self.assertEqual(response.json()["summary"]["lifetimeTokens"], 1200)
         self.assertEqual(response.json()["dailyUsageBuckets"][0]["tokens"], 300)
 
+    def test_account_limits_are_separate_from_usage_and_omit_expired_windows(self):
+        response = self.client.get("/api/statistics/codex/limits")
+        self.assertEqual(response.status_code, 200, response.text)
+        windows = response.json()["usage_limits"]["windows"]
+        self.assertEqual([(item["id"], item["used_percent"]) for item in windows], [("five_hour", 21)])
+        self.assertNotIn("private", response.text)
+        with patch.object(self.b.codex_manager, "call", return_value={
+            "rateLimits": {"primary": {"usedPercent": 0, "resetsAt": None},
+                           "secondary": {"usedPercent": True}},
+        }):
+            limits = self.client.get("/api/statistics/codex/limits").json()["usage_limits"]
+        self.assertEqual([(w["used_percent"], w["resets_at"]) for w in limits["windows"]], [(0, None)])
+
+    def test_usage_omits_invalid_cache_and_context(self):
+        from providers.codex.models import TurnUsage
+        for count, cached in [(0, 0), (10, 11), (10, True), (10, -1)]:
+            usage = TurnUsage()
+            counters = {"inputTokens": count, "cachedInputTokens": cached, "totalTokens": 99}
+            self.assertIsNone(usage.update({"last": counters, "total": counters, "modelContextWindow": 50}))
+            self.assertNotIn("cached_percent", usage.message)
+
+    def test_reasoning_catalog_and_turn_usage(self):
+        catalog = self.client.post("/api/command", json={"command": "/model", "provider": "codex"}).json()
+        self.assertTrue(catalog["reasoning_available"])
+        self.assertEqual(catalog["model_options"], {"codex-test": {
+            "supported_reasoning_efforts": ["medium", "high"], "default_reasoning_effort": "medium",
+        }})
+        chat_id = self.new_chat()
+        self.assertEqual(self.send(chat_id, reasoning_effort="high")[1].status_code, 400)
+        job_id, response = self.send(chat_id, "usage", model="codex-test", reasoning_effort="high")
+        self.assertEqual(response.status_code, 202, response.text)
+        job = self.wait(job_id)
+        usage = job["result"]["message_usage"]
+        self.assertEqual(usage, {
+            "input_tokens": 40, "output_tokens": 6, "total_tokens": 46,
+            "cached_input_tokens": 10, "cached_percent": 25,
+        })
+        self.assertEqual(job["progress"]["context"], {"current_tokens": 33, "token_limit": 500})
+        self.assertEqual(self.client.get(f"/api/chats/{chat_id}/usage-status").json()["context"],
+                         job["progress"]["context"])
+        history = self.client.get(f"/api/chats/{chat_id}").json()
+        self.assertEqual(history[-1]["usage"], usage)
+        self.assertIsNone(history[0]["usage"])
+        chat = next(c for c in self.client.get("/api/chats").json() if c["id"] == chat_id)
+        self.assertEqual(chat["reasoning_effort"], "high")
+        calls = self.b.codex_manager.call("test/requests", {})
+        self.assertEqual([c["params"]["effort"] for c in calls if c["method"] == "turn/start"], ["high"])
+        path = f"/api/chats/{chat_id}/reasoning-effort"
+        self.assertEqual(self.client.put(path, json={"reasoning_effort": "low"}).status_code, 400)
+        self.assertEqual(self.client.put(path, json={"reasoning_effort": "medium"}).status_code, 200)
+        job_id, _ = self.send(chat_id)
+        self.assertIsNone(self.wait(job_id)["result"]["message_usage"])
+        self.assertIsNone(self.client.get(f"/api/chats/{chat_id}/usage-status").json()["context"])
+
     def send(self, chat_id, message="ciao", *, files=None, **extra):
         job_id = str(uuid.uuid4())
         response = self.client.post("/api/chat/stream", data={
@@ -274,6 +418,122 @@ class CodexProviderTests(unittest.TestCase):
         ).status_code, 200)
         self.assertEqual(self.client.delete(f"/api/chats/{EXTERNAL_ID}").status_code, 200)
         self.assertEqual(self.client.get("/api/chats").json(), [])
+
+    def test_native_history_restores_activities_and_reasoning_in_order(self):
+        self.client.get("/api/chats")
+        items = [
+            {"id": "r1", "type": "reasoning", "summary": ["First", "Second"], "content": ["Raw"]},
+            {"id": "r2", "type": "reasoning", "summary": []},
+            {"id": "cmd", "type": "commandExecution", "command": "pwd", "aggregatedOutput": "Raw"},
+            {"id": "edit", "type": "fileChange", "changes": [{"path": "a.py", "diff": "Raw"}]},
+            {"id": "m", "type": "mcpToolCall", "server": "demo", "tool": "read",
+             "arguments": {"payload": "Raw"}},
+            {"id": "p", "type": "plan", "text": "Plan"},
+            {"id": "a", "type": "agentMessage", "text": "Done"},
+        ]
+        with patch.object(self.b.codex_manager, "pages", return_value=[{"id": "t", "items": items}]):
+            history = self.client.get(f"/api/chats/{EXTERNAL_ID}").json()
+        self.assertEqual([m["role"] for m in history], ["thought", "tool", "tool", "tool", "plan", "bot"])
+        self.assertEqual(history[0]["content"], "First\n\nSecond")
+        self.assertEqual([m["data"]["arguments"] for m in history[1:4]], [
+            {"command": "pwd"}, {"path": "a.py"}, {"description": "demo.read"},
+        ])
+        self.assertNotIn("Raw", json.dumps(history))
+
+    def test_native_copy_forks_full_history_and_sets_destination_and_title(self):
+        self.client.get("/api/chats")
+        source = f"/api/chats/{EXTERNAL_ID}"
+        history = self.client.get(source).json()
+        for cwd in (self.home.name, str(Path.cwd())):
+            with self.subTest(cwd=cwd):
+                response = self.client.post(f"{source}/copy", json={"cwd": cwd})
+                self.assertEqual(response.status_code, 200, response.text)
+                copied = response.json()
+                self.assertNotEqual(copied["chat_id"], EXTERNAL_ID)
+                self.assertEqual(self.client.get(f"/api/chats/{copied['chat_id']}").json(), history)
+                native = self.b.codex_manager.call("thread/read", {
+                    "threadId": copied["chat_id"],
+                })["thread"]
+                self.assertEqual(native["cwd"], str(Path(cwd).resolve()))
+                self.assertEqual(native["name"], copied["title"])
+                self.assertEqual(native["name"] == "Chat esterna", cwd == self.home.name)
+        calls = self.b.codex_manager.call("test/requests", {})
+        forks = [call["params"] for call in calls if call["method"] == "thread/fork"]
+        self.assertEqual(len(forks), 2)
+        self.assertTrue(all("lastTurnId" not in params for params in forks))
+        self.assertTrue(all(params["config"]["features.default_mode_request_user_input"] for params in forks))
+
+    def test_native_copy_never_renames_or_deletes_the_original_on_failure(self):
+        self.client.get("/api/chats")
+        source = f"/api/chats/{EXTERNAL_ID}"
+        provider = self.b.PROVIDER_REGISTRY.adapter("codex")
+        with patch.object(provider, "rename", side_effect=RuntimeError("rename failed")):
+            response = self.client.post(f"{source}/copy", json={"cwd": self.home.name})
+            self.assertEqual(response.status_code, 503)
+        self.assertEqual([c["id"] for c in self.client.get("/api/chats").json()], [EXTERNAL_ID])
+        with (
+            patch.object(self.b.codex_manager, "call", return_value={"thread": {"id": EXTERNAL_ID}}),
+            patch.object(provider, "rename") as rename,
+            patch.object(provider, "delete_session") as delete,
+        ):
+            response = self.client.post(f"{source}/copy", json={"cwd": self.home.name})
+            self.assertEqual(response.status_code, 503)
+            rename.assert_not_called()
+            delete.assert_not_called()
+
+    def test_rewind_forks_once_through_previous_turn_without_files(self):
+        self.client.get("/api/chats")
+        source = f"/api/chats/{EXTERNAL_ID}"
+        self.assertEqual(self.client.get(f"{source}/rewind-points").json()["points"], [])
+        self.assertEqual(self.wait(self.send(EXTERNAL_ID, "Second")[0])["status"], "done")
+        history = self.client.get(source).json()
+        points = self.client.get(f"{source}/rewind-points").json()["points"]
+        self.assertEqual([p["event_id"] for p in points], [history[2]["event_id"]])
+        self.assertFalse(points[0]["can_restore_files"])
+        data = {"event_id": history[2]["event_id"], "mode": "conversation"}
+        self.assertEqual(self.client.post(f"{source}/rewind/preview", json={
+            **data, "mode": "conversation-and-files",
+        }).status_code, 409)
+        preview = self.client.post(f"{source}/rewind/preview", json=data).json()
+        self.assertTrue(preview["fork"])
+        self.assertFalse(preview["files_available"])
+        self.assertFalse(preview["files"]["available"])
+        self.assertEqual(preview["prompt"], "Second")
+        request = {**data, "request_id": str(uuid.uuid4()), "revision": preview["revision"]}
+        response = self.client.post(f"{source}/rewind", json=request)
+        self.assertEqual(response.status_code, 200, response.text)
+        new_id = response.json()["result"]["new_chat_id"]
+        self.assertEqual(self.client.post(f"{source}/rewind", json=request).json(), response.json())
+        self.assertEqual(self.client.get(source).json(), history)
+        self.assertEqual(self.client.get(f"/api/chats/{new_id}").json(), history[:2])
+        calls = self.b.codex_manager.call("test/requests", {})
+        forks = [call["params"] for call in calls if call["method"] == "thread/fork"]
+        self.assertEqual([f["lastTurnId"] for f in forks], ["external-turn"])
+
+    def test_rewind_excludes_steers_ambiguous_messages_and_active_turns(self):
+        self.client.get("/api/chats")
+
+        def turn(turn_id, *ids):
+            return {
+                "id": turn_id, "status": "completed", "items": [
+                    {"type": "userMessage", "id": item_id,
+                     "content": [{"type": "text", "text": item_id}]} for item_id in ids
+                ],
+            }
+        turns = [turn("t1", "repeat"), turn("t2", "prompt", "steer"), turn("t3", "repeat")]
+        url = f"/api/chats/{EXTERNAL_ID}/rewind-points"
+        with patch.object(self.b.codex_manager, "pages", return_value=turns):
+            points = self.client.get(url).json()["points"]
+            self.assertEqual([p["event_id"] for p in points], ["prompt"])
+            data = {"event_id": "prompt", "mode": "conversation"}
+            rewind = f"/api/chats/{EXTERNAL_ID}/rewind"
+            preview = self.client.post(f"{rewind}/preview", json=data).json()
+            turns[-1]["items"].append({"type": "agentMessage", "text": "Changed"})
+            self.assertEqual(self.client.post(rewind, json={
+                **data, "revision": preview["revision"], "request_id": str(uuid.uuid4()),
+            }).status_code, 409)
+            turns[-1]["status"] = "inProgress"
+            self.assertEqual(self.client.get(url).json()["points"], [])
 
     def test_new_chat_stream_progress_and_native_history(self):
         chat_id = self.new_chat()
@@ -347,11 +607,80 @@ class CodexProviderTests(unittest.TestCase):
         self.assertEqual(self.b.codex_thread_options("agent", self.home.name)["sandbox"],
                          "danger-full-access")
 
+    def test_steering_requires_matching_ack_and_reuses_client_id_in_history(self):
+        chat_id = self.new_chat()
+        job_id, _ = self.send(chat_id, "wait")
+        self.wait(job_id, running=True)
+        turn_id = self.b.codex_manager.turns[chat_id]
+        url = f"/api/chat/jobs/{job_id}/steer"
+        payload = {"request_id": str(uuid.uuid4()), "text": "aggiungi"}
+        try:
+            sent = self.client.post(url, json=payload)
+            self.assertEqual(sent.status_code, 202, sent.text)
+            self.assertEqual(sent.json()["message_id"], payload["request_id"])
+            repeated = self.client.post(url, json=payload)
+            self.assertEqual(repeated.status_code, 200)
+            self.assertEqual(repeated.json(), sent.json())
+            for text in ("wrong-ack", "no-ack"):
+                data = {"request_id": str(uuid.uuid4()), "text": text}
+                with patch.object(self.b.COMPONENTS["bureau.jobs"], "steering_timeout", 0.5):
+                    failure = self.client.post(url, json=data)
+                self.assertEqual(failure.status_code, 503, failure.text)
+                self.assertEqual(self.client.post(url, json=data).json()["status"], "uncertain")
+            calls = [c["params"] for c in self.b.codex_manager.call("test/requests", {})
+                     if c["method"] == "turn/steer"]
+            self.assertEqual(len(calls), 3)
+            self.assertEqual(calls[0]["expectedTurnId"], turn_id)
+            self.assertEqual(calls[0]["threadId"], chat_id)
+        finally:
+            self.b.codex_manager.call("test/finish-held", {"threadId": chat_id})
+            self.wait(job_id)
+        history = self.client.get(f"/api/chats/{chat_id}").json()
+        self.assertEqual(history[0]["message_id"], payload["request_id"])
+
+    def enqueue(self, chat_id, text):
+        response = self.client.post(f"/api/chats/{chat_id}/queue", json={
+            "request_id": str(uuid.uuid4()), "text": text,
+        })
+        self.assertEqual(response.status_code, 202, response.text)
+        return response.json()["id"]
+
+    def test_queue_preserves_settings_and_records_accepted_failure(self):
+        chat_id = self.new_chat()
+        job_id, _ = self.send(chat_id, "wait", mode="ask", permissions="[]")
+        self.wait(job_id, running=True)
+        try:
+            with self.b.DATABASE_SCOPE.open():
+                db = self.b.get_db()
+                db.execute("UPDATE chats SET reasoning_effort = 'high' WHERE id = ?", (chat_id,))
+                db.commit()
+                ids = [self.enqueue(chat_id, text) for text in ("secondo", "fail")]
+                db.execute("UPDATE chats SET mode = 'agent', reasoning_effort = NULL WHERE id = ?",
+                           (chat_id,))
+                db.commit()
+        finally:
+            self.b.codex_manager.call("test/finish-held", {"threadId": chat_id})
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            items = self.client.get(f"/api/chats/{chat_id}/queue").json()["items"]
+            if [item["status"] for item in items] == ["completed", "failed"]:
+                break
+            time.sleep(0.01)
+        self.assertEqual([item["status"] for item in items], ["completed", "failed"])
+        self.assertEqual([item["id"] for item in items], ids)
+        self.assertTrue(all(item["message_id"] for item in items))
+        starts = [c["params"] for c in self.b.codex_manager.call("test/requests", {})
+                  if c["method"] == "turn/start"]
+        self.assertEqual([p["input"][0]["text"] for p in starts], ["wait", "secondo", "fail"])
+        self.assertEqual(starts[1]["sandboxPolicy"]["type"], "readOnly")
+        self.assertEqual(starts[1]["effort"], "high")
+
     def test_abort_waits_for_terminal_notification(self):
         chat_id = self.new_chat()
         job_id, response = self.send(chat_id, "wait")
         self.assertEqual(response.status_code, 202)
         self.wait(job_id, running=True)
+        self.enqueue(chat_id, "non inviare")
         aborted = self.client.post(
             f"/api/chat/jobs/{job_id}/abort", json={}, headers={"X-Bureau-Request": "1"},
         )
@@ -359,6 +688,115 @@ class CodexProviderTests(unittest.TestCase):
         job = self.wait(job_id)
         self.assertEqual(job["status"], "cancelled")
         self.assertEqual(job["abort_state"], "confirmed")
+        self.assertEqual(job["queue"][0]["status"], "cancelled")
+
+    def pending_question(self, job_id):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            job = self.client.get(f"/api/chat/jobs/{job_id}").json()
+            for item in job["interactions"]:
+                if item["status"] == "pending":
+                    return item["payload"], f"/api/chat/jobs/{job_id}/interactions/{item['id']}/resolve"
+            self.assertEqual(job["status"], "running", job)
+            time.sleep(0.01)
+        self.fail("Missing Codex question")
+
+    def test_interactive_questions_correlate_choice_and_freeform(self):
+        job_id, _ = self.send(self.new_chat(), "request:question")
+        question, url = self.pending_question(job_id)
+        self.assertEqual(question["choice_descriptions"], {"A": "First"})
+        self.assertFalse(question["allow_freeform"])
+        self.assertEqual(self.client.post(url, json={
+            "action": "answer", "answer": "A", "freeform": False,
+        }).status_code, 200)
+        question, url = self.pending_question(job_id)
+        self.assertTrue(question["allow_freeform"])
+        self.assertEqual(self.client.post(url, json={
+            "action": "answer", "answer": "Because", "freeform": True,
+        }).status_code, 200)
+        job = self.wait(job_id)
+        self.assertEqual(job["status"], "done")
+        self.assertEqual([item["status"] for item in job["interactions"]], ["resolved"] * 2)
+        self.assertEqual(self.b.codex_manager.call("test/replies", {}), [{
+            "id": 0, "result": {"answers": {"select": {"answers": ["A"]}, "text": {"answers": ["Because"]}}},
+        }])
+
+    def test_interactive_approvals_require_opt_in_and_explicit_choice(self):
+        chat = self.new_chat()
+        saved = self.client.put(f"/api/chats/{chat}/permissions", json={"mode": "on_request", "permissions": []})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        for kind, detail, answer, expected in (
+            ("commandExecution", "echo hello", "allow", {"decision": "accept"}),
+            ("fileChange", "a.py", "deny", {"decision": "decline"}),
+            ("permissions", "network", "allow", {"permissions": {"network": {"enabled": True}}, "scope": "turn"}),
+            ("permissions", "network", "deny", {"permissions": {}, "scope": "turn"}),
+        ):
+            job_id, response = self.send(chat, f"request:{kind}", mode="on_request", permissions="[]")
+            self.assertEqual(response.status_code, 202, response.text)
+            question, url = self.pending_question(job_id)
+            self.assertIn(detail, question["question"])
+            self.assertEqual(self.client.post(url, json={
+                "action": "answer", "answer": "allow", "freeform": True,
+            }).status_code, 400)
+            self.assertEqual(self.client.post(url, json={
+                "action": "answer", "answer": answer, "freeform": False,
+            }).status_code, 200)
+            self.assertEqual(self.wait(job_id)["status"], "done")
+            self.assertEqual(self.b.codex_manager.call("test/replies", {})[-1]["result"], expected)
+        calls = self.b.codex_manager.call("test/requests", {})
+        start = next(c["params"] for c in calls if c["method"] == "turn/start")
+        self.assertEqual(start["sandboxPolicy"]["type"], "readOnly")
+        self.assertEqual(start["approvalPolicy"], "on-request")
+        self.assertEqual(start["approvalsReviewer"], "user")
+        reopened = self.client.get(f"/api/chats/{chat}")
+        self.assertEqual(reopened.headers["X-Bureau-Mode"], "on_request")
+        listed = next(c for c in self.client.get("/api/chats").json() if c["id"] == chat)
+        self.assertEqual((listed["mode"], listed["permissions"]), ("on_request", []))
+        job_id, _ = self.send(chat, "request:commandExecution", mode="ask", permissions="[]")
+        self.assertEqual(self.wait(job_id)["interactions"], [])
+        self.assertEqual(self.b.codex_manager.call("test/replies", {})[-1]["result"], {"decision": "decline"})
+
+    def test_interactive_missing_ack_is_not_confirmation_or_retry(self):
+        job_id, _ = self.send(self.new_chat(), "request:commandExecution:no-ack",
+                              mode="on_request", permissions="[]")
+        _, url = self.pending_question(job_id)
+        decision = {"action": "answer", "answer": "allow", "freeform": False}
+        self.assertEqual(self.client.post(url, json=decision).status_code, 200)
+        item = self.wait(job_id)["interactions"][0]
+        self.assertEqual(item["status"], "interrupted")
+        self.assertIsNotNone(item["delivered_at"])
+        self.assertIsNone(item["confirmed_at"])
+        self.assertEqual(self.client.post(url, json=decision).status_code, 409)
+        self.assertEqual(len(self.b.codex_manager.call("test/replies", {})), 1)
+
+    def test_interactive_expiry_abort_and_secret_are_never_grants(self):
+        manager = self.b.codex_manager
+        with patch.object(manager, "human_request_timeout", 0.05):
+            job_id, _ = self.send(self.new_chat(), "request:commandExecution", mode="on_request", permissions="[]")
+            job = self.wait(job_id)
+            self.assertEqual(job["status"], "error")
+            self.assertEqual(job["interactions"][0]["status"], "expired")
+        job_id, _ = self.send(self.new_chat(), "request:question")
+        _, url = self.pending_question(job_id)
+        aborted = self.client.post(f"/api/chat/jobs/{job_id}/abort", json={}, headers={"X-Bureau-Request": "1"})
+        self.assertEqual(aborted.status_code, 202)
+        job = self.wait(job_id)
+        self.assertEqual(job["status"], "cancelled")
+        self.assertEqual(job["interactions"][0]["status"], "interrupted")
+        self.assertEqual(self.client.post(url, json={
+            "action": "answer", "answer": "A", "freeform": False,
+        }).status_code, 409)
+        job_id, _ = self.send(self.new_chat(), "request:secret")
+        job = self.wait(job_id)
+        self.assertEqual(job["status"], "error")
+        self.assertEqual(job["interactions"], [])
+        job_id, _ = self.send(self.new_chat(), "request:permissions", mode="on_request", permissions="[]")
+        _, url = self.pending_question(job_id)
+        self.assertEqual(self.client.post(url, json={"action": "cancel"}).status_code, 200)
+        job = self.wait(job_id)
+        self.assertEqual(job["status"], "error")
+        self.assertEqual(job["interactions"][0]["status"], "cancelled")
+        self.assertTrue(all("error" in reply for reply in manager.call("test/replies", {})))
 
     def test_failed_turn_and_unsupported_interaction_are_errors(self):
         chat_id = self.new_chat()
@@ -387,6 +825,10 @@ class CodexProviderTests(unittest.TestCase):
                 break
             time.sleep(0.01)
         headers = {"X-Bureau-Request": "1"}
+        steer = self.client.post(f"/api/chat/jobs/{job_id}/steer", json={
+            "request_id": str(uuid.uuid4()), "text": "troppo presto",
+        }, headers=headers)
+        self.assertEqual(steer.status_code, 409)
         response = self.client.post(f"/api/chat/jobs/{job_id}/abort", json={}, headers=headers)
         self.assertEqual(response.status_code, 409)
         self.assertEqual(self.client.get(f"/api/chat/jobs/{job_id}").json()["abort_state"], "none")

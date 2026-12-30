@@ -171,6 +171,14 @@ for (const percent of [undefined, null, -1, 101, NaN, Infinity, "50"]) {
 const cacheOnly = context.addMessage("Risposta", "bot", null, null, { cached_percent: 50 });
 assert.equal(cacheOnly.children[0].children[0].textContent, "50%");
 const cachedMetadata = cached.children[0];
+const tokenMetadata = context.addMessage("Risposta", "bot", null, null, {
+  total_tokens: 45, input_tokens: 40, cached_input_tokens: 10, output_tokens: 5,
+  reasoning_output_tokens: 2, cached_percent: 25,
+}).children[0];
+assert.equal(tokenMetadata.children[0].textContent, "45 token");
+tokenMetadata.children[0].click();
+assert.deepEqual(tokenMetadata.querySelector(".msg-metadata-popover").children.slice(1)
+  .map((row) => row.children[1].textContent), ["40", "10", "5", "2", "25% dei token di input del turno"]);
 const triggers = cachedMetadata.children.slice(0, 3);
 for (const trigger of triggers) {
   assert.equal(trigger.type, "button");

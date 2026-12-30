@@ -50,7 +50,7 @@ class Element {
       previewRequests.push(body.mode);
       return {
         prompt: "Prompt", warning_key: "rewind.warning.preview", revision: "revision",
-        files_available: filesAvailable, files: { files: [], file_count: 0 },
+        files_available: filesAvailable, files: { files: [], file_count: 0 }, fork: !filesAvailable,
       };
     },
     loadChatList: async () => {},
@@ -102,6 +102,8 @@ class Element {
   assert.equal(conversation.disabled, false);
   assert.equal(files.checked, false);
   assert.equal(files.disabled, true);
+  assert.equal(modes.hidden, true);
+  assert.equal(context.rewindApply.textContent, "chat.new");
   assert.equal(context.selectedRewindMode(), "conversation");
   await context.completeRewindOperation({
     status: "succeeded", chat_id: "chat-1",
@@ -112,7 +114,9 @@ class Element {
   context.currentChatId = "chat-1";
   context.input.value = "Existing draft";
   canOpenChat = false;
+  filesAvailable = true;
   await context.showChatRewindDialog("chat-1", "event-4", null);
+  assert.equal(modes.hidden, false);
   await context.completeRewindOperation({
     status: "succeeded", chat_id: "chat-1",
     result: { new_chat_id: "fork-2", conversation_truncated: true },

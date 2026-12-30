@@ -21,11 +21,13 @@ const assert = require("node:assert/strict");
     readApiResponse: async (response) => response.data,
   });
   await new Promise(setImmediate);
+  assert.match(elements.directlineStatus.className, /is-ok/);
   const submit = elements.directlineForm.listeners.submit;
   elements.directlineSecret.value = "secret-di-prova";
   await submit({ preventDefault() {} });
   assert.equal(requests.length, 1);
   assert.equal(elements.directlineStatus.textContent, "settings.directline.httpsSave");
+  assert.doesNotMatch(elements.directlineStatus.className, /is-ok/);
   window.location.protocol = "https:";
   await submit({ preventDefault() {} });
   assert.equal(requests[1].options.method, "POST");

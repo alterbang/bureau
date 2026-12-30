@@ -428,7 +428,11 @@ chiamate né risparmio economico. Si pubblica solo con denominatore positivo e
 contatori validi su tutte le righe del turno; una riga incompleta la rende
 indisponibile. Cache e costo sono indipendenti; lo schema legacy senza colonne
 cache mantiene i crediti. Durante un job SDK, `session.usage_info` fornisce
-contesto e limite, mostrati solo mentre il job è attivo e mai salvati.
+contesto e limite. A fine turno Copilot legge `metadata.context_info` prima
+della disconnessione, separando i tool MCP dal totale dei tool. Se il dettaglio
+non è disponibile resta l'ultimo conteggio valido del turno. La capability
+`context_usage` espone il dato in memoria tramite `GET /api/chats/<id>/usage-status`
+senza riaprire la sessione.
 
 `GET /api/statistics/local` legge `assistant_usage_events` senza creare tabelle,
 raggruppa per `created_at` nel fuso IANA del server e somma i costi come interi
@@ -619,8 +623,13 @@ automatica multimodello o Fusion.
 
 Ask usa `read-only` e può leggere file/eseguire strumenti: **non** equivale ad
 Ask senza strumenti di Copilot. Agent usa `danger-full-access`, quindi senza
-sandbox. Tutte le modalità impostano `approvalPolicy=never`: le operazioni
-vietate dal sandbox falliscono, senza approvazione automatica delle escalation.
+sandbox. Entrambe impostano `approvalPolicy=never`. La modalità `on_request`
+usa invece `read-only` e `approvalPolicy=on-request`: le richieste native
+di approvazione e le domande passano dalle interazioni del job. Il lettore
+JSON-RPC resta libero di ricevere eventi mentre si attende la risposta.
+Per le domande fuori da Plan, Bureau abilita `features.default_mode_request_user_input`
+sul thread, non nella configurazione globale. Il CLI classifica ancora questa
+opzione come in sviluppo. I prompt di servizio non la abilitano.
 MCP, skill, plugin e istruzioni seguono la configurazione nativa Codex: la
 selezione `#server` e le impostazioni Copilot di Bureau non si applicano. Le
 policy del sandbox non rendono innocui MCP e hook configurati dall'utente, che
@@ -633,13 +642,21 @@ disconnessione non diventano successo. Un turno con esito incerto blocca ulterio
 invii sulla stessa sessione fino al riavvio. Sono accettati testo e immagini;
 i file caricati sono temporanei, non un archivio degli allegati.
 
-Rispetto all'integrazione Copilot mancano in Bureau: domande/approvazioni
-interattive (una richiesta inattesa fallisce esplicitamente), steering e coda,
-Plan/Autopilot, rewind e copia con cronologia, livelli di ragionamento e Fusion,
-crediti e consumi per turno. Le statistiche Codex riguardano l'account.
-La cronologia Codex mostra gli scambi testuali e le immagini generate, ma
-non ricostruisce i pannelli tool/Thought o le anteprime degli allegati al reload.
-Sono limiti dell'integrazione, non necessariamente del CLI o del protocollo Codex.
+Lo steering invia `turn/steer` con il turno atteso e un `clientUserMessageId`
+per riconoscere il messaggio nella cronologia. La coda usa `chat_queue` di
+Bureau, non la coda sperimentale del CLI. Copia e rewind creano un nuovo
+thread con `thread/fork`: `lastTurnId` è inclusivo, quindi il rewind usa il
+turno precedente. Il primo turno e gli steering non sono punti di rewind.
+Non vengono ripristinati file né modificata la conversazione originale.
+
+`model/list` determina i livelli di ragionamento selezionabili. Gli eventi
+`thread/tokenUsage/updated` distinguono l'ultima chiamata del modello dai
+totali cumulativi. Il contesto resta in memoria; i consumi del turno sono
+associati all'ultima risposta tramite l'ID nativo del turno nei risultati
+dei job. `account/rateLimits/read` è distinto dai consumi globali dell'account.
+La cronologia ricostruisce anche attività e riepiloghi di ragionamento
+disponibili, non gli output completi degli strumenti o gli allegati temporanei.
+Plan, Autopilot, Fusion e i crediti Copilot non sono disponibili.
 
 ### Runner SDK
 

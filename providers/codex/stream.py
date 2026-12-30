@@ -5,29 +5,36 @@ from contextlib import aclosing
 from datetime import datetime, timezone
 
 from bureau.core.service_result import LocalizedError, LocalizedRuntimeError
+from .history import tool_activity
+from .models import TurnUsage
 
 
 async def stream(args, prompt, *, manager, run_db, job_id, sse, logger):
     reply, model, terminal = "", args.model, None
+    turn_id, usage = None, TurnUsage()
     try:
         await asyncio.to_thread(manager.start)
-        async with aclosing(manager.stream_events(args, prompt)) as events:
+        async with aclosing(manager.stream_events(args, prompt, job_id=job_id)) as events:
             async for event in events:
                 method, params = event["method"], event.get("params") or {}
-                if method == "item/agentMessage/delta":
+                if method == "turn/started":
+                    turn_id = params["turn"]["id"]
+                    manager.context_usage.pop(args.chat_id, None)
+                    yield sse({"type": "sdk.turn.accepted", "message_id": turn_id})
+                elif method == "thread/tokenUsage/updated" and turn_id and params.get("turnId") == turn_id:
+                    context = usage.update(params.get("tokenUsage"))
+                    if context:
+                        manager.context_usage[args.chat_id] = context
+                        yield sse({"type": "sdk.context", "context": context})
+                elif method == "item/agentMessage/delta":
                     yield sse({"type": "assistant.message.delta", "content": params["delta"]})
                 elif method in {"item/reasoning/summaryTextDelta", "item/reasoning/textDelta"}:
                     yield sse({"type": "assistant.reasoning.delta",
                                "reasoning_id": params["itemId"], "content": params["delta"]})
                 elif method == "item/started":
-                    item = params["item"]
-                    if item["type"] in {"commandExecution", "fileChange", "mcpToolCall", "webSearch",
-                                        "collabAgentToolCall", "imageGeneration"}:
-                        yield sse({"type": "tool.execution_start", "data": {
-                            "toolName": item["type"], "toolCallId": item["id"],
-                            "arguments": {"command": item["command"]} if "command" in item
-                                else item.get("arguments") or {},
-                        }})
+                    activity = tool_activity(params["item"])
+                    if activity:
+                        yield sse({"type": "tool.execution_start", "data": activity})
                 elif method == "item/completed" and params["item"]["type"] == "imageGeneration":
                     image = await asyncio.to_thread(
                         manager.generated_image, args.chat_id, params["item"],
@@ -58,7 +65,8 @@ async def stream(args, prompt, *, manager, run_db, job_id, sse, logger):
             "type": "done", "reply": reply, "chat_id": args.chat_id, "model": model,
             "chat_model": args.model, "provider": "codex",
             "ts": datetime.now(timezone.utc).isoformat(), "usage": None,
-            "message_usage": None, "auto_model": False, "pending_plan": False,
+            "turn_id": turn_id, "message_usage": usage.message,
+            "auto_model": False, "pending_plan": False,
         })
     except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
         logger.error("Runner Codex non disponibile: %s", exc)

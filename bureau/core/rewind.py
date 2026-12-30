@@ -327,14 +327,25 @@ class RewindService:
         response.no_store = True
         return response
 
+    def valid_event_id(self, chat_id, event_id):
+        if not isinstance(event_id, str):
+            return False
+        if self.event_id_pattern.fullmatch(event_id):
+            return True
+        row = self.get_db().execute(
+            "SELECT provider FROM chats WHERE id = ?", (chat_id,),
+        ).fetchone()
+        module = self.provider_registry.module(row["provider"]) if row else None
+        return bool(module and module.supports_operation("valid_rewind_event_id")
+                    and module.valid_rewind_event_id(event_id))
+
     def create_preview(self, chat_id, data):
         _, error, status = self.local_chat(chat_id)
         if error:
             return ServicePayload(error), status
         if (
             not isinstance(data, dict)
-            or not isinstance(data.get("event_id"), str)
-            or not self.event_id_pattern.fullmatch(data["event_id"])
+            or not self.valid_event_id(chat_id, data.get("event_id"))
             or not isinstance(data.get("mode"), str)
             or data.get("mode") not in {"conversation", "conversation-and-files"}
         ):
@@ -355,7 +366,10 @@ class RewindService:
                 return ServicePayload({
                     "error": localized_message("api.rewind.pointUnavailable"),
                 }), 409
-            files = {"available": True, "file_count": 0, "files": [], "reason": None}
+            files = {
+                "available": point["can_restore_files"], "file_count": 0,
+                "files": [], "reason": None,
+            }
             preview_digest = ""
             if data["mode"] == "conversation-and-files":
                 if not point["can_restore_files"]:
@@ -423,8 +437,7 @@ class RewindService:
             not isinstance(data, dict)
             or not isinstance(data.get("request_id"), str)
             or not self.valid_session_id(data["request_id"])
-            or not isinstance(data.get("event_id"), str)
-            or not self.event_id_pattern.fullmatch(data["event_id"])
+            or not self.valid_event_id(chat_id, data.get("event_id"))
             or not isinstance(data.get("revision"), str)
             or not self.valid_session_id(data["revision"])
             or not isinstance(data.get("mode"), str)

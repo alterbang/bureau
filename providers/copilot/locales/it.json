@@ -1,5 +1,9 @@
 {
   "provider.copilot.label": "GitHub Copilot",
+  "provider.copilot.context.system": "Prompt di sistema",
+  "provider.copilot.context.tools": "Strumenti integrati",
+  "provider.copilot.context.mcp": "Strumenti MCP",
+  "provider.copilot.context.conversation": "Conversazione",
   "provider.copilot.commands.attachments": "I comandi GitHub Copilot non accettano allegati",
   "provider.copilot.commands.argumentRequired": "Scrivi un prompt dopo {command}",
   "provider.copilot.commands.allowedSubcommands": "{command} supporta questi sottocomandi in Bureau: {choices}",

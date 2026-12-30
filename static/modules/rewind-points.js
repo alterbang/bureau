@@ -6,10 +6,6 @@ export async function loadChatRewindPoints(chatId, { fetch, window, readApiRespo
   }
   const data = await readApiResponse(response);
   if (!response.ok) {
-    if (response.status === 409
-      && /Copilot Studio|Claude|Codex/.test(data.error || "")) {
-      return new Set();
-    }
     throw new Error(data.error || window.bureauI18n.t("rewind.points.unavailable"));
   }
   if (!Array.isArray(data.points)) {

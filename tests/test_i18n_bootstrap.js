@@ -162,14 +162,14 @@ async function main() {
   assert.equal(appended[0].type, "module");
 
   const options = [];
-  const selector = {
-    append: (option) => options.push(option),
-    addEventListener(name, callback) { this[name] = callback; },
-  };
+  const choices = { append: (...items) => options.push(...items) };
   const status = {};
   const settingsDocument = {
-    getElementById: (id) => id === "instanceLanguageSelect" ? selector : status,
-    createElement: () => ({}),
+    getElementById: (id) => id === "instanceLanguageChoices" ? choices : status,
+    createElement: () => ({
+      addEventListener(name, callback) { this[name] = callback; },
+      setAttribute(name, value) { this[name] = value; },
+    }),
   };
   const settingsI18n = {
     available: ["en", "zz"], language: "en",
@@ -178,12 +178,17 @@ async function main() {
   };
   const { initializeLanguageSettings } = await import("../static/modules/language-settings.js");
   initializeLanguageSettings(settingsDocument, settingsI18n);
-  assert.deepEqual(options.map((option) => option.value), ["en", "zz"]);
+  assert.deepEqual(options.map((option) => option.lang), ["en", "zz"]);
   assert.equal(options[1].textContent, "zz");
-  selector.value = "zz";
-  await selector.change();
-  assert.equal(selector.value, "en");
-  assert.equal(selector.disabled, false);
+  assert.deepEqual(options.map((option) => option["aria-pressed"]), ["true", "false"]);
+  await options[0].click();
+  assert.equal(status.textContent, undefined, "The current language does nothing");
+  const failure = options[1].click();
+  assert.deepEqual(options.map((option) => option.disabled), [true, true]);
+  assert.deepEqual(options.map((option) => option["aria-pressed"]), ["false", "true"]);
+  await failure;
+  assert.deepEqual(options.map((option) => option["aria-pressed"]), ["true", "false"]);
+  assert.deepEqual(options.map((option) => option.disabled), [false, false]);
   assert.equal(status.textContent, "Language error offline");
   console.log("Bootstrap multilingua: caricamento, chiavi, parametri e plurali verificati");
 }

@@ -80,10 +80,11 @@ l’indirizzo Tailscale del computer.
 
 | | Copilot | Claude | Codex | Antigravity | Copilot Studio |
 | --- | --- | --- | --- | --- | --- |
-| Modalità | Ask, Plan, Agent, Autopilot | Ask, Plan, Accept edits, Auto, Agent | Ask, Agent | Agent | Agent |
+| Modalità | Ask, Plan, Agent, Autopilot | Ask, Plan, Accept edits, Auto, Agent | Ask, Agent, Agent (chiedi approvazione) | Agent | Agent |
 | Sessioni avviate nel terminale | ✓ | ✓ | ✓ | – | – |
-| Correggere o accodare mentre lavora | ✓ | ✓ | – | – | – |
-| Rewind, copia e inoltro delle chat | ✓ | ✓ | – | – | – |
+| Correggere o accodare mentre lavora | ✓ | ✓ | ✓ | – | – |
+| Rewind e copia delle chat | ✓ | ✓ | ✓ | – | – |
+| Inoltro delle chat | ✓ | ✓ | – | – | – |
 | Comandi Git nella chat | ✓ | ✓ | ✓ | ✓ | – |
 | Generazione di immagini | ✓ | – | ✓ | ✓ | – |
 

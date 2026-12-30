@@ -12,7 +12,7 @@ const COMPARISON_GROUPS = [
     "change_directory", "session_instructions", "native_session_metadata",
     "native_thread_metadata"]],
   ["providers.group.models", ["model_catalog", "reasoning_effort", "auto_tier_catalog",
-    "auto_model_preserves_selection", "usage_limits"]],
+    "auto_model_preserves_selection", "context_usage", "usage_limits"]],
   ["providers.group.tools", ["bureau_mcp", "live_mcp", "git_commands", "service_autoname",
     "service_commit_message"]],
 ];
@@ -96,6 +96,7 @@ function renderProviderComparison(providers) {
     live_mcp: "provider.capability.liveMcp",
     steering: "provider.capability.steering",
     queue: "inspector.queue",
+    context_usage: "provider.capability.contextUsage",
     usage_limits: "provider.capability.usageLimits",
     reasoning_effort: "chat.reasoning",
     auto_tier_catalog: "provider.capability.autoTierCatalog",
@@ -138,7 +139,8 @@ function renderProviderComparison(providers) {
   const grouped = new Set(COMPARISON_GROUPS.flatMap(([, ids]) => ids));
   const groups = [
     ["schedule.mode", modes.map((mode) => ({
-      label: modeLabels[mode] || mode,
+      label: modeLabels[mode] || comparisonProviders.find((provider) =>
+        provider.mode_labels?.[mode])?.mode_labels[mode] || mode,
       supports: (provider) => provider.modes.includes(mode),
     }))],
     ...[...COMPARISON_GROUPS,
@@ -230,6 +232,7 @@ function renderProviderCatalog(providers) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = provider.short_label || provider.label;
+    if (provider.mono_icon) button.prepend(providerIcon(provider));
     button.dataset.statisticsProvider = provider.id;
     button.addEventListener("click", () => openStatistics(provider.id));
     statisticsButtons.appendChild(button);

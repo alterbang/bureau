@@ -7,6 +7,11 @@ const directlineStatus = document.getElementById("directlineStatus");
 const saveDirectlineSecret = document.getElementById("saveDirectlineSecret");
 const removeDirectlineSecret = document.getElementById("removeDirectlineSecret");
 
+function showStatus(text, saved = false) {
+  directlineStatus.textContent = text;
+  directlineStatus.className = saved ? "settings-status settings-state is-ok" : "settings-status";
+}
+
 async function loadDirectlineSettings() {
   try {
     const response = await fetch("/api/directline/settings", { cache: "no-store" });
@@ -16,23 +21,23 @@ async function loadDirectlineSettings() {
     }
     const data = await readApiResponse(response);
     if (!response.ok) throw new Error(data.error || window.bureauI18n.t("common.httpError", { status: response.status }));
-    directlineStatus.textContent = data.configured
+    showStatus(data.configured
       ? window.bureauI18n.t("settings.directline.saved")
-      : window.bureauI18n.t("settings.directline.notConfigured");
+      : window.bureauI18n.t("settings.directline.notConfigured"), data.configured);
     removeDirectlineSecret.hidden = !data.configured;
   } catch (error) {
-    directlineStatus.textContent = error.message;
+    showStatus(error.message);
   }
 }
 
 directlineForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (window.location.protocol !== "https:") {
-    directlineStatus.textContent = window.bureauI18n.t("settings.directline.httpsSave");
+    showStatus(window.bureauI18n.t("settings.directline.httpsSave"));
     return;
   }
   saveDirectlineSecret.disabled = true;
-  directlineStatus.textContent = window.bureauI18n.t("settings.status.saving");
+  showStatus(window.bureauI18n.t("settings.status.saving"));
   try {
     const response = await fetch("/api/directline/settings", {
       method: "POST",
@@ -48,7 +53,7 @@ directlineForm.addEventListener("submit", async (event) => {
     directlineSecret.value = "";
     await loadDirectlineSettings();
   } catch (error) {
-    directlineStatus.textContent = error.message;
+    showStatus(error.message);
   } finally {
     saveDirectlineSecret.disabled = false;
   }
@@ -60,8 +65,7 @@ removeDirectlineSecret.addEventListener("click", async () => {
     confirmLabel: window.bureauI18n.t("settings.directline.remove"),
   })) return;
   if (window.location.protocol !== "https:") {
-    directlineStatus.textContent =
-      window.bureauI18n.t("settings.directline.httpsRemove");
+    showStatus(window.bureauI18n.t("settings.directline.httpsRemove"));
     return;
   }
   removeDirectlineSecret.disabled = true;
@@ -77,7 +81,7 @@ removeDirectlineSecret.addEventListener("click", async () => {
     if (!response.ok) throw new Error(data.error || window.bureauI18n.t("common.httpError", { status: response.status }));
     await loadDirectlineSettings();
   } catch (error) {
-    directlineStatus.textContent = error.message;
+    showStatus(error.message);
   } finally {
     removeDirectlineSecret.disabled = false;
   }

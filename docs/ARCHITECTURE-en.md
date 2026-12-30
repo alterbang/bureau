@@ -329,8 +329,11 @@ zero. `attach_message_usage()` computes the weighted input-cache share,
 `assistant_usage_events` including tools and subagents. It is not a mean
 of per-call rates or money saved. All rows need valid counters and the
 denominator must be positive. Legacy schemas without cache columns still
-show credits, and `session.usage_info` supplies context and limits only
-while a job is active.
+show credits. `session.usage_info` supplies live context counts. Before
+disconnecting, Copilot reads `metadata.context_info`, separating MCP tools
+from the tool total. If unavailable, the last valid counts from the turn
+remain. The `context_usage` capability exposes this in-memory snapshot via
+`GET /api/chats/<id>/usage-status` without resuming the session.
 
 `GET /api/statistics/local` groups retained events by `created_at` in the
 server's IANA time zone, summing integer `total_nano_aiu` and converting to
@@ -501,8 +504,12 @@ means the runtime default, not multimodel selection or Fusion.
 
 Ask uses `read-only`: it can read files and run tools, unlike Copilot Ask.
 Agent uses `danger-full-access`, with no sandbox. Both use
-`approvalPolicy=never`, so operations forbidden by the sandbox fail
-rather than triggering an approved escalation. MCP, skills, plugins,
+`approvalPolicy=never`. The separate `on_request` mode combines `read-only`
+with `approvalPolicy=on-request`. Native approvals and questions use job
+interactions without blocking the JSON-RPC reader. For questions outside Plan,
+Bureau enables `features.default_mode_request_user_input` on chat threads, not
+globally or for service prompts. The CLI still marks this flag as under
+development. MCP, skills, plugins,
 and instructions come from native Codex configuration; Copilot settings
 and `#server` selection do not apply. Configured MCP servers and hooks
 must still be trusted.
@@ -512,13 +519,20 @@ runtime. Stop sends `turn/interrupt`; only an `interrupted`
 `turn/completed` confirms it. Timeout or disconnect leaves an uncertain
 turn and blocks subsequent sends to the session until restart. Text and
 images are supported; uploads are temporary, not an attachment archive.
-Bureau does not support Codex interactive prompts or approvals (unexpected
-requests fail explicitly), steering, queueing, Plan, Autopilot, rewind,
-copy with history, reasoning controls, Fusion, or turn-level credits and
-usage. Account statistics are separate. On reload, history shows text and
-generated images but does not reconstruct tool/Thought panels or
-attachment previews. These are integration limits, not necessarily
-limitations of the CLI or app-server.
+
+Steering sends `turn/steer` with the expected turn and a `clientUserMessageId`
+to identify the message in history. Bureau uses its own `chat_queue`, not the
+experimental CLI queue. Copy and rewind use `thread/fork`. Since `lastTurnId`
+is inclusive, rewind forks through the preceding turn. Neither the first turn
+nor steers are rewind points. Files and the original thread are unchanged.
+
+`model/list` supplies reasoning levels. `thread/tokenUsage/updated` separates
+the last model call from cumulative totals. Context stays in memory; job
+results associate turn usage with the last reply by native turn ID.
+`account/rateLimits/read` is separate from global account usage. History
+restores activity previews and available reasoning summaries, not full tool
+outputs or temporary uploads. Plan, Autopilot, Fusion and Copilot credits
+are not available.
 
 ### Copilot SDK runner
 

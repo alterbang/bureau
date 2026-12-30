@@ -710,6 +710,9 @@ class CopilotBureauAdapter:
     def account_statistics(self):
         return self.manager.get_account_statistics()
 
+    def usage_status(self, chat_id):
+        return {"context": self.manager.context_usage.get(chat_id)}
+
     def session_statistics(self, session_id):
         return self.manager.get_session_statistics(session_id)
 

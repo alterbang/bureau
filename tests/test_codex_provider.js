@@ -4,6 +4,7 @@ const path = require("node:path");
 
 (async () => {
   const { createProviderSettings } = await import("../static/modules/provider-settings.js");
+  const { createChatPermissions } = await import("../static/modules/chat-permissions.js");
   const { createProviderStatus } = await import("../static/modules/provider-status.js");
   const { createModelCatalog, modelStorageKey } = await import("../static/modules/model-catalog.js");
   const { loadChatRewindPoints } = await import("../static/modules/rewind-points.js");
@@ -17,8 +18,8 @@ const path = require("node:path");
     ["copilot", { id: "copilot", modes: ["ask", "agent", "autopilot"],
       capabilities: ["permissions", "model_catalog", "images", "text_files"],
       model_storage_key: "copilot-model" }],
-    ["codex", { id: "codex", modes: ["ask", "agent"],
-      mode_labels: { ask: "Ask (sola lettura)" },
+    ["codex", { id: "codex", modes: ["ask", "agent", "on_request"],
+      mode_labels: { ask: "Ask (sola lettura)", on_request: "Agent (chiedi approvazione)" },
       capabilities: ["permissions", "model_catalog", "images", "text_files"],
       model_storage_key: "codex-model" }],
     ["antigravity", { id: "antigravity", modes: ["agent"],
@@ -59,9 +60,17 @@ const path = require("node:path");
   assert.equal(modelStorageKey("codex", providerDefinition), "codex-model");
   for (const mode of modes) {
     assert.equal(mode.value, "agent");
-    assert.deepEqual(mode.options.map((option) => option.value), ["ask", "agent"]);
+    assert.deepEqual(mode.options.map((option) => option.value), ["ask", "agent", "on_request"]);
     assert.equal(mode.options[0].text, "Ask (sola lettura)");
+    assert.equal(mode.options[2].text, "Agent (chiedi approvazione)");
   }
+  const permissions = createChatPermissions({
+    permissionModeSelects: modes, setLastPermissionMode: (mode) => { state.lastPermissionMode = mode; },
+  });
+  permissions.syncPermissions("on_request");
+  assert.deepEqual(permissions.selectedPermissions(), []);
+  assert.equal(state.lastPermissionMode, "on_request");
+  assert.ok(modes.every((mode) => mode.value === "on_request"));
   state.modelCatalogProvider = "cli";
   settings.setProviderControls("cli");
   assert.deepEqual(modes[0].options.map((option) => option.value), ["ask", "agent", "autopilot"]);
@@ -119,8 +128,12 @@ const path = require("node:path");
   fetch = async () => { throw new Error("Rete assente"); };
   await loadCodexSettings();
   assert.equal(elements.codexProviderStatus.textContent, "Rete assente");
-  fetch = async () => ({ ok: false, status: 409, data: { error: "rewind non disponibile per Codex" } });
-  assert.equal((await loadChatRewindPoints("codex-chat", { fetch, window, readApiResponse })).size, 0);
+  fetch = async () => ({ ok: true, data: { points: [{ event_id: "user:2" }] } });
+  assert.deepEqual(await loadChatRewindPoints("codex-chat", { fetch, window, readApiResponse }),
+    new Set(["user:2"]));
+  fetch = async () => ({ ok: false, status: 409, data: { error: "Codex occupato" } });
+  await assert.rejects(loadChatRewindPoints("codex-chat", { fetch, window, readApiResponse }),
+    /Codex occupato/);
   assert.match(html, /<select id="providerSelect" aria-label="Provider" data-i18n-attr="aria-label=provider.label" disabled><\/select>/);
   console.log("Codex: catalogo separato, permessi, modalita' e stato CLI");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

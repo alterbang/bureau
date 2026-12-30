@@ -14,12 +14,13 @@ let renderedUsage;
 
 async function loadUsageStatus(chatId) {
   const provider = chatProviders.get(chatId);
-  if (!providerSupports(provider, "usage_limits")) return;
+  if (!providerSupports(provider, "context_usage")) return;
   const syncSuggestion = beginSuggestionSync(chatId);
   try {
     const data = await jsonRequest(`/api/chats/${chatId}/usage-status`, "GET");
     if (data.context) chatContexts.set(chatId, data.context);
-    syncSuggestion(data.suggestion);
+    else chatContexts.delete(chatId);
+    if ("suggestion" in data) syncSuggestion(data.suggestion);
   } catch (error) {
     if (getCurrentChatId() === chatId) {
       showNotice(window.bureauI18n.t("usage.status.loadFailed", { error: error.message }));

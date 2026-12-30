@@ -234,7 +234,7 @@
           <div id="settingsResults" class="settings-nav" role="group" aria-label="Risultati"
                data-i18n-attr="aria-label=settings.search.results" hidden></div>
           <div class="settings-index-footer">
-            <button id="logoutBtn" type="button" data-settings-item
+            <button id="logoutBtn" class="is-danger" type="button" data-settings-item
                     data-i18n-attr="data-keywords=settings.search.logout">
               <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16.5 5.5 12 10 7.5M5.5 12H15"/></svg>
               <span data-i18n="settings.logout">Disconnetti da Bureau</span>
@@ -337,7 +337,7 @@
                      data-i18n-attr="data-keywords=settings.search.language">
               <h3 id="languageSettingsTitle" tabindex="-1" data-i18n="app.language.label">Lingua dell'istanza</h3>
               <div class="settings-controls">
-                <select id="instanceLanguageSelect" aria-labelledby="languageSettingsTitle" disabled></select>
+                <div id="instanceLanguageChoices" class="settings-segmented" role="group" aria-labelledby="languageSettingsTitle"></div>
                 <p id="instanceLanguageStatus" class="settings-status" role="status" aria-live="polite"></p>
               </div>
             </section>
@@ -650,7 +650,10 @@
                            autocomplete="new-password" spellcheck="false" aria-label="Token condiviso"
                            placeholder="Incolla un token oppure generane uno"
                            data-i18n-attr="aria-label=settings.transfer.token;placeholder=settings.transfer.placeholder">
-                    <button id="toggleChatTransferToken" type="button" aria-pressed="false" data-i18n="settings.transfer.show">Mostra</button>
+                    <button id="toggleChatTransferToken" class="settings-icon-button" type="button" aria-label="Mostra" title="Mostra"
+                            data-i18n-attr="aria-label=settings.transfer.show;title=settings.transfer.show">
+                      <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
                   </div>
                   <div class="settings-actions">
                     <button id="saveChatTransferSettings" class="is-primary" type="submit" data-i18n="common.save">Salva</button>
@@ -746,8 +749,10 @@
                      data-i18n-attr="data-keywords=settings.search.guide">
               <h3 id="guideSettingsTitle" tabindex="-1" data-i18n="tour.guide">Guida</h3>
               <div class="settings-controls">
-                <button id="startTourBtn" type="button" aria-haspopup="dialog" aria-controls="tourDialog"
-                        data-i18n="tour.label">Avvia la guida interattiva</button>
+                <button id="startTourBtn" type="button" aria-haspopup="dialog" aria-controls="tourDialog">
+                  <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 4.5V18c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2V4.5C17 4.5 14 5 12 6.5ZM12 6.5V20"/></svg>
+                  <span data-i18n="tour.label">Avvia la guida interattiva</span>
+                </button>
                 <p class="settings-note" data-i18n="tour.intro">Scopri i controlli di Bureau senza inviare messaggi o cambiare impostazioni.</p>
               </div>
             </section>

@@ -57,7 +57,7 @@ const context = {
   providerSupports: (provider, capability) => ({
     cli: ["copy", "transfer", "rename"],
     claude: ["copy", "transfer", "rename"],
-    codex: ["rename"],
+    codex: ["copy", "rename"],
     studio: ["rename"],
     antigravity: [],
   }[provider] || []).includes(capability),
@@ -137,6 +137,7 @@ context.providerDisplayName = (provider) => {
     const labels = panel.children.map((button) => button.children[1].textContent);
     assert.deepEqual(labels, ["cli", "claude"].includes(provider)
       ? ["Copia", "Inoltra", "Fissa in alto", "Rinomina", "Elimina"]
+      : provider === "codex" ? ["Copia", "Fissa in alto", "Rinomina", "Elimina"]
       : provider === "antigravity" ? ["Fissa in alto", "Elimina"]
         : ["Fissa in alto", "Rinomina", "Elimina"]);
     assert.ok(panel.children.every((button) => button.children[0].attributes["aria-hidden"] === "true"));

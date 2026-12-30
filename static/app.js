@@ -1227,6 +1227,8 @@ const { renderChatMessages, renderPendingSteerMessages } = createChatHistoryRend
 });
 
 function loadChatRewindPoints(chatId) {
+  const provider = chatProviders.get(chatId);
+  if (provider && !providerSupports(provider, "rewind")) return new Set();
   return fetchChatRewindPoints(chatId, { fetch, window, readApiResponse });
 }
 

@@ -51,10 +51,47 @@ class CopilotServices:
     run_db: Callable
 
 
+async def session_context_info(handle, timeout):
+    from copilot.rpc import MetadataContextInfoRequest
+
+    result = await asyncio.wait_for(
+        handle.rpc.metadata.context_info(
+            MetadataContextInfoRequest(prompt_token_limit=0, output_token_limit=0),
+            timeout=timeout,
+        ),
+        timeout + 2,
+    )
+    return getattr(result, "context_info", None)
+
+
+def context_usage(info):
+    current, limit = getattr(info, "total_tokens", None), getattr(info, "limit", None)
+    if not (type(current) is int and type(limit) is int and limit > 0 and 0 <= current <= limit):
+        return None
+    usage = {"current_tokens": current, "token_limit": limit}
+    system = getattr(info, "system_tokens", None)
+    conversation = getattr(info, "conversation_tokens", None)
+    tools = getattr(info, "tool_definitions_tokens", None)
+    mcp = getattr(info, "mcp_tools_tokens", None)
+    if (all(type(count) is int and count >= 0 for count in (system, conversation, tools, mcp))
+            and mcp <= tools and system + conversation + tools == current):
+        usage["categories"] = [
+            {"name": localized_message(key), "tokens": tokens}
+            for key, tokens in (
+                ("provider.copilot.context.system", system),
+                ("provider.copilot.context.tools", tools - mcp),
+                ("provider.copilot.context.mcp", mcp),
+                ("provider.copilot.context.conversation", conversation),
+            ) if tokens
+        ]
+    return usage
+
+
 class CopilotProvider:
     def __init__(self, connection: Callable[[], CopilotConnection], services: CopilotServices):
         self._connection = connection
         self.services = services
+        self.context_usage = {}
 
     def __getattr__(self, name):
         return getattr(self.connection, name)
@@ -230,18 +267,7 @@ class CopilotProvider:
 
             context = {"status": "non_disponibile", "data": None}
             try:
-                from copilot.rpc import MetadataContextInfoRequest
-
-                context_result = await asyncio.wait_for(
-                    session_handle.rpc.metadata.context_info(
-                        MetadataContextInfoRequest(
-                            prompt_token_limit=0, output_token_limit=0,
-                        ),
-                        timeout=10,
-                    ),
-                    12,
-                )
-                context_info = getattr(context_result, "context_info", None)
+                context_info = await session_context_info(session_handle, timeout=10)
                 if context_info is None:
                     context = {"status": "non_inizializzato", "data": None}
                 else:
@@ -392,6 +418,7 @@ class CopilotProvider:
 
         async def rewind(handle):
             invocation["sent"] = True
+            self.context_usage.pop(session_id, None)
             result = await handle.rpc.history.rewind(
                 HistoryRewindRequest(
                     event_id=event_id, mode=HistoryRewindMode(mode),
@@ -434,6 +461,22 @@ class CopilotProvider:
             raise RuntimeError("sessione SDK in uso")
         client = await self.connection.get_client()
         await client.delete_session(session_id)
+        self.context_usage.pop(session_id, None)
+
+    async def record_context_usage(self, chat_id, handle):
+        from copilot import JsonRpcError
+        from copilot._jsonrpc import ProcessExitedError
+
+        if not hasattr(getattr(handle.rpc, "metadata", None), "context_info"):
+            return
+        try:
+            usage = context_usage(await session_context_info(handle, timeout=3))
+        except (JsonRpcError, ProcessExitedError, TimeoutError, NotImplementedError,
+                ImportError, ValueError, AssertionError, TypeError, OSError) as exc:
+            self.services.logger.warning("Copilot context unavailable (%s)", type(exc).__name__)
+            return
+        if usage is not None:
+            self.context_usage[chat_id] = usage
 
     async def record_instruction_sources(self, chat_id, session_handle):
         from copilot import JsonRpcError
@@ -488,6 +531,7 @@ class CopilotProvider:
         if request.chat_id in self.connection.active:
             raise LocalizedRuntimeError("provider.copilot.error.sessionBusy")
         self.connection.active.add(request.chat_id)
+        self.context_usage.pop(request.chat_id, None)
         session_handle = None
         completed = False
         turn = SdkInteractionTurn(self, request, job_id)
@@ -638,10 +682,12 @@ class CopilotProvider:
                             and current_tokens >= 0
                             and isinstance(token_limit, int) and not isinstance(token_limit, bool)
                             and token_limit > 0 and current_tokens <= token_limit):
-                        emit({"type": "sdk.context", "context": {
+                        usage = {
                             "current_tokens": current_tokens,
                             "token_limit": token_limit,
-                        }})
+                        }
+                        self.context_usage[request.chat_id] = usage
+                        emit({"type": "sdk.context", "context": usage})
                 if (kind == "model.call_start" and request.model == "auto"
                         and not getattr(data, "parent_tool_call_id", None)
                         and isinstance(getattr(data, "model", None), str)
@@ -770,6 +816,7 @@ class CopilotProvider:
                     if isinstance(result, str):
                         completed = True
                         emit({"type": "sdk.command.result", "content": result})
+                        await self.record_context_usage(request.chat_id, session_handle)
                         return
                     prompt = result.prompt
                     send_options["display_prompt"] = result.display_prompt
@@ -788,6 +835,7 @@ class CopilotProvider:
                         turn.raise_failure()
                     completed = True
                     await self.record_instruction_sources(request.chat_id, session_handle)
+                    await self.record_context_usage(request.chat_id, session_handle)
                     return
                 if job_id:
                     self.connection.sessions_by_job[job_id] = session_handle
@@ -872,6 +920,7 @@ class CopilotProvider:
                         raise LocalizedRuntimeError("provider.copilot.error.decisionUnconfirmed")
                 completed = True
                 await self.record_instruction_sources(request.chat_id, session_handle)
+                await self.record_context_usage(request.chat_id, session_handle)
             finally:
                 if send_task is not None:
                     if not send_task.done():

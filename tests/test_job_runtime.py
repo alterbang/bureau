@@ -17,7 +17,7 @@ class JobRuntimeTests(unittest.TestCase):
             CREATE TABLE chat_jobs (
                 id TEXT PRIMARY KEY, chat_id TEXT, status TEXT, owner_pid INTEGER,
                 runner TEXT, runtime_generation INTEGER, model TEXT, result TEXT,
-                progress TEXT, abort_state TEXT
+                progress TEXT, abort_state TEXT NOT NULL DEFAULT 'none'
             );
             CREATE TABLE job_interactions (
                 id TEXT PRIMARY KEY, job_id TEXT, status TEXT, updated_at REAL
@@ -153,7 +153,7 @@ class JobRuntimeTests(unittest.TestCase):
             get_db=lambda: self.db,
             human_job_timeout=1800,
             interaction_text_limit=16000,
-            valid_session_id=lambda value: value in {"chat", "request"},
+            valid_session_id=lambda value: value in {"chat", "request", "late"},
             provider_disabled_error=lambda _db, _provider: None,
             chat_provider=lambda _db, _chat_id: "copilot",
             copilot_providers={"copilot"},
@@ -186,6 +186,10 @@ class JobRuntimeTests(unittest.TestCase):
             json.loads(saved["request_json"])["working_directory"],
             "/repo",
         )
+        self.db.execute("UPDATE chat_jobs SET abort_state = 'requested' WHERE id = 'active'")
+        self.db.commit()
+        _, status = service.enqueue("chat", {"request_id": "late", "text": "late"})
+        self.assertEqual(status, 409)
 
 
 class _Context:

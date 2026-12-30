@@ -242,17 +242,10 @@ class ClaudeProvider:
         return {"settings": settings}, 200
 
     def usage_status(self, chat_id):
-        row = self.get_db().execute(
-            "SELECT provider FROM chats WHERE id = ?", (chat_id,),
-        ).fetchone()
-        if not row:
-            return {"error": localized_message("api.chat.notFound")}, 404
-        if row["provider"] != self.provider_id:
-            return {"error": localized_message("api.chat.usageStatusUnsupported")}, 409
         return {
             "context": self.manager.context_usage.get(chat_id),
             "suggestion": self.manager.suggestions.get(chat_id),
-        }, 200
+        }
 
     def plan_limits(self):
         return {"usage_limits": self.manager.usage_limits}, 200
@@ -573,7 +566,7 @@ class ClaudeProvider:
             "commands": self.manager.commands,
         }
 
-    def validate_reasoning_effort(self, effort):
+    def validate_reasoning_effort(self, effort, *, model=None):
         return effort is None or (
             isinstance(effort, str) and effort in CLAUDE_REASONING_EFFORTS
         )
@@ -847,7 +840,7 @@ class ClaudeProvider:
             job_id=self.get_job_id(), sse=self.sse, logger=self.logger,
         )
 
-    def stream_async(self, request, prompt, attachments, job_id):
+    def stream_async(self, request, prompt, attachments=(), job_id=None):
         from .stream import stream_async
 
         return stream_async(

@@ -116,5 +116,16 @@ const responses = {
   available = new Set(["copilot", "claude"]);
   await loadUsageSummary();
   assert.match(summary, /^usage\.limits\.summary\|claude\|usage\.limits\.seven_day\|85\s?%$/);
+  providers.push({ id: "codex", statistics: ["plan_limits"] });
+  responses["/api/statistics/codex/limits"] = { usage_limits: {
+    updated_at: later - 3600, windows: [
+      { id: "primary", duration_minutes: 60, name: "Test", used_percent: 0, resets_at: null },
+    ],
+  } };
+  openStatistics("codex");
+  await settle();
+  assert.equal(element("planLimitsSummary").children[0].children[0].children[0].textContent,
+    "Test · usage.limits.minutes|60");
+  assert.equal(element("planLimitsSummary").children[0].children[2].textContent, "");
   console.log("Consumi: sessioni, grafico, limiti e riepilogo nell'indice verificati");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

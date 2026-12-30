@@ -39,8 +39,13 @@ asking, and asks before shell commands, MCP tools and files elsewhere. In
 **Auto**, Claude checks each action itself; models without Auto support ask
 before writes and commands instead. Each approval applies to one invocation.
 
-For Claude, the line below the composer shows context use after each turn, with a
-circle that fills up. Select it for details.
+For Codex, **Agent (request approval)** starts read-only and lets you decide
+whether to grant the access Codex requests. Standard **Agent** runs without a
+sandbox. During a turn, steer the current task or queue a separate message.
+The available reasoning levels depend on the selected model.
+
+For Claude, Codex and GitHub Copilot, the circle below the composer shows context usage
+after each turn when available. Select it for a breakdown if the model provides one.
 
 ## Tell the agent about Bureau
 

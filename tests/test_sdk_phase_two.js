@@ -238,7 +238,7 @@ async function main() {
     chatContexts: new Map(),
     chatProviders: new Map([["chat-1", "limited"], ["chat-2", "cli"]]),
     providerSupports: (provider, capability) =>
-      provider === "limited" && capability === "usage_limits",
+      provider === "limited" && capability === "context_usage",
     getCurrentChatId: () => usageChat.id,
     getPendingChatId: () => null,
     renderInspector() {},
@@ -263,6 +263,9 @@ async function main() {
   const contextButton = chatUsageEl.children[0];
   usageStatus.renderChatUsage();
   assert.equal(chatUsageEl.children[0], contextButton);
+  usageResponse = { context: null };
+  await usageStatus.loadUsageStatus("chat-1");
+  assert.equal(chatUsageEl.children.length, 0);
   usageResponse = new Error("non raggiungibile");
   await usageStatus.loadUsageStatus("chat-1");
   assert.deepEqual(usageNotices, ["usage.status.loadFailed"]);

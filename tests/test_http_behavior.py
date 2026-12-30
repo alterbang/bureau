@@ -109,6 +109,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/statistics/account [GET]",
     "/api/statistics/claude/limits [GET]",
     "/api/statistics/codex/account [GET]",
+    "/api/statistics/codex/limits [GET]",
     "/api/statistics/local [GET]",
     "/api/statistics/models [GET]",
     "/api/statistics/sessions/<session_id> [GET]",
@@ -164,11 +165,12 @@ class HttpBehaviorTests(unittest.TestCase):
     def test_route_and_method_inventory_matches_flask_baseline(self):
         def verify(backend):
             expected_routes = EXPECTED_ROUTE_METHODS.copy()
+            if "codex" not in backend.ACTIVE_PROVIDER_IDS:
+                expected_routes.discard("/api/statistics/codex/limits [GET]")
             if "claude" not in backend.ACTIVE_PROVIDER_IDS:
                 expected_routes.difference_update({
                     "/api/chat/jobs/<job_id>/tasks/<task_id>/stop [POST]",
                     "/api/chats/<chat_id>/mcp-status [GET]",
-                    "/api/chats/<chat_id>/usage-status [GET]",
                     "/api/statistics/claude/limits [GET]",
                     "/api/chats/<chat_id>/mcp-servers/<server_name>/toggle [PUT]",
                     "/api/chats/<chat_id>/mcp-servers/<server_name>/reconnect [POST]",

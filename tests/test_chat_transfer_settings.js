@@ -101,6 +101,7 @@ const context = {
   assert.equal(requests.at(-1).method, "POST");
   assert.equal(field.value, "saved-token");
   assert.equal(field.type, "text");
+  assert.equal(toggle.attributes["aria-label"], "Nascondi");
   await elements.get("chatTransferSettingsForm").listeners.submit(formEvent);
   assert.equal(requests.at(-1).data.token, "");
   field.value = "changed-token";

@@ -16,6 +16,6 @@ In **Available skills and plugins** select the extensions for upcoming Copilot s
 
 ## Statistics, credits and cache
 
-Open **Settings → Usage**. Tell apart the Copilot account’s monthly quota from the daily usage recorded on the computer. For Codex check the account’s global usage. For Claude check the plan limits, updated after each turn; they require a Claude subscription. Local statistics are not an invoice: a zero may mean no events were recorded.
+Open **Settings → Usage**. Tell apart the Copilot account’s monthly quota from the daily usage recorded on the computer. For Codex check global usage and any limits reported by the account. Token and cache details are available on replies for turns recorded by Bureau. For Claude check the plan limits, updated after each turn; they require a Claude subscription. Local statistics are not an invoice: a zero may mean no events were recorded.
 
 In a Copilot reply’s details, credits refer to the turn. The cache percentage shows how many input tokens were read from the cache, not the monetary discount. Missing data is not the same as zero. During work the available context may appear only temporarily.

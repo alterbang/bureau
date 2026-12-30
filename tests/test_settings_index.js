@@ -13,7 +13,7 @@ const pages = {
       "themeGlassBlur", "themeBgOpacity"],
     animationThemesTitle: ["themeAnimationChoices"],
     watermarkThemesTitle: ["themeShowWatermark", "themeWatermarkOpacity"],
-    languageSettingsTitle: ["instanceLanguageSelect"],
+    languageSettingsTitle: ["instanceLanguageChoices"],
   },
   notifications: {
     notificationsSettingsTitle: ["pushNotificationToggle", "pushNotificationTest"],

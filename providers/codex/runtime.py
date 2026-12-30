@@ -7,13 +7,16 @@ import time
 
 from bureau.core.service_result import LocalizedError, LocalizedRuntimeError, LocalizedTimeoutError
 from providers.jsonrpc import JsonRpcManager
+from .config import INTERACTIVE_CONFIG
+from .interactions import COMMAND, FILE_CHANGE, PERMISSIONS, USER_INPUT, CodexInteractionTurn, unsupported
 
 
 class CodexManager(JsonRpcManager):
     """Connessione JSON-RPC locale; nessun prompt viene ritentato."""
 
     def __init__(self, *, command, home, available, thread_options, logger,
-                 abort_confirmation_timeout, human_job_timeout, host, generated_images):
+                 abort_confirmation_timeout, human_job_timeout, host, generated_images,
+                 run_db, notify, publish, human_request_timeout, interaction_text_limit):
         super().__init__(logger=logger, provider_name="Codex", host=host)
         self.command = command
         self.home = home
@@ -22,6 +25,22 @@ class CodexManager(JsonRpcManager):
         self.thread_options = thread_options
         self.abort_confirmation_timeout = abort_confirmation_timeout
         self.human_job_timeout = human_job_timeout
+        self.context_usage = {}
+        self.run_db = run_db
+        self.notify = notify
+        self.publish = publish
+        self.human_request_timeout = human_request_timeout
+        self.interaction_text_limit = interaction_text_limit
+        self.interaction_turns = {}
+        self.chat_interactions = {}
+        self.interrupting = set()
+
+    @property
+    def loop(self):
+        return self.host.loop
+
+    def run(self, operation, timeout=60):
+        return self.host.run(operation, timeout=timeout)
 
     def generated_image(self, chat_id, item, timestamp=None):
         if item.get("status") != "completed" or item.get("failure"):
@@ -67,26 +86,38 @@ class CodexManager(JsonRpcManager):
                     if target:
                         self.deliver_response(target, message)
                     continue
-                params = message.get("params") or {}
+                params = message.get("params")
+                if not isinstance(params, dict):
+                    params = {}
+                thread_id = params.get("threadId")
+                if not isinstance(thread_id, str):
+                    thread_id = None
                 with self.lock:
-                    target = self.events.get(params.get("threadId"))
-                    if target and message["method"] == "turn/started":
-                        self.turns[params["threadId"]] = params["turn"]["id"]
-                    elif target and message["method"] == "turn/completed":
-                        self.turns.pop(params["threadId"], None)
+                    target = self.events.get(thread_id)
+                    turn = self.chat_interactions.get(thread_id)
+                    if target and "id" not in message:
+                        if message["method"] == "turn/started":
+                            self.turns[thread_id] = params["turn"]["id"]
+                        elif message["method"] == "turn/completed":
+                            self.turns.pop(thread_id, None)
                 if "id" in message:
+                    if (turn and message["method"] in (USER_INPUT, COMMAND, FILE_CHANGE, PERMISSIONS)
+                            and params.get("turnId") and turn.active(params)
+                            and isinstance(params.get("itemId"), str) and params["itemId"]
+                            and turn.start(message)):
+                        continue
                     detail = f"Richiesta interattiva Codex non supportata: {message['method']}"
+                    failure = unsupported(message["method"])
+                    if turn:
+                        turn.fail(failure)
                     await self.send_async({"id": message["id"], "error": {"code": -32601, "message": detail}})
                     if target:
-                        target.put_nowait({"method": "bureau/error", "params": {
-                            "failure": LocalizedRuntimeError(
-                                "provider.codex.error.unsupportedRequest",
-                                {"method": message["method"]},
-                            ),
-                        }})
+                        target.put_nowait({"method": "bureau/error", "params": {"failure": failure}})
                     else:
                         self.logger.error(detail)
                 elif target:
+                    if turn:
+                        turn.observe(message["method"], params)
                     target.put_nowait(message)
         except (OSError, ValueError, RuntimeError):
             self.logger.exception("Connessione Codex interrotta")
@@ -101,7 +132,7 @@ class CodexManager(JsonRpcManager):
     def new_thread(self, cwd):
         if self.call("account/read", {}).get("account") is None:
             raise LocalizedRuntimeError("provider.codex.status.notAuthenticated")
-        result = self.call("thread/start", self.thread_options("agent", cwd))
+        result = self.call("thread/start", {**self.thread_options("agent", cwd), "config": INTERACTIVE_CONFIG})
         thread_id = result["thread"]["id"]
         with self.lock:
             self.loaded.add(thread_id)
@@ -111,25 +142,60 @@ class CodexManager(JsonRpcManager):
     def interrupt(self, chat_id):
         with self.lock:
             turn_id = self.turns.get(chat_id)
+            if turn_id:
+                self.interrupting.add(chat_id)
+                interaction = self.chat_interactions.get(chat_id)
+                if interaction:
+                    interaction.closed = True
         if not turn_id:
             raise LocalizedRuntimeError("provider.codex.error.abortNotReady")
         self.call("turn/interrupt", {"threadId": chat_id, "turnId": turn_id},
                   timeout=self.abort_confirmation_timeout)
 
-    async def stream_events(self, args, prompt):
+    def steering_target(self, job_id):
+        with self.lock:
+            turn = self.interaction_turns.get(job_id)
+            if not turn or turn.pending or self.closing:
+                return None
+            turn_id = self.turns.get(turn.chat_id)
+            if turn_id and turn.active({"turnId": turn_id}):
+                return turn.chat_id, turn_id
+        return None
+
+    async def steer_turn(self, job_id, request_id, content):
+        target = self.steering_target(job_id)
+        if not target:
+            raise LocalizedRuntimeError("api.job.sdkNoLongerActive")
+        thread_id, turn_id = target
+        result = await self.call_async("turn/steer", {
+            "threadId": thread_id, "expectedTurnId": turn_id,
+            "clientUserMessageId": request_id,
+            "input": [{"type": "text", "text": content}],
+        })
+        if not isinstance(result, dict) or result.get("turnId") != turn_id:
+            raise LocalizedRuntimeError("api.job.outcomeUncertainNoRetry")
+        return request_id
+
+    async def stream_events(self, args, prompt, job_id=None):
         events = asyncio.Queue()
+        interaction = CodexInteractionTurn(self, args, job_id, events) if job_id else None
         with self.lock:
             if args.chat_id in self.blocked_sessions:
                 raise LocalizedRuntimeError("provider.codex.error.uncertain")
             if args.chat_id in self.events:
                 raise LocalizedRuntimeError("provider.codex.error.sessionBusy")
             self.events[args.chat_id] = events
+            if job_id:
+                self.interaction_turns[job_id] = self.chat_interactions[args.chat_id] = interaction
         submitted = False
         finished = False
         try:
             options = self.thread_options(args.mode, args.working_directory, args.model)
             if args.chat_id not in self.loaded:
-                await self.call_async("thread/resume", {"threadId": args.chat_id, **options})
+                await self.call_async("thread/resume", {
+                    "threadId": args.chat_id, **options,
+                    **({"config": INTERACTIVE_CONFIG} if job_id else {}),
+                })
                 self.loaded.add(args.chat_id)
             inputs = [{"type": "text", "text": prompt}]
             inputs.extend({"type": "localImage", "path": str(path)} for path in args.images)
@@ -138,6 +204,7 @@ class CodexManager(JsonRpcManager):
             submitted = True
             await self.call_async("turn/start", {
                 "threadId": args.chat_id, "input": inputs, **options,
+                **({"effort": args.reasoning_effort} if args.reasoning_effort else {}),
                 "sandboxPolicy": {"type": sandbox},
             })
             with self.lock:
@@ -161,6 +228,8 @@ class CodexManager(JsonRpcManager):
                 if finished:
                     return
         finally:
+            if interaction:
+                interaction.closed = True
             if submitted and not finished:
                 with self.lock:
                     self.blocked_sessions.add(args.chat_id)
@@ -176,6 +245,12 @@ class CodexManager(JsonRpcManager):
             with self.lock:
                 self.events.pop(args.chat_id, None)
                 self.turns.pop(args.chat_id, None)
+                self.interrupting.discard(args.chat_id)
+                if job_id:
+                    self.interaction_turns.pop(job_id, None)
+                    self.chat_interactions.pop(args.chat_id, None)
+            if interaction:
+                await interaction.close()
 
     def stream(self, args, prompt):
         self.start()

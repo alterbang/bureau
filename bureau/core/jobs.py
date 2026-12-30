@@ -731,7 +731,7 @@ class JobRuntimeService:
                         queue_module.queued_request, chat_id, saved,
                     )
                     async with aclosing(queue_module.stream_async(
-                        request, item["content"], (), job_id,
+                        request, item["content"], job_id=job_id,
                     )) as stream:
                         async for event in stream:
                             yield event
@@ -896,7 +896,7 @@ class JobRuntimeService:
                 return error
             active_job = db.execute(
                 "SELECT runner, model FROM chat_jobs WHERE id = ? AND chat_id = ? "
-                "AND status = 'running'", (active["id"], chat_id),
+                "AND status = 'running' AND abort_state = 'none'", (active["id"], chat_id),
             ).fetchone()
             if not active_job:
                 db.rollback()
@@ -1160,7 +1160,7 @@ class JobRuntimeService:
     async def resolve_sdk_interaction(
         self, job_id, interaction_id, data, sdk_manager, attachments=(),
     ):
-        turn = sdk_manager.turns.get(job_id)
+        turn = getattr(sdk_manager, "interaction_turns", sdk_manager.turns).get(job_id)
         if turn is not None:
             async with turn.resolution_lock:
                 return await self._resolve_sdk_interaction(
@@ -1197,7 +1197,7 @@ class JobRuntimeService:
         )
         if decision is None:
             return {"error": localized_message("api.interaction.invalidDecision")}, 400
-        turn = sdk_manager.turns.get(job_id)
+        turn = getattr(sdk_manager, "interaction_turns", sdk_manager.turns).get(job_id)
         if row["status"] == "expired":
             return {
                 "error": localized_message("api.interaction.expired"),
@@ -1381,8 +1381,13 @@ class JobRuntimeService:
             return response, (
                 200 if existing["status"] in {"sent", "observed"} else 202
             )
-        turn = sdk_manager.turns.get(job_id)
-        if not turn or turn.closed or turn.abort_requested:
+        module = self.provider_registry.module(provider)
+        if module and module.supports_operation("steering_ready"):
+            ready = module.steering_ready(job_id)
+        else:
+            turn = sdk_manager.turns.get(job_id)
+            ready = turn and not turn.closed and not turn.abort_requested
+        if not ready:
             return ServicePayload({
                 "error": localized_message("api.job.sdkNoLongerActive"),
             }), 409
@@ -1400,17 +1405,21 @@ class JobRuntimeService:
             return ServicePayload({
                 "error": localized_message("api.job.requestAlreadyRegistered"),
             }), 409
-        if not sdk_manager.loop or sdk_manager.closing:
+
+        def mark_uncertain():
             db.execute(
-                "UPDATE job_steers SET status = 'uncertain', updated_at = ? WHERE id = ?",
+                "UPDATE job_steers SET status = 'uncertain', updated_at = ? "
+                "WHERE id = ? AND status = 'sending'",
                 (self.clock(), request_id),
             )
             db.commit()
+
+        if not sdk_manager.loop or sdk_manager.closing:
+            mark_uncertain()
             return ServicePayload({
                 "error": localized_message("api.job.runtimeUncertainNoRetry"),
             }), 503
         try:
-            module = self.provider_registry.module(provider)
             if module is None:
                 raise LocalizedRuntimeError("api.runtime.sdkUnavailable")
             sdk_id = sdk_manager.run(
@@ -1418,12 +1427,14 @@ class JobRuntimeService:
                 timeout=self.steering_timeout,
             )
         except TimeoutError:
+            mark_uncertain()
             self.logger.warning("ACK steering SDK incerto: %s", request_id)
             return ServicePayload({
                 "error": localized_message("api.job.outcomeUncertainNoRetry"),
-                "id": request_id, "status": "sending",
+                "id": request_id, "status": "uncertain",
             }), 503
         except (RuntimeError, OSError) as exc:
+            mark_uncertain()
             self.logger.warning(
                 "Steering SDK non riuscito per %s: %s", request_id, exc,
             )

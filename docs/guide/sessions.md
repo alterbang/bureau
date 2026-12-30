@@ -2,11 +2,14 @@
 
 ## Copy or rewind a chat
 
-For Copilot and Claude, **Copy** creates an independent chat in an existing
+For Copilot, Claude and Codex, **Copy** creates an independent chat in an existing
 folder without copying files or switching Git branches. Claude **Rewind** also
 creates a new chat before the selected message. Choose **Conversation and files**
 to also restore the project files to that point; it is available for messages
 sent from Bureau since file checkpoints were introduced.
+Codex **Rewind** creates a new chat up to, but not including, the selected
+turn. It does not restore files. Select the first message of the second or
+a later turn, not a message sent while that turn was running.
 Claude **Plan** waits for approval before implementation, and its questions
 can be answered in the chat.
 

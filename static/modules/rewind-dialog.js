@@ -55,7 +55,8 @@ export function createRewindDialog({ window, document, sessionStorage, fetch, re
       rewindStatus.textContent = "";
       rewindApply.textContent = window.bureauI18n.t(
         mode === "conversation-and-files"
-          ? "rewind.apply.conversationAndFiles" : "rewind.apply.conversation",
+          ? "rewind.apply.conversationAndFiles"
+          : preview.fork ? "chat.new" : "rewind.apply.conversation",
       );
       rewindApply.disabled = false;
     } catch (error) {
@@ -92,11 +93,14 @@ export function createRewindDialog({ window, document, sessionStorage, fetch, re
     rewindVerify.hidden = true;
     rewindCancel.disabled = false;
     rewindDialog.querySelector("#rewindModes").disabled = false;
+    rewindDialog.querySelector("#rewindModes").hidden = false;
     rewindDialog.showModal();
     await requestRewindPreview(state, "conversation");
     if (rewindDialogState !== state || !state.preview) return;
     rewindPrompt.textContent = state.preview.prompt;
     rewindFilesMode.disabled = !state.preview.files_available;
+    rewindDialog.querySelector("#rewindModes").hidden =
+      Boolean(state.preview.fork && !state.preview.files_available);
     rewindWarning.textContent = window.bureauI18n.t(state.preview.warning_key)
       + (state.preview.fork ? "" : ` ${window.bureauI18n.t("rewind.warning.files")}`);
     state.draftAtStart = input.value;

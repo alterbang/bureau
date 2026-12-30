@@ -516,6 +516,33 @@ class SdkRunnerTests(SdkRunnerTestCase):
         self.assertTrue((self.backend.SESSION_STATE_DIR / request.chat_id).is_dir())
         self.popen.assert_not_called()
 
+    def test_completed_chat_exposes_context_without_resuming_or_counting_mcp_twice(self):
+        info = SimpleNamespace(
+            total_tokens=4200, limit=10000, system_tokens=500,
+            conversation_tokens=3000, tool_definitions_tokens=700, mcp_tools_tokens=200,
+        )
+        metadata = SimpleNamespace(context_info=AsyncMock(
+            return_value=SimpleNamespace(context_info=info),
+        ))
+
+        async def create(session_id, **options):
+            handle = self.make_session(session_id)
+            handle.rpc.metadata = metadata
+            return handle
+
+        self.client.create_session.side_effect = create
+        job_id, chat_id = self.start_job()
+        self.assertEqual(self.wait_job(job_id)["status"], "done")
+        url = f"/api/chats/{chat_id}/usage-status"
+        context = self.browser.get(url).json()["context"]
+        self.assertEqual(context["current_tokens"], 4200)
+        self.assertEqual(context["token_limit"], 10000)
+        self.assertEqual([item["tokens"] for item in context["categories"]], [500, 500, 200, 3000])
+        self.assertTrue(all(isinstance(item["name"], str) for item in context["categories"]))
+        self.assertEqual(self.browser.get(url).json()["context"], context)
+        metadata.context_info.assert_awaited_once()
+        self.client.resume_session.assert_not_awaited()
+
     def test_native_resume_does_not_require_bureau_metadata(self):
         chat_id = str(uuid.uuid4())
         folder = self.backend.SESSION_STATE_DIR / chat_id
@@ -777,6 +804,7 @@ class SdkRunnerTests(SdkRunnerTestCase):
     def test_tool_events_normalized_and_subagents_do_not_replace_main_response(self):
         request = self.request()
         handle = self.make_session(request.chat_id)
+        handle.rpc.metadata = SimpleNamespace(context_info=AsyncMock(side_effect=TimeoutError))
         self.client.create_session.side_effect = None
         self.client.create_session.return_value = handle
 
@@ -823,6 +851,7 @@ class SdkRunnerTests(SdkRunnerTestCase):
         self.assertEqual(events[0]["context"], {
             "current_tokens": 4200, "token_limit": 10000,
         })
+        self.assertEqual(self.manager.context_usage[request.chat_id], events[0]["context"])
         self.assertEqual(events[1]["content"], "principale")
         self.assertEqual(events[2]["content"], "Esame allegato")
         self.assertEqual(events[3]["data"]["toolName"], "read")

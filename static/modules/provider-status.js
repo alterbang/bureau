@@ -102,6 +102,14 @@ async function loadCodexSettings() {
         errore: window.bureauI18n.t("versions.status.error"),
         disattivato: window.bureauI18n.t("versions.status.disabled"),
       };
+      const statusStyles = {
+        uguale: "is-ok",
+        piu_nuova: "is-warning",
+        piu_vecchia: "is-warning",
+        diversa: "is-warning",
+        non_registrata: "is-warning",
+        errore: "is-error",
+      };
       for (const [name, component] of Object.entries(data.components)) {
         const row = document.createElement("tr");
         const installed = component.installed ?? (
@@ -117,8 +125,14 @@ async function loadCodexSettings() {
           })
           : statusLabels[component.status]
             || window.bureauI18n.t("versions.status.unknown");
-        for (const value of [labels[name] || name, installed, verified, status]) {
+        for (const [value, className] of [
+          [labels[name] || name, ""],
+          [installed, component.installed ? "component-version" : ""],
+          [verified, component.verified ? "component-version" : ""],
+          [status, `settings-state ${statusStyles[component.status] || ""}`],
+        ]) {
           const cell = document.createElement("td");
+          cell.className = className;
           cell.textContent = value;
           row.append(cell);
         }

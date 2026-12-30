@@ -254,12 +254,16 @@ function renderMcpServers() {
   focused?.focus();
 }
 
+const mcpStatusStyles = {
+  connected: "is-ok", "needs-auth": "is-warning", failed: "is-error",
+};
+
 function renderLiveControls(row, chatId, serverName) {
   const liveStatus = state.mcpLiveStatus.get(serverName);
   const live = document.createElement("div");
   live.className = "mcp-live";
   const status = document.createElement("span");
-  status.className = "mcp-live-status";
+  status.className = `mcp-live-status settings-state ${mcpStatusStyles[liveStatus?.status] || ""}`;
   status.textContent = window.bureauI18n.t(
     mcpStatusLabels[liveStatus?.status] || mcpStatusLabels.unknown,
   );

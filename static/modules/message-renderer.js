@@ -158,11 +158,15 @@ export function createMessageRenderer({ window, document, messagesEl, renderMark
         metadata.appendChild(tag);
       }
       const credits = formatChatUsage(usage, true);
-      if (credits) {
+      const tokens = Number.isSafeInteger(usage?.total_tokens) && usage.total_tokens >= 0
+        ? window.bureauI18n.t("usage.details.tokens", {
+          count: new Intl.NumberFormat(window.bureauI18n.language).format(usage.total_tokens),
+        }) : null;
+      if (credits || tokens) {
         const cost = document.createElement("button");
         cost.type = "button";
         cost.className = "msg-credits";
-        cost.textContent = credits;
+        cost.textContent = credits || tokens;
         metadata.appendChild(cost);
       }
       if (Number.isFinite(usage?.cached_percent)
@@ -254,6 +258,16 @@ export function createMessageRenderer({ window, document, messagesEl, renderMark
           ];
           if (formattedUsage) {
             rows.push([Number.isFinite(usage?.cost_usd) ? window.bureauI18n.t("usage.details.cost") : window.bureauI18n.t("usage.details.credits"), formattedUsage]);
+          }
+          for (const [key, label] of [
+            ["input_tokens", "stats.token.input"], ["cached_input_tokens", "stats.token.cacheRead"],
+            ["cache_write_input_tokens", "stats.token.cacheWrite"], ["output_tokens", "stats.token.output"],
+            ["reasoning_output_tokens", "usage.details.reasoning"],
+          ]) {
+            if (Number.isSafeInteger(usage?.[key]) && usage[key] >= 0) {
+              rows.push([window.bureauI18n.t(label),
+                new Intl.NumberFormat(window.bureauI18n.language).format(usage[key])]);
+            }
           }
           rows.push([
             window.bureauI18n.t("usage.details.cache"),

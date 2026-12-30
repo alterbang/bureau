@@ -294,15 +294,33 @@ class ChatSubmissionService:
                     error if isinstance(error, tuple) else (400, error)
                 )
                 return self._json({"error": message_error}, status)
+            request_options = {}
+            effort = row["reasoning_effort"] if row else None
+            if module.supports("reasoning_effort"):
+                effort = data.get("reasoning_effort", effort) or None
+                try:
+                    supported = module.validate_reasoning_effort(effort, model=model)
+                except (OSError, RuntimeError, TimeoutError, ValueError):
+                    self.logger.exception("Cannot verify reasoning effort")
+                    self.cleanup_attachments(attachments)
+                    return self._json({
+                        "error": localized_message("api.chat.modelVerificationUnavailable"),
+                    }, 503)
+                if not supported:
+                    self.cleanup_attachments(attachments)
+                    return self._json({
+                        "error": localized_message("api.chat.reasoningEffortUnsupported"),
+                    }, 400)
+                request_options["reasoning_effort"] = effort
             if self.provider_supports(provider, "permissions"):
                 db.execute(
-                    "UPDATE chats SET permissions = ?, mode = ?, model = ? "
+                    "UPDATE chats SET permissions = ?, mode = ?, model = ?, reasoning_effort = ? "
                     "WHERE id = ?",
-                    (json.dumps(permissions), mode, model, chat_id),
+                    (json.dumps(permissions), mode, model, effort, chat_id),
                 )
                 db.commit()
             args = module.create_request(
-                chat_id, model, mode, working_directory, copilot_attachments,
+                chat_id, model, mode, working_directory, copilot_attachments, **request_options,
             )
             prompt = turn_prompt(message or "Analizza i file allegati.")
             response = self.start_chat_job(

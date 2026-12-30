@@ -129,8 +129,7 @@ export function createChatActions({ document, window, getCurrentChatId, formatCh
       });
       panel.appendChild(button);
     };
-    if (providerSupports(c.provider || "cli", "copy")
-        && providerSupports(c.provider || "cli", "transfer")) {
+    if (providerSupports(c.provider || "cli", "copy")) {
       addAction([
         "M8 8V5.75A1.75 1.75 0 0 1 9.75 4h8.5A1.75 1.75 0 0 1 20 5.75v11.5A1.75 1.75 0 0 1 18.25 19H16",
         "M5.75 8h8.5A1.75 1.75 0 0 1 16 9.75v10.5A1.75 1.75 0 0 1 14.25 22h-8.5A1.75 1.75 0 0 1 4 20.25V9.75A1.75 1.75 0 0 1 5.75 8Z",
@@ -141,6 +140,8 @@ export function createChatActions({ document, window, getCurrentChatId, formatCh
           showNotice(error.message);
         }
       });
+    }
+    if (providerSupports(c.provider || "cli", "transfer")) {
       addAction([
         "M14 5l7 7-7 7",
         "M21 12H9a5 5 0 0 0-5 5v2",

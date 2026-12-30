@@ -1,13 +1,17 @@
 """Adattatore Bureau per il runtime Codex."""
 
 import json
-import re
+import time
 from tempfile import TemporaryDirectory
 
 from bureau.core.async_host import iterate_sync
-from bureau.core.service_result import LocalizedError, LocalizedRuntimeError, localized_message
+from bureau.core.service_result import (
+    LocalizedError, LocalizedProviderError, LocalizedRuntimeError, localized_message,
+)
+from .config import codex_model_options
+from .forks import fork_thread, rewind_points, valid_event_id
 from .history import read_messages
-from .models import CodexChatRequest, codex_chat_metadata
+from .models import CodexChatRequest, codex_chat_metadata, codex_usage_limits
 from .stream import stream as codex_stream
 
 
@@ -68,6 +72,7 @@ class CodexProvider:
                 continue
             chats.append({
                 **metadata, "provider": self.provider_id, "model": row["model"],
+                "reasoning_effort": row.get("reasoning_effort"),
                 "cwd": row["working_directory"] or metadata["cwd"],
                 "permissions": json.loads(row["permissions"]),
                 "mode": row["mode"], "usage": None, "pending_plan": False,
@@ -79,10 +84,54 @@ class CodexProvider:
         return chats
 
     def history(self, chat_id, working_directory=None):
-        return read_messages(chat_id, self.manager)
+        rows = self.get_db().execute(
+            "SELECT json_extract(result, '$.turn_id'), json_extract(result, '$.message_usage'), "
+            "json_extract(result, '$.model') FROM chat_jobs "
+            "WHERE chat_id = ? AND runner = 'codex' AND status = 'done' AND json_valid(result)",
+            (chat_id,),
+        )
+        usage_by_turn = {
+            turn_id: (json.loads(usage), model) for turn_id, usage, model in rows if turn_id and usage
+        }
+        return read_messages(chat_id, self.manager, usage_by_turn)
 
     def create_chat(self, working_directory):
         return self.manager.new_thread(working_directory)
+
+    def is_busy(self, chat_id):
+        manager = self.manager
+        with manager.lock:
+            return any(chat_id in group for group in (
+                manager.events, manager.turns, manager.blocked_sessions, manager.pending_threads,
+            ))
+
+    def copy_details(self, chat_id, fallback_cwd):
+        thread = self.manager.call("thread/read", {"threadId": chat_id})["thread"]
+        if thread.get("status", {}).get("type") == "active":
+            raise LocalizedProviderError("api.chat.copy.waitForJob", status_code=409)
+        return fallback_cwd or thread["cwd"], thread.get("name") or thread.get("preview")
+
+    def copy_session(self, chat_id, source_directory, target_directory, title):
+        new_id = fork_thread(self.manager, chat_id, cwd=str(target_directory))
+        try:
+            self.rename(new_id, title)
+        except (OSError, RuntimeError, ValueError):
+            try:
+                self.delete_session(new_id)
+            except (OSError, RuntimeError, ValueError):
+                self.logger.exception("Failed to remove incomplete Codex copy %s", new_id)
+            raise
+        return new_id
+
+    valid_rewind_event_id = staticmethod(valid_event_id)
+
+    def rewind_points(self, chat_id):
+        return rewind_points(self.manager, chat_id)
+
+    def fork_rewind(self, chat_id, boundary):
+        if not valid_event_id(boundary):
+            raise ValueError("Invalid Codex fork boundary")
+        return fork_thread(self.manager, chat_id, lastTurnId=boundary)
 
     def prompt(self, prompt):
         manager = self.manager
@@ -144,8 +193,10 @@ class CodexProvider:
             return localized_message("provider.codex.validation.attachments")
         return None
 
-    def create_request(self, chat_id, model, mode, working_directory, attachments):
-        return CodexChatRequest(chat_id, model, mode, working_directory, tuple(attachments))
+    def create_request(self, chat_id, model, mode, working_directory, attachments, reasoning_effort=None):
+        return CodexChatRequest(
+            chat_id, model, mode, working_directory, tuple(attachments), reasoning_effort,
+        )
 
     def stream(self, args, prompt):
         return iterate_sync(
@@ -158,6 +209,35 @@ class CodexProvider:
             job_id=job_id, sse=self.sse, logger=self.logger,
         )
 
+    def queue_settings(self, db, chat_id, model):
+        row = db.execute(
+            "SELECT mode, working_directory, reasoning_effort FROM chats WHERE id = ?",
+            (chat_id,),
+        ).fetchone()
+        return {"model": model, **dict(row)}
+
+    def queued_request(self, chat_id, settings):
+        return CodexChatRequest(
+            chat_id, settings["model"], settings["mode"], settings["working_directory"],
+            reasoning_effort=settings.get("reasoning_effort"),
+        )
+
+    def steering_ready(self, job_id):
+        return self.manager.steering_target(job_id) is not None
+
+    async def steer_turn(self, job_id, request_id, content):
+        message_id = await self.manager.steer_turn(job_id, request_id, content)
+
+        def mark_sent(db):
+            db.execute(
+                "UPDATE job_steers SET sdk_id = ?, status = 'sent', updated_at = ? "
+                "WHERE id = ? AND status = 'sending'",
+                (message_id, time.time(), request_id),
+            )
+
+        await self.run_db(mark_sent)
+        return message_id
+
     def abort(self, job_id, row, db):
         if row["abort_state"] in {"requested", "uncertain"}:
             return 202, {"status": "running", "abort_state": row["abort_state"]}
@@ -165,6 +245,16 @@ class CodexProvider:
             return 409, {
                 "error": localized_message("api.job.abortNotReady"),
             }
+        db.execute(
+            "UPDATE chat_jobs SET abort_state = 'requested' "
+            "WHERE id = ? AND status = 'running' AND abort_state = 'none'", (job_id,),
+        )
+        db.execute(
+            "UPDATE chat_queue SET status = 'cancelled', updated_at = ? "
+            "WHERE chat_id = ? AND status IN ('queued', 'paused')",
+            (time.time(), row["chat_id"]),
+        )
+        db.commit()
         try:
             self.manager.interrupt(row["chat_id"])
         except (OSError, RuntimeError, TimeoutError) as exc:
@@ -178,26 +268,44 @@ class CodexProvider:
                 "error": exc.message if isinstance(exc, LocalizedError) else str(exc),
                 "abort_state": "uncertain",
             }
-        db.execute(
-            "UPDATE chat_jobs SET abort_state = 'requested' "
-            "WHERE id = ? AND status = 'running' AND abort_state = 'none'", (job_id,),
-        )
-        db.commit()
         return 202, {"status": "running", "abort_state": "requested"}
 
     def delete_session(self, chat_id):
         self.manager.call("thread/delete", {"threadId": chat_id})
         self.manager.loaded.discard(chat_id)
+        self.manager.context_usage.pop(chat_id, None)
 
     def list_models(self):
-        catalog = list(self.manager.pages("model/list", {}))
-        models = list(dict.fromkeys(
-            item["model"] for item in catalog if not item.get("hidden")
-            and re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", item.get("model", ""))
-        ))
-        if not models:
-            raise RuntimeError("catalogo modelli Codex vuoto")
-        return ["auto", *models]
+        return self.model_catalog()["models"]
+
+    def model_catalog(self):
+        options = codex_model_options(self.manager.pages("model/list", {}))
+        return {
+            "reply": localized_message("command.model.loaded"),
+            "models": ["auto", *options], "model_options": options,
+            "reasoning_available": any(item["supported_reasoning_efforts"] for item in options.values()),
+        }
+
+    def validate_reasoning_effort(self, effort, *, model):
+        if effort is None:
+            return True
+        if not model or model == "auto" or not isinstance(effort, str):
+            return False
+        options = self.model_catalog()["model_options"].get(model, {})
+        return effort in options.get("supported_reasoning_efforts", [])
+
+    def usage_status(self, chat_id):
+        return {"context": self.manager.context_usage.get(chat_id)}
+
+    def plan_limits(self):
+        try:
+            data = self.manager.call("account/rateLimits/read", {})
+            return {"usage_limits": codex_usage_limits(data, int(time.time()))}, 200
+        except TimeoutError:
+            return {"error": localized_message("api.statistics.codexTimeout")}, 504
+        except (OSError, RuntimeError, ValueError):
+            self.logger.exception("Codex account limits unavailable")
+            return {"error": localized_message("api.statistics.codexAccountUnavailable")}, 503
 
     def rename(self, chat_id, title):
         self.manager.call("thread/name/set", {"threadId": chat_id, "name": title})

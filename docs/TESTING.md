@@ -346,6 +346,17 @@ e stato CLI.
 
 Dopo aggiornamenti del CLI, confrontare `codex --help`, `codex app-server --help`
 e gli schemi generati da `codex app-server generate-json-schema --out <directory>`.
+Per verificare il CLI installato senza login né consumo di quota:
+
+```sh
+BUREAU_TEST_CODEX_CLI=1 .venv/bin/python -m unittest discover -s tests -p 'test_codex_compatibility.py' -v
+```
+
+Il test usa `codex` dal `PATH` (o `BUREAU_TEST_CODEX_BIN`), un `CODEX_HOME`
+temporaneo e un modello HTTP simulato su loopback. Verifica ripresa dopo il
+riavvio, cronologia, elenco, rinomina, fork completo e parziale, steering,
+interruzione e cancellazione. Non verifica il piano o i limiti di un account.
+
 Per la prova reale usare una directory e un `CODEX_HOME` temporanei, con il solo
 login copiato privatamente: verificare nuova sessione, due turni separati da una
 chiusura/riapertura dell'app-server, cronologia e modello, elenco, rinomina,
