@@ -6,6 +6,8 @@ function escapeHtml(text) {
 }
 
 function imageUrl(source, baseUrl) {
+  // Agents may write Windows drive paths as /C:/... instead of file:///C:/...
+  if (/^\/[a-z]:\//i.test(source)) source = `file://${source}`;
   if (source.startsWith("file:///")) {
     try {
       const file = new URL(source);

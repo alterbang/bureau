@@ -549,8 +549,8 @@ come tale nei metadati.
 
 ### Immagini locali
 
-Il renderer converte i riferimenti Markdown `file:///` in richieste alla rotta
-autenticata `/api/local-image`. Questa legge direttamente immagini raster locali
+Il renderer converte i riferimenti Markdown `file:///`, e i percorsi Windows
+scritti come `/C:/...`, in richieste alla rotta autenticata `/api/local-image`. Questa legge direttamente immagini raster locali
 fino a 32 MiB con estensione e firma coerenti, senza seguire link simbolici o
 percorsi UNC; SVG e altri contenuti attivi sono esclusi. Le risposte usano
 `private, no-store`, `nosniff` e CSP sandbox. Gli utenti autenticati possono

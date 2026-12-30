@@ -434,7 +434,8 @@ guidance, not confirmed native quality metadata.
 
 ### Local images
 
-The renderer converts `file:///` Markdown images to the authenticated
+The renderer converts `file:///` Markdown images, and Windows paths written as
+`/C:/...`, to the authenticated
 `/api/local-image` endpoint. It reads local raster images up to 32 MiB with
 matching extensions and signatures, rejecting symlinks, UNC paths, SVG
 and active content. Responses use `private, no-store`, `nosniff` and a sandbox

@@ -19,9 +19,12 @@ const localFile = "file:///C:/Users/Test/image%20one.png";
 assert.ok(render(`![X](${localFile})`).includes(
   `src="http://bureau.test/api/local-image?source=${encodeURIComponent(localFile)}"`,
 ));
+assert.equal(render("![X](/C:/Users/Test/image%20one.png)"), render(`![X](${localFile})`));
+assert.ok(render("![X](/d:/a.gif)").includes(`source=${encodeURIComponent("file:///d:/a.gif")}"`));
 assert.ok(render("![X](file:///tmp/example.png)").includes("/api/local-image?source="));
 for (const url of ["javascript:alert%281%29", "data:image/png;base64,abc", "file://remote/tmp/x.png",
   "file:///tmp/x.png?secret=x", "file:///tmp/x.png#fragment",
+  "/C:/x.png?secret=x", "/C:/x.png#fragment", "/C:x.png", "/CC:/x.png",
   "//example.com/x.png", "/etc/passwd", "https://user:secret@example.com/x.png"]) {
   assert.ok(!render(`![X](${url})`).includes("<img "), url);
 }
