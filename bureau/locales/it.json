@@ -422,7 +422,7 @@
   "settings.restart.description": "Applica gli aggiornamenti del backend. Richiede systemd o il lanciatore Windows e nessun lavoro in esecuzione.",
   "settings.restart.title": "Riavvio servizio",
   "settings.skills.add": "Aggiungi una skill",
-  "settings.skills.description": "Le selezioni valgono per le sessioni future di Copilot, anche fuori da Bureau.",
+  "settings.skills.description": "Valgono anche fuori da Bureau, dalle prossime sessioni.",
   "settings.skills.details": "URL HTTPS a SKILL.md o percorso assoluto sul server. Aggiunge al profilo personale: usa solo fonti fidate.",
   "settings.skills.placeholder": "https://…/SKILL.md oppure /percorso/server/skill",
   "settings.skills.title": "Skill e plugin",

@@ -178,6 +178,7 @@ BUILTIN_PROVIDERS = (
             "change_directory", "copy", "context_usage",
             "transfer", "git_commands", "image_prompt_marker", "working_directory",
             "copilot_sdk_runner", "session_instructions", "steering", "queue", "composer_commands",
+            "skill_management",
             *SERVICE_TASK_CAPABILITIES,
         }),
         legacy_ids=("cli",),

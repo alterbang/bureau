@@ -77,7 +77,7 @@ export function createChatSubmit({ state, window, document, sessionStorage, Form
         }
         return;
       }
-      if (activeJob.runner !== "sdk" || activeJob.abort_state !== "none") return;
+      if (!providerSupports(selectedProvider, "queue") || activeJob.abort_state !== "none") return;
       await submitGuidance(activeJob, "queue");
       return;
     }

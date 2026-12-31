@@ -1596,7 +1596,13 @@ class ClaudeProviderTests(unittest.TestCase):
                 "uuid": "notification", "timestamp": "2026-01-01T10:00:01Z",
                 "origin": {"kind": "task-notification"}, "promptSource": "system",
             }) + "\n")
-        text = "<task-notification>\n<status>stopped</status>\n</task-notification>"
+        text = (
+            "<task-notification>\n<task-id>shell-1</task-id>\n"
+            "<tool-use-id>toolu_1</tool-use-id>\n<output-file>/tmp/shell-1.output</output-file>\n"
+            "<status>stopped</status>\n<summary>Command \"a 2&gt;&amp;1\" ended</summary>\n"
+            "<note>Check the output.</note>\n</task-notification>"
+        )
+        details = 'Command "a 2>&1" ended\n\nCheck the output.\n\nOutput: `/tmp/shell-1.output`'
         fake_sdk.messages[chat_id] = [
             SessionMessage("assistant", "b1", chat_id, {"content": [
                 {"type": "text", "text": "Attendo il risultato."}]}),
@@ -1609,14 +1615,29 @@ class ClaudeProviderTests(unittest.TestCase):
         messages = response.json()
         self.assertEqual([message["role"] for message in messages], ["bot", "status", "user"])
         self.assertEqual(messages[1]["status_title"], "Claude task notification")
-        self.assertEqual(messages[1]["content"], text)
+        self.assertEqual(messages[1]["content"], f"**Stopped**\n\n{details}")
         self.assertEqual(messages[1]["ts"], "2026-01-01T10:00:01Z")
         self.assertEqual(messages[2]["content"], text)
         self.client.put("/api/language", json={"language": "it"})
         italian = self.client.get(f"/api/chats/{chat_id}").json()
         self.assertEqual(italian[1]["status_title"], "Notifica attività Claude")
-        self.assertEqual(italian[1]["content"], text)
+        self.assertEqual(italian[1]["content"], f"**Interrotta**\n\n{details}")
         self.assertEqual(italian[2]["content"], text)
+
+    def test_task_notification_text_keeps_unrecognized_content(self):
+        from providers.claude.models import claude_task_notification
+
+        def render(text):
+            return claude_task_notification(text, lambda key: key.rsplit(".", 1)[-1])
+
+        self.assertEqual(render("Plain text"), "Plain text")
+        empty = "<task-notification>\n</task-notification>"
+        self.assertEqual(render(empty), empty)
+        self.assertEqual(
+            render("<task-notification>\n<status>paused</status>\n<event>Line</event>\n"
+                   "</task-notification>\nRead the output."),
+            "**paused**\n\nLine\nRead the output.",
+        )
 
     def test_history_shows_slash_commands_with_their_local_output(self):
         chat_id = self.create_chat()

@@ -109,7 +109,7 @@ function renderProviderComparison(providers) {
   };
   const comparisonCapabilities = (provider) =>
     provider.capabilities.filter((capability) =>
-      !["copilot_sdk_runner", "rewind_fork", "composer_commands"].includes(capability));
+      !["copilot_sdk_runner", "rewind_fork", "composer_commands", "skill_management"].includes(capability));
   const comparisonProviders = [...providers].sort((left, right) =>
     right.modes.length + comparisonCapabilities(right).length
       - left.modes.length - comparisonCapabilities(left).length);
@@ -262,6 +262,18 @@ function renderProviderCatalog(providers) {
     toggle.addEventListener("change", () => saveProviderToggle(toggle));
     label.append(icon, text, toggle);
     tiles.appendChild(label);
+  }
+  for (const logos of document.querySelectorAll("[data-provider-capability]")) {
+    logos.replaceChildren(...providers
+      .filter((provider) => provider.capabilities.includes(logos.dataset.providerCapability))
+      .map((provider) => {
+        const logo = document.createElement("img");
+        logo.src = provider.icon;
+        logo.alt = provider.label;
+        logo.title = provider.label;
+        logo.referrerPolicy = "no-referrer";
+        return logo;
+      }));
   }
   state.providerToggles = [...tiles.querySelectorAll("[data-provider-enabled]")];
   renderProviderComparison(providers);

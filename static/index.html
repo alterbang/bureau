@@ -569,7 +569,8 @@
             </div>
             <section class="settings-block" data-settings-item aria-labelledby="mcpSettingsTitle"
                      data-i18n-attr="data-keywords=settings.search.mcp">
-              <h3 id="mcpSettingsTitle" tabindex="-1" data-i18n="settings.mcp.title">Server MCP</h3>
+              <h3 id="mcpSettingsTitle" tabindex="-1"><span data-i18n="settings.mcp.title">Server MCP</span>
+                <span class="settings-providers" data-provider-capability="bureau_mcp"></span></h3>
               <div class="settings-controls">
                 <div id="mcpConfigList" class="settings-list"></div>
                 <button id="mcpAddBtn" type="button">
@@ -581,9 +582,10 @@
             </section>
             <section class="settings-block" data-settings-item aria-labelledby="skillsSettingsTitle"
                      data-i18n-attr="data-keywords=settings.search.skills">
-              <h3 id="skillsSettingsTitle" tabindex="-1" data-i18n="settings.skills.title">Skill e plugin</h3>
+              <h3 id="skillsSettingsTitle" tabindex="-1"><span data-i18n="settings.skills.title">Skill e plugin</span>
+                <span class="settings-providers" data-provider-capability="skill_management"></span></h3>
               <div class="settings-controls">
-                <p class="settings-note" data-i18n="settings.skills.description">Le selezioni valgono per le sessioni future di Copilot, anche fuori da Bureau.</p>
+                <p class="settings-note" data-i18n="settings.skills.description">Valgono anche fuori da Bureau, dalle prossime sessioni.</p>
                 <div class="settings-search">
                   <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
                   <input id="skillsFilter" type="search" maxlength="100" autocomplete="off" spellcheck="false"

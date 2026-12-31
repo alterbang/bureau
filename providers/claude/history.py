@@ -8,7 +8,7 @@ from pathlib import Path
 from bureau.services.shared_files import FILE_URL
 from .models import (
     claude_command_output, claude_command_text, claude_iso_from_ms,
-    claude_message_text, claude_session_title,
+    claude_message_text, claude_session_title, claude_task_notification,
 )
 from .tools import SEND_FILE
 
@@ -199,6 +199,7 @@ def read_chat(chat_id, session_file, *, translate, logger, shared_files):
                 if metadata.get("origin_kind") == "task-notification":
                     message.update(
                         role="status",
+                        content=claude_task_notification(text, translate),
                         status_title=translate("provider.claude.history.taskNotification"),
                     )
                 messages.append(message)

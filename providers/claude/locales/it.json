@@ -29,5 +29,9 @@
   "provider.claude.interaction.expired": "Domanda scaduta",
   "provider.claude.interaction.invalid": "Domanda Claude non valida",
   "provider.claude.task.unavailable": "Attività Claude non disponibile o già terminata",
-  "provider.claude.history.taskNotification": "Notifica attività Claude"
+  "provider.claude.history.taskNotification": "Notifica attività Claude",
+  "provider.claude.history.taskStatus.completed": "Completata",
+  "provider.claude.history.taskStatus.failed": "Non riuscita",
+  "provider.claude.history.taskStatus.stopped": "Interrotta",
+  "provider.claude.history.taskOutput": "Output"
 }

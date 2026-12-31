@@ -29,5 +29,9 @@
   "provider.claude.interaction.expired": "Question expired",
   "provider.claude.interaction.invalid": "Invalid Claude question",
   "provider.claude.task.unavailable": "Claude task is unavailable or has already ended",
-  "provider.claude.history.taskNotification": "Claude task notification"
+  "provider.claude.history.taskNotification": "Claude task notification",
+  "provider.claude.history.taskStatus.completed": "Completed",
+  "provider.claude.history.taskStatus.failed": "Failed",
+  "provider.claude.history.taskStatus.stopped": "Stopped",
+  "provider.claude.history.taskOutput": "Output"
 }

@@ -64,6 +64,11 @@ const newChatBtn = { disabled: true };
 const status = { textContent: "" };
 const comparison = element("table");
 const statisticsButtons = element("div");
+const capabilityLogos = ["bureau_mcp", "plan"].map((providerCapability) => {
+  const logos = element("span");
+  logos.dataset = { providerCapability };
+  return logos;
+});
 let saved = Object.fromEntries(ids.map((id) => [id, true]));
 let failure = null;
 const requests = [];
@@ -82,6 +87,7 @@ context = {
       : id === "providerTiles" ? tiles
         : id === "providerStatisticsButtons" ? statisticsButtons : status,
     createElement: element,
+    querySelectorAll: (selector) => selector === "[data-provider-capability]" ? capabilityLogos : [],
     addEventListener() {},
   },
   Option: TestOption,
@@ -145,6 +151,8 @@ context = {
   assert.deepEqual(Array.from(options, (option) => option.value), ids);
   assert.deepEqual(Array.from(options, (option) => option.text),
     ["GitHub Copilot", "Copilot Studio", "Claude", "Codex", "Antigravity"]);
+  assert.deepEqual(capabilityLogos.map((logos) => logos.children.map((logo) => logo.alt)),
+    [[], ["GitHub Copilot", "Anthropic Claude"]], "Logos follow the declared capabilities");
   assert.deepEqual(Array.from(statisticsButtons.children, (button) => button.textContent),
     ["GitHub Copilot", "Codex"]);
   assert.deepEqual(Array.from(statisticsButtons.children, (button) => button.dataset.statisticsProvider),

@@ -996,6 +996,15 @@ input[value="cinema"] + .animation-dots i { --dot-lift: -5px; animation: animati
   background: #ffffff;
   object-fit: contain;
 }
+.settings-providers { display: inline-flex; gap: 5px; margin-left: 5px; vertical-align: -5px; }
+.settings-providers img {
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  border-radius: 5px;
+  background: #ffffff;
+  object-fit: contain;
+}
 .provider-tile > span, .mcp-open, .skill-details { flex: 1; display: grid; gap: 1px; min-width: 0; }
 .settings-list > :first-child, .skill-group h4 + .skill-toggle { border-top: 0; }
 :is(.provider-tile, .mcp-row, .skill-toggle) strong { font-weight: 600; overflow-wrap: anywhere; }
