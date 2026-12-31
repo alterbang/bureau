@@ -210,6 +210,7 @@ from bureau.services.worktrees import WorktreeService
 from bureau.services.chat_submission import (
     ChatSubmissionService, ChatSubmissionValidator,
 )
+from bureau.services.root_access import RootAccessService
 from bureau.services.service_control import ServiceControlService
 from bureau.services.theme_settings import ThemeSettingsService
 from bureau.services.versions import VersionService
@@ -1316,6 +1317,9 @@ def stop_sdk_and_exit(code):
 
 
 def shutdown_runtime():
+    root_access = COMPONENTS.get("bureau.root_access")
+    if root_access is not None:
+        root_access.shutdown()
     search = COMPONENTS.get("bureau.chat_search")
     if search is not None:
         search.close()
@@ -3275,6 +3279,28 @@ def service_update():
 def restart_service():
     result, status = service_control_service().request_restart()
     return jsonify(result), status
+
+
+COMPONENTS["bureau.root_access"] = RootAccessService(
+    logger=LOGGER, available=RootAccessService.supported(sys.platform),
+)
+
+
+@route("/api/root-access", methods=["GET", "POST", "DELETE"])
+def root_access():
+    service = COMPONENTS["bureau.root_access"]
+    if request.method == "POST":
+        result, status = service.open(request.get_json(silent=True))
+    elif request.method == "DELETE":
+        result, status = service.close()
+    else:
+        result, status = service.status(
+            check_passwordless=request.args.get("check") == "1",
+        )
+    response = jsonify(result)
+    response.status_code = status
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @route("/api/chats", methods=["GET"])

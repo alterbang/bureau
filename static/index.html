@@ -130,6 +130,7 @@
       <header>
         <button id="menuBtn" class="menu-btn" aria-label="Apri menu chat" data-i18n-attr="aria-label=chat.menu.open">☰</button>
         <h1 id="chatHeaderTitle" class="chat-header-title is-placeholder" data-i18n="chat.newHeading">Nuova chat</h1>
+        <button id="rootAccessIndicator" class="root-access-indicator" type="button" hidden></button>
         <div class="header-actions">
           <button id="chatHeaderActionsBtn" class="visibility-btn" type="button"
                   popovertarget="chatHeaderActionsPanel" aria-expanded="false"
@@ -432,6 +433,21 @@
                   <span class="provider-comparison-mark is-supported">✓</span> <span data-i18n="providers.comparison.declared">funzionalità dichiarata,</span>
                   <span class="provider-comparison-mark">- </span> <span data-i18n="providers.comparison.notDeclared">non dichiarata.</span>
                   <span data-i18n="providers.comparison.description.after">Alcune dipendono dallo stato della chat: Claude permette di cambiare directory prima del primo messaggio.</span></p>
+              </div>
+            </section>
+            <section id="rootAccessBlock" class="settings-block" data-settings-item aria-labelledby="rootAccessTitle"
+                     data-i18n-attr="data-keywords=settings.search.rootAccess" hidden>
+              <h3 id="rootAccessTitle" tabindex="-1" data-i18n="rootAccess.title">Accesso root temporaneo</h3>
+              <div class="settings-controls">
+                <p id="rootAccessStatus" class="settings-status" role="status" aria-live="polite"></p>
+                <div class="settings-actions">
+                  <button id="rootAccessEnable" type="button" data-i18n="rootAccess.enable">Attiva</button>
+                  <button id="rootAccessRevoke" class="is-danger" type="button" hidden data-i18n="rootAccess.revoke">Revoca</button>
+                </div>
+                <p id="rootAccessPasswordless" class="settings-note is-warning" hidden>
+                  <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4Z"/><path d="M12 10v4.5M12 17.3h.01"/></svg>
+                  <span data-i18n="rootAccess.passwordless">sudo è già senza password (NOPASSWD): gli agenti hanno root anche a finestra chiusa.</span></p>
+                <p class="settings-note" data-i18n="rootAccess.description">Finché è attivo, gli agenti di tutte le chat possono usare sudo.</p>
               </div>
             </section>
           </section>
@@ -994,6 +1010,28 @@
       <button id="bureauDialogCancel" type="button" data-i18n="common.cancel">Annulla</button>
       <button id="bureauDialogConfirm" type="button" class="primary">OK</button>
     </div>
+  </dialog>
+
+  <dialog id="rootAccessDialog" class="rewind-dialog" aria-labelledby="rootAccessDialogTitle">
+    <form id="rootAccessForm" class="root-access-form">
+      <h2 id="rootAccessDialogTitle" data-i18n="rootAccess.title">Accesso root temporaneo</h2>
+      <label for="rootAccessCount" data-i18n="rootAccess.duration">Durata</label>
+      <div class="root-access-duration">
+        <input id="rootAccessCount" type="number" min="1" max="43200" step="1" value="15" required>
+        <select id="rootAccessUnit" aria-label="Unità di tempo" data-i18n-attr="aria-label=rootAccess.unit">
+          <option value="m" data-i18n="rootAccess.unit.minutes">minuti</option>
+          <option value="h" data-i18n="rootAccess.unit.hours">ore</option>
+          <option value="d" data-i18n="rootAccess.unit.days">giorni</option>
+        </select>
+      </div>
+      <label for="rootAccessPassword" data-i18n="rootAccess.password">Password di sistema (sudo)</label>
+      <input id="rootAccessPassword" type="password" maxlength="1024" autocomplete="off" required>
+      <p id="rootAccessDialogStatus" role="alert"></p>
+      <div class="rewind-dialog-actions">
+        <button id="rootAccessCancel" type="button" data-i18n="common.cancel">Annulla</button>
+        <button id="rootAccessConfirm" type="submit" class="primary" data-i18n="rootAccess.enable">Attiva</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="rewindDialog" class="rewind-dialog" aria-labelledby="rewindTitle">

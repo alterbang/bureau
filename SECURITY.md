@@ -10,6 +10,11 @@ Bureau.
 - **Permissions.** Agent and Autopilot can run commands and change files
   without asking you first. Only enable trusted MCP servers, skills and
   plugins. Changes to CLI skills and plugins can affect other projects too.
+- **Temporary root access.** On Linux, while [root access](docs/guide/service.md#temporary-root-access-linux)
+  is active, agents in every chat can use `sudo`, and an agent with root can
+  make its access permanent. The system password is passed to `sudo` and never
+  stored. This limits mistakes; it does not contain a hostile agent, which runs
+  as the same user as Bureau.
 - **Stored data.** Bureau stores a password hash, not the password. Protect
   the service account and its backups. The keys for encrypted Direct Line
   secrets and transfer tokens live in the same user profile. MCP settings

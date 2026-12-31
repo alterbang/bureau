@@ -315,7 +315,7 @@ context = {
     })[key] || key } },
     currentChatId: null, pendingChatId: null, pendingChatProvider: "copilot",
     providerAvailability: { copilot: false },
-    chatProviders: new Map(),
+    chatProviders: new Map(), input: { value: "" },
     showNotice: (message) => { submitContext.notice = message; },
   };
   Object.assign(submitContext, createChatSubmit({ ...submitContext, state: submitContext }));

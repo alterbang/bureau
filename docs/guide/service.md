@@ -28,6 +28,34 @@ options. Automatic SDK detection also runs when installing while stopped.
 The installer starts Bureau and keeps the saved port if you omit it. On Windows,
 rerun it while stopped to update an existing scheduled task to the hidden launcher.
 
+## Temporary root access (Linux)
+
+To let agents use `sudo` only when needed, choose **Enable** in
+**Settings → Agents → Temporary root access**, or type `/root 15m`, `/root 2h`
+or `/root 3d` in a chat. Enter the system password in the dialog, never in the
+message. The limit is 30 days.
+
+While access is active, agents in **every** chat can use `sudo`, and the header
+shows the time left: select it to revoke, or type `/root off`. Restarting Bureau
+also revokes it. Processes already started as root keep running. Codex modes with
+a sandbox cannot use `sudo` even then.
+
+Access has a purpose only if `sudo` normally asks for a password. If Settings
+warns about `NOPASSWD`, find the rule with `sudo grep -r NOPASSWD /etc/sudoers /etc/sudoers.d`.
+Before removing it with `visudo`, run `sudo -k; sudo -v` to check that you know the
+password, and keep a root shell open until you have tried again.
+
+`sudo` must share its authorization between processes. Raspberry Pi OS already does;
+elsewhere, if Bureau asks for it, run this as the Bureau user:
+
+```bash
+echo "Defaults:$(id -un) timestamp_type=global" | sudo tee /etc/sudoers.d/bureau-timestamp
+sudo chmod 440 /etc/sudoers.d/bureau-timestamp && sudo visudo -c
+```
+
+With this setting, using `sudo` in your own terminal also authorizes agents until
+`sudo` expires, usually 5 to 15 minutes. Run `sudo -K` to end it early.
+
 ## Data and backups
 
 Bureau stores settings, job data, uploads, credentials and TLS material in

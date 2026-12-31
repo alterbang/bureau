@@ -32,6 +32,9 @@ them.
   skip that selection.
 - `/image` requests a generated image.
 - `/autoname` renames the chat.
+- `/root 15m` (or `2h`, `3d`), on Linux, asks the user for the system password and lets
+  agents use `sudo` for that time. If `sudo -n` asks for a password, suggest this
+  command; never ask for the password in the chat.
 
 ## What to avoid
 

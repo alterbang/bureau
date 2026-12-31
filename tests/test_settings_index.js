@@ -24,6 +24,7 @@ const pages = {
     claudeSuggestionsTitle: ["claudeSuggestionsToggle"],
     directlineSettingsTitle: ["directlineSecret", "saveDirectlineSecret", "removeDirectlineSecret"],
     providerComparisonTitle: ["providerDifferencesOnly", "providerComparison"],
+    rootAccessTitle: ["rootAccessStatus", "rootAccessEnable", "rootAccessRevoke"],
   },
   usage: {
     usagePageTitle: ["providerStatisticsButtons", "statisticsRefreshBtn", "accountStatisticsCard",

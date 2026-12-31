@@ -28,6 +28,7 @@ import { isSidebarCloseSwipe, isSidebarOutsideTap } from "./modules/sidebar-gest
 import { createSidebarResize } from "./modules/sidebar-resize.js";
 import { createLogSettings } from "./modules/log-settings.js";
 import { createGithubSettings } from "./modules/github-settings.js";
+import { createRootAccess } from "./modules/root-access.js";
 import { initializeServiceRestart } from "./modules/service-restart.js";
 import { createChatTransferSettings } from "./modules/chat-transfer-settings.js";
 import { createServiceTaskSettings } from "./modules/service-task-settings.js";
@@ -508,6 +509,7 @@ function showSettings(open, focusComposer = true) {
     loadVersions();
     loadLogSettings();
     loadGithubSettings();
+    void loadRootAccess(true);
     loadChatTransferSettings();
     loadProviderSettings();
     void loadMcpStatus(currentChatId);
@@ -580,6 +582,10 @@ const { isServiceRestarting } = initializeServiceRestart({
   document, window, fetch, readApiResponse, showNotice,
   getNotice: () => chatNotice.textContent,
   isBusy: () => busy || activeJobs.size > 0,
+});
+
+const { loadRootAccess, runRootCommand, isRootAccessAvailable } = createRootAccess({
+  document, window, jsonRequest, showNotice,
 });
 
 const { selectedPermissions, syncPermissions } = createChatPermissions({
@@ -912,7 +918,7 @@ const { updateSlashSuggestions, isNativeSkill } = createSlashSuggestions({
   getCurrentChatMetadata: () => listedChats.find((chat) => chat.id === currentChatId)?.native_metadata || {},
   getProviderCommands: (provider) => providerCommands.get(provider),
   getPendingChatProvider: () => pendingChatProvider, providerSelect, providerSupports, providerDefinition,
-  jsonRequest, showNotice,
+  jsonRequest, showNotice, isRootAccessAvailable,
 });
 
 const ensureCwdChat = createEnsureCwdChat({
@@ -1608,7 +1614,7 @@ const { submitChat } = createChatSubmit({
   updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement,
   sendCommand, hasPendingRelease, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList,
   rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage,
-  attachPlanActions, openChat, updateSlashSuggestions, isNativeSkill, startWorktreeChat,
+  attachPlanActions, openChat, updateSlashSuggestions, isNativeSkill, startWorktreeChat, runRootCommand,
 });
 form.addEventListener("submit", submitChat);
 badgeStartBtn.addEventListener("click", () => {
@@ -1699,6 +1705,7 @@ async function initializeProviderUi() {
 
 void initializeProviderUi().then(startOnFirstVisit);
 loadThemeSettings();
+void loadRootAccess();
 
 const { loadServiceUpdate } = createServiceUpdates({
   document, window, fetch, readApiResponse, showNotice, settingsBtn,

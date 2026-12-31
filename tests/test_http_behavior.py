@@ -99,6 +99,7 @@ EXPECTED_ROUTE_METHODS = {
     "/api/push/key [GET]",
     "/api/push/subscriptions [DELETE,POST]",
     "/api/push/test [POST]",
+    "/api/root-access [DELETE,GET,POST]",
     "/api/service [GET]",
     "/api/service/restart [POST]",
     "/api/service/update [GET,POST]",

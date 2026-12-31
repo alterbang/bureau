@@ -2,7 +2,7 @@ const DESKTOP_LIMIT = 6;
 const MOBILE_LIMIT = 4;
 const FILE_SEARCH_DELAY = 120;
 
-export function createSlashSuggestions({ window, input, slashSuggestions, slashBtn, document, autoResize, canUseMcpMentions, getMcpServers, getCurrentChatId, getCurrentChatProvider, getCurrentChatMetadata, getProviderCommands, getPendingChatId, getPendingChatProvider, providerSelect, providerSupports, providerDefinition, jsonRequest, showNotice }) {
+export function createSlashSuggestions({ window, input, slashSuggestions, slashBtn, document, autoResize, canUseMcpMentions, getMcpServers, getCurrentChatId, getCurrentChatProvider, getCurrentChatMetadata, getProviderCommands, getPendingChatId, getPendingChatProvider, providerSelect, providerSupports, providerDefinition, jsonRequest, showNotice, isRootAccessAvailable = () => false }) {
   // The tab chosen by the user; a search may temporarily show the other one.
   let preferredTab = "bureau";
   let opened = false;
@@ -45,6 +45,7 @@ export function createSlashSuggestions({ window, input, slashSuggestions, slashB
       ...(providerSupports(provider, "working_directory")
         ? [command("/cwd", "chat.commands.cwd"), command("/worktree", "chat.worktree.start"), command("/badge", "chat.commands.badge"), command("/bureau", "chat.commands.badge")] : []),
       command("/autoname", "chat.commands.autoname"),
+      ...(isRootAccessAvailable() ? [command("/root ", "chat.commands.root")] : []),
       command("/help", "chat.commands.help"),
     ];
   }

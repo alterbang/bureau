@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Temporary root access on Linux.** Enter the system password in **Settings → Agents** or with
+  `/root 15m`, `/root 2h` or `/root 3d` to let agents use `sudo` until the time runs out. A badge
+  in the header shows the time left and revokes it.
+
 ### Changed
 
 - Folder, branch and usage move to a line below the composer, hidden on phones while the

@@ -459,6 +459,36 @@ avviene anche quando reinstalli a servizio fermo. Su Windows, riesegui
 l’installer a servizio fermo per aggiornare un task esistente al lanciatore
 senza finestra.
 
+### Accesso root temporaneo (Linux)
+
+Per consentire `sudo` agli agenti solo quando serve, scegli **Attiva** in
+**Impostazioni → Agenti → Accesso root temporaneo**, oppure scrivi `/root 15m`,
+`/root 2h` o `/root 3g` in una chat. Inserisci la password di sistema nella
+finestra di dialogo, mai nel messaggio. Il limite è 30 giorni.
+
+Finché l’accesso è attivo, gli agenti di **tutte** le chat possono usare `sudo`
+e l’intestazione mostra il tempo residuo: selezionalo per revocare, oppure
+scrivi `/root off`. Anche il riavvio di Bureau lo revoca. I processi già avviati
+come root continuano. Le modalità Codex con sandbox non possono comunque usare `sudo`.
+
+L’accesso a tempo ha senso solo se di norma `sudo` chiede la password. Se le
+Impostazioni segnalano `NOPASSWD`, trova la regola con
+`sudo grep -r NOPASSWD /etc/sudoers /etc/sudoers.d`. Prima di rimuoverla con
+`visudo`, esegui `sudo -k; sudo -v` per verificare di conoscere la password e
+tieni aperta una shell root finché non hai riprovato.
+
+`sudo` deve condividere l’autorizzazione tra i processi. Raspberry Pi OS lo fa già;
+altrove, se Bureau lo richiede, esegui con l’utente di Bureau:
+
+```bash
+echo "Defaults:$(id -un) timestamp_type=global" | sudo tee /etc/sudoers.d/bureau-timestamp
+sudo chmod 440 /etc/sudoers.d/bureau-timestamp && sudo visudo -c
+```
+
+Con questa impostazione, anche usare `sudo` nel tuo terminale autorizza gli agenti
+fino alla scadenza di `sudo`, di solito da 5 a 15 minuti. Esegui `sudo -K` per
+chiuderla prima.
+
 ### Dati e backup
 
 Bureau conserva impostazioni, dati dei lavori, allegati, credenziali, chiavi

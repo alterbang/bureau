@@ -1,6 +1,15 @@
-export function createChatSubmit({ state, window, document, sessionStorage, FormData = globalThis.FormData, input, modelSelect, reasoningSelect, permissionModeSelects, attachmentPicker, attachmentBtn, messagesEl, chatProviders, chatModels, chatAutoTiers, chatReasoningEfforts, chatUsages, chatPlans, showNotice, currentChatJob, submitInteractionDecision, submitGuidance, isCurrentChatBusy, ensureCwdChat, isDirectoryPickerCommand, openDirectoryPicker, modelForSelection, autoTiersAvailable, tierForSelection, reasoningControlsAvailable, selectedPermissions, canUseMcpMentions, extractMcpMentions, providerSupports, selectedMcpServerIds, renderMcpServers, updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement, sendCommand, hasPendingRelease = () => false, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList, rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage, attachPlanActions, openChat, updateSlashSuggestions, isNativeSkill, startWorktreeChat }) {
+export function createChatSubmit({ state, window, document, sessionStorage, FormData = globalThis.FormData, input, modelSelect, reasoningSelect, permissionModeSelects, attachmentPicker, attachmentBtn, messagesEl, chatProviders, chatModels, chatAutoTiers, chatReasoningEfforts, chatUsages, chatPlans, showNotice, currentChatJob, submitInteractionDecision, submitGuidance, isCurrentChatBusy, ensureCwdChat, isDirectoryPickerCommand, openDirectoryPicker, modelForSelection, autoTiersAvailable, tierForSelection, reasoningControlsAvailable, selectedPermissions, canUseMcpMentions, extractMcpMentions, providerSupports, selectedMcpServerIds, renderMcpServers, updateChatBusyState, addMessage, autoResize, renderAttachmentPreviews, createJobActivityElement, sendCommand, hasPendingRelease = () => false, canRevisePendingRelease, revisePendingRelease, newRequestId, rememberJob, streamChat, refreshChatMessages, loadChatList, rememberTransientClaudeUsage, setProviderControls, setModelControls, renderChatUsage, attachPlanActions, openChat, updateSlashSuggestions, isNativeSkill, startWorktreeChat, runRootCommand }) {
   async function submitChat(e) {
     e.preventDefault();
+    // Independent of the chat: it also works during a turn.
+    if (/^\/root(?:\s|$)/i.test(input.value.trim())) {
+      if (runRootCommand(input.value.trim())) {
+        input.value = "";
+        autoResize();
+        updateSlashSuggestions();
+      }
+      return;
+    }
     const selectedProvider = state.currentChatId
       ? chatProviders.get(state.currentChatId) || "copilot" : state.pendingChatProvider;
     if (!state.providerAvailability?.[selectedProvider]) {
