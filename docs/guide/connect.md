@@ -5,7 +5,7 @@ before installing it on a device: the device will trust every certificate
 that CA signs.
 
 1. Copy only the CA certificate over a trusted channel. Its path is
-   `~/.bureau/bureau_tls/ca.crt` on Linux or `%LOCALAPPDATA%\Bureau\bureau_tls\ca.crt` on Windows.
+   `~/.bureau/bureau_tls/ca.crt` on Linux and macOS or `%LOCALAPPDATA%\Bureau\bureau_tls\ca.crt` on Windows.
 
 2. Compare its SHA-256 fingerprint with the one the installer printed,
    then install it as a trusted CA. On iOS, also enable full trust under

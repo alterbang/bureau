@@ -56,13 +56,19 @@ it asks for a password, starts Bureau as a service and checks HTTPS.
 curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/linux/install.sh -o bureau-install.sh && bash ./bureau-install.sh
 ```
 
+**macOS** (Apple Silicon or Intel)
+
+```bash
+curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/macos/install.sh -o bureau-install.sh && bash ./bureau-install.sh
+```
+
 **Windows** (PowerShell, no WSL needed)
 
 ```powershell
 irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1 | iex
 ```
 
-Both install the latest stable release. To read the code first, see
+They install the latest stable release. To read the code first, see
 [install from a clone](docs/guide/install.md).
 
 Then [connect your browser and phone](docs/guide/connect.md) and
@@ -103,7 +109,7 @@ notifications. [Details](docs/guide/privacy.md).
 
 | | |
 | --- | --- |
-| [Install](docs/guide/install.md) | Linux, Windows, options, ports |
+| [Install](docs/guide/install.md) | Linux, macOS, Windows, options, ports |
 | [Connect](docs/guide/connect.md) | Certificates, phone app, notifications |
 | [Providers](docs/guide/providers.md) | Set up each agent |
 | [First chat](docs/guide/first-chat.md) | Modes, permissions, `/badge` |

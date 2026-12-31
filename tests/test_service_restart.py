@@ -1,5 +1,6 @@
 import isolated_env
 import os
+import plistlib
 import subprocess
 import tempfile
 import threading
@@ -99,6 +100,38 @@ class ServiceRestartTests(unittest.TestCase):
             self.assertIn("error", result.json())
             timer.assert_not_called()
             self.assertFalse(self.service.restarting)
+
+    @unittest.skipUnless(hasattr(os, "getuid"), "POSIX only")
+    def test_launchd_restart_requires_this_process_and_keep_alive(self):
+        label = ServiceControlService.LAUNCHD_LABEL
+        with tempfile.TemporaryDirectory() as home:
+            agent = Path(home) / "Library/LaunchAgents" / f"{label}.plist"
+            agent.parent.mkdir(parents=True)
+            pid = os.getpid()
+            for keep_alive, output, returncode, status in (
+                ({"SuccessfulExit": False}, f"x = {{\n\tpid = {pid}\n}}\n", 0, 202),
+                (False, f"x = {{\n\tpid = {pid}\n}}\n", 0, 503),
+                (True, f"x = {{\n\tpid = 0\n\tc = {{\n\t\tpid = {pid}\n\t}}\n}}\n", 0, 503),
+                (True, "", 113, 503),
+            ):
+                with self.subTest(keep_alive=keep_alive, output=output):
+                    agent.write_bytes(plistlib.dumps({"KeepAlive": keep_alive}))
+                    run = Mock(return_value=subprocess.CompletedProcess([], returncode, output, ""))
+                    timer = Mock()
+                    self.install_service(
+                        platform_name="launchd", environment={"HOME": home},
+                        run_process=run, timer_factory=timer,
+                    )
+                    self.assertEqual(
+                        self.client.post("/api/service/restart").status_code, status,
+                    )
+                    self.assertEqual(timer.called, status == 202)
+                    self.assertEqual(run.call_args.args[0], [
+                        "/bin/launchctl", "print", f"gui/{os.getuid()}/{label}",
+                    ])
+            agent.unlink()
+            run.return_value = subprocess.CompletedProcess([], 0, f"\tpid = {pid}\n", "")
+            self.assertEqual(self.client.post("/api/service/restart").status_code, 503)
 
     def test_restart_requests_graceful_listener_shutdown(self):
         with patch.object(self.backend.app.state, "request_shutdown", create=True) as shutdown:

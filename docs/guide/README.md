@@ -2,7 +2,7 @@
 
 [Leggi in italiano](README-it.md)
 
-- [Install Bureau](install.md): Linux and Windows, options and ports
+- [Install Bureau](install.md): Linux, macOS and Windows, options and ports
 - [Connect your browser and phone](connect.md): certificates, the phone app and notifications
 - [Set up your providers](providers.md): sign in to each agent once
 - [Your first chat](first-chat.md): modes, permissions and `/badge`

@@ -26,6 +26,23 @@ logger = logging.getLogger(__name__)
 _SERVER_CERT_VALIDITY_DAYS = 398
 
 
+def _macos_network_identity():
+    """Return the Bonjour name and interface addresses: macOS has no `ip` command."""
+    outputs = []
+    for command in (["/usr/sbin/scutil", "--get", "LocalHostName"], ["/sbin/ifconfig", "-a"]):
+        try:
+            result = subprocess.run(
+                command, capture_output=True, text=True, encoding="utf-8", timeout=3,
+            )
+            outputs.append(result.stdout if result.returncode == 0 else "")
+        except (OSError, subprocess.SubprocessError):
+            logger.warning("Impossibile rilevare gli indirizzi di rete locali")
+            outputs.append("")
+    local_name, interfaces = outputs
+    addresses = set(re.findall(r"^\s+inet6? (\S+)", interfaces, re.MULTILINE))
+    return local_name.strip().lower(), addresses
+
+
 def collect_tls_subject_alt_names():
     """Collect hostnames and private IP addresses used to reach the service."""
     names = {"DNS:localhost", "IP:127.0.0.1", "IP:::1"}
@@ -38,6 +55,10 @@ def collect_tls_subject_alt_names():
             names.add(f"DNS:{hostname}")
 
     addresses = set()
+    if sys.platform == "darwin":
+        local_name, addresses = _macos_network_identity()
+        if re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", local_name):
+            names.add(f"DNS:{local_name}.local")
     try:
         for family, *_rest, sockaddr in socket.getaddrinfo(socket.gethostname(), None):
             if family in (socket.AF_INET, socket.AF_INET6):

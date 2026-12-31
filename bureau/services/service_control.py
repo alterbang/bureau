@@ -1,6 +1,8 @@
 """Controlled update and restart of the Bureau service."""
 
 import os
+import plistlib
+import re
 import subprocess
 import threading
 import time
@@ -14,6 +16,7 @@ class ServiceControlService:
     """Manages state, checks, and update/restart operations."""
 
     UPDATE_CACHE_SECONDS = 600
+    LAUNCHD_LABEL = "io.github.alterbang.bureau"  # Also in deploy/macos/_service.sh.
 
     def __init__(
         self, *, directory, python_executable, logger, activity_error,
@@ -121,6 +124,33 @@ class ServiceControlService:
             return localized_message("api.service.systemdSupervisorRequired"), 503
         return None
 
+    def launchd_supervision_error(self):
+        """Check that launchd runs this process and restarts it after a failure."""
+        agent = (
+            Path(self.environment.get("HOME") or Path.home())
+            / "Library/LaunchAgents" / f"{self.LAUNCHD_LABEL}.plist"
+        )
+        try:
+            result = self.run_process(
+                ["/bin/launchctl", "print", f"gui/{os.getuid()}/{self.LAUNCHD_LABEL}"],
+                capture_output=True, text=True, encoding="utf-8", timeout=5,
+            )
+            keep_alive = None
+            if result.returncode == 0:
+                with agent.open("rb") as file:
+                    keep_alive = plistlib.load(file).get("KeepAlive")
+        except (OSError, ValueError, plistlib.InvalidFileException, subprocess.SubprocessError):
+            self.logger.exception("Impossibile verificare il servizio launchd")
+            return localized_message("api.service.launchdCheckFailed"), 503
+        pid = re.search(r"^\tpid = (\d+)$", result.stdout, re.MULTILINE)
+        if (pid is None or pid.group(1) != str(self.current_pid)
+                or keep_alive not in (True, {"SuccessfulExit": False})):
+            self.logger.warning(
+                "Riavvio non disponibile: supervisione launchd non verificata"
+            )
+            return localized_message("api.service.launchdSupervisorRequired"), 503
+        return None
+
     def windows_supervision_error(self):
         """Verifica il lanciatore Windows indicato dall'ambiente."""
         try:
@@ -147,6 +177,8 @@ class ServiceControlService:
     def supervision_error(self):
         if self.platform_name == "windows":
             return self.windows_supervision_error()
+        if self.platform_name == "launchd":
+            return self.launchd_supervision_error()
         return self.systemd_supervision_error()
 
     def activity_or_supervision_error(self):

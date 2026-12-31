@@ -67,7 +67,7 @@ dependencies; `requirements/copilot.txt` and `requirements/claude.txt`
 isolate optional SDKs. [`requirements.txt`](../requirements.txt) installs
 the full set. [`constraints.txt`](../constraints.txt) records verified
 versions; `utilities/refresh-constraints.sh` refreshes the registry.
-FastAPI and Uvicorn serve HTTPS on Linux and Windows; Werkzeug hashes and
+FastAPI and Uvicorn serve HTTPS on Linux, macOS, and Windows; Werkzeug hashes and
 verifies passwords. [`compatibility.json`](../compatibility.json) records
 verified CLI versions. `/api/versions` compares detected CLI and SDK versions
 with these references; mismatches are informational, not startup blockers.
@@ -829,7 +829,9 @@ the previous helper. The helper survives a Bureau restart, which finds it throug
 
 Restart and update check Bureau activity, queues, and unreconciled rewinds,
 not external CLI sessions. Restart requires known supervision. For systemd,
-`MainPID` must match and `Restart` must be `always` or `on-failure`. On
+`MainPID` must match and `Restart` must be `always` or `on-failure`. For
+launchd, the `pid` in `launchctl print` must match and the LaunchAgent must
+set `KeepAlive`, at least for unsuccessful exits. On
 Windows the scheduled task runs `pythonw.exe` with `run-hidden.py`, which
 starts `run-bureau.ps1` with `CREATE_NO_WINDOW` and waits for it. PowerShell
 sets `BUREAU_SUPERVISOR_PID` and launches the app through the same
@@ -862,12 +864,20 @@ updates to intermediate commits are outside Bureau's updater. See the
 
 ### Installation and portability
 
-`deploy/linux/` and `deploy/windows/` have matching `install`, `start`,
+`deploy/linux/`, `deploy/macos/`, and `deploy/windows/` have matching `install`, `start`,
 `stop`, `status`, `update`, and `uninstall` scripts. A fresh install
 checks out the latest stable release tag; an existing checkout uses its
 revision. Linux uses apt for missing prerequisites and registers systemd.
 Windows uses winget for Git/Python and registers an interactive scheduled
-task to access user profiles and credentials. Both start Bureau and probe
+task to access user profiles and credentials. macOS registers a user
+LaunchAgent without `sudo`, so Bureau runs in the desktop session with its
+profiles and keychain. Its scripts support Bash 3.2 and avoid the
+`/usr/bin/git` and `/usr/bin/python3` placeholders. `stop` runs `launchctl
+bootout` but keeps the plist, so Bureau starts at the next sign-in; if
+`bootout` reports an error, it sends SIGTERM and checks that launchd does not
+restart the process. Each offline install rewrites the plist with the current
+`PATH` and CLI paths. On Intel Macs, `constraints.txt` pins the last
+`cryptography` version with wheels for them. All start Bureau and probe
 HTTPS before reporting success. Provider detection checks binaries,
 optional SDKs, and local Studio credentials; it does not call agents or
 verify remote authentication. Login and Settings remain available without

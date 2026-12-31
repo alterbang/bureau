@@ -67,8 +67,8 @@ incerto. Le sezioni seguenti spiegano il motivo e le eccezioni.
   SDK opzionali. L'aggregatore [requirements.txt](../requirements.txt)
   conserva l'installazione completa. [constraints.txt](../constraints.txt)
   registra le versioni verificate; `utilities/refresh-constraints.sh`
-  aggiorna il registro completo. FastAPI e Uvicorn servono HTTPS su Linux e
-  Windows; Werkzeug genera e verifica gli hash delle password.
+  aggiorna il registro completo. FastAPI e Uvicorn servono HTTPS su Linux,
+  macOS e Windows; Werkzeug genera e verifica gli hash delle password.
 - [compatibility.json](../compatibility.json) registra le versioni delle CLI
   verificate; `/api/versions` le confronta con quelle rilevate e con le versioni
   SDK nei vincoli. Il confronto è informativo: una differenza non blocca l'uso.
@@ -1028,7 +1028,9 @@ finiscono; `stop.ps1` li interrompe, perché non può terminare processi elevati
 Riavvio e aggiornamento controllano attività e code di Bureau e rewind non
 riconciliati, non le sessioni CLI esterne. Il riavvio richiede supervisione
 verificata: con systemd `MainPID`
-deve coincidere col processo e `Restart` essere `always` o `on-failure`; su
+deve coincidere col processo e `Restart` essere `always` o `on-failure`; con
+launchd deve coincidere il `pid` di `launchctl print` e il LaunchAgent avere
+`KeepAlive` attivo, anche solo con `SuccessfulExit` falso; su
 Windows il task avvia `pythonw.exe` e `run-hidden.py`, che lancia
 `run-bureau.ps1` con `CREATE_NO_WINDOW` e ne attende la chiusura. Lo script
 PowerShell imposta `BUREAU_SUPERVISOR_PID` e avvia l'app tramite lo stesso
@@ -1067,14 +1069,23 @@ Portabilità Windows: `os.kill(pid, 0)` termina il processo (`process_exists` us
 `OpenProcess`); il lock d'istanza usa `msvcrt.locking`; file e
 sottoprocessi usano UTF-8 esplicito e file scritti LF.
 
-Gli installer utente hanno nomi simmetrici in `deploy/linux/` e
+Gli installer utente hanno nomi simmetrici in `deploy/linux/`, `deploy/macos/` e
 `deploy/windows/`: `install`, `start`, `stop`, `status`, `update`,
 `uninstall`. L'installazione da zero risolve l'ultima GitHub Release stabile
 e clona il tag; da un checkout esistente usa invece la revisione già presente.
 Linux installa i prerequisiti mancanti con apt e registra systemd.
 Windows usa winget per Git/Python e un'attività pianificata con sessione
 interattiva per accedere ai profili e alle credenziali dell'utente.
-Entrambi avviano Bureau e verificano l'endpoint HTTPS prima di dichiarare
+macOS registra un LaunchAgent dell'utente, senza `sudo`: gira nella sessione
+grafica, dove sono disponibili profili e portachiavi. Gli script sono compatibili
+con Bash 3.2 e non usano i segnaposto `/usr/bin/git` e `/usr/bin/python3`, che senza
+Command Line Tools aprono solo una finestra di installazione. `stop` scarica il
+LaunchAgent con `launchctl bootout` e lascia il plist, quindi Bureau riparte al login
+successivo. Se `bootout` segnala un errore, invia SIGTERM al processo e controlla che
+launchd non lo rilanci. Ogni installazione a servizio fermo riscrive il plist con `PATH` e
+percorsi correnti. Sui Mac Intel `constraints.txt` fissa l'ultima versione di
+`cryptography` che ha wheel per quella architettura.
+Tutti avviano Bureau e verificano l'endpoint HTTPS prima di dichiarare
 successo. Il rilevatore provider controlla CLI, SDK necessari e credenziali
 locali Studio senza invocare agenti o verificare autenticazioni remote; in
 assenza di provider avvisa ma lascia accessibili login e Impostazioni.

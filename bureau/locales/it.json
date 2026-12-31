@@ -1180,6 +1180,8 @@
   "api.statistics.sessionUnavailable": "Impossibile leggere le statistiche SDK della sessione",
   "api.statistics.pricesTimeout": "Tempo scaduto caricando i prezzi del catalogo SDK",
   "api.statistics.pricesUnavailable": "Impossibile caricare i prezzi correnti dei modelli",
+  "api.service.launchdCheckFailed": "Impossibile verificare il servizio launchd",
+  "api.service.launchdSupervisorRequired": "Riavvio disponibile solo se Bureau è avviato dal LaunchAgent creato da deploy/macos/install.sh",
   "api.service.systemdCheckFailed": "Impossibile verificare il servizio systemd",
   "api.service.systemdSupervisorRequired": "Riavvio disponibile solo con bureau.service e Restart=on-failure o always",
   "api.service.windowsSupervisorRequired": "Riavvio disponibile solo se l'app è avviata dal lanciatore Windows (BUREAU_SUPERVISOR_PID non impostata)",

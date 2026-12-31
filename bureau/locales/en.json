@@ -1180,6 +1180,8 @@
   "api.statistics.sessionUnavailable": "Unable to read session SDK statistics",
   "api.statistics.pricesTimeout": "Timed out while loading the SDK model price catalog",
   "api.statistics.pricesUnavailable": "Unable to load current model prices",
+  "api.service.launchdCheckFailed": "Unable to verify the launchd service",
+  "api.service.launchdSupervisorRequired": "Restart is available only when Bureau runs as the LaunchAgent created by deploy/macos/install.sh",
   "api.service.systemdCheckFailed": "Unable to verify the systemd service",
   "api.service.systemdSupervisorRequired": "Restart is available only with bureau.service and Restart=on-failure or always",
   "api.service.windowsSupervisorRequired": "Restart is available only when the app is launched by the Windows supervisor (BUREAU_SUPERVISOR_PID is not set)",

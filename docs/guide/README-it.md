@@ -92,7 +92,7 @@ a mano.
 Bureau gira direttamente sul computer come **servizio supervisionato**.
 
 Esegui l’installer per
-[Linux](#linux) o [Windows](#windows) con il tuo utente abituale. Lo script
+[Linux](#linux), [macOS](#macos) o [Windows](#windows) con il tuo utente abituale. Lo script
 verifica la presenza di Git e Python 3.11 o successivo, ti chiede di scegliere
 una password, avvia Bureau e controlla che risponda via HTTPS.
 
@@ -104,8 +104,8 @@ una password, avvia Bureau e controlla che risponda via HTTPS.
 I comandi rapidi eseguono uno script da `main` che su una macchina nuova
 installa l’ultima release stabile di GitHub. Se preferisci leggere il codice
 prima di eseguirlo, clona il repository, passa al [tag della release](https://github.com/alterbang/bureau/releases/latest)
-che ti interessa, esamina lo script per [Linux](../../deploy/linux/install.sh) o
-[Windows](../../deploy/windows/install.ps1) nel clone ed esegui da lì il
+che ti interessa, esamina lo script per [Linux](../../deploy/linux/install.sh),
+[macOS](../../deploy/macos/install.sh) o [Windows](../../deploy/windows/install.ps1) nel clone ed esegui da lì il
 [comando di installazione](#gestione-del-servizio). Da un clone si installa
 la revisione selezionata.
 
@@ -123,6 +123,24 @@ personalizzato. Se riconfiguri un checkout esistente, viene usato quel checkout.
 
 ```bash
 curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/linux/install.sh -o bureau-install.sh && bash ./bureau-install.sh
+```
+
+### macOS
+
+Esegui lo script **senza** `sudo`, dal Terminale della tua sessione grafica. Se
+manca Git, macOS propone di installare i Command Line Tools: completa
+l’installazione e riesegui lo script. Se manca Python 3.11 o successivo,
+l’installer usa Homebrew, se disponibile; altrimenti scaricalo da
+[python.org](https://www.python.org/downloads/macos/).
+
+Bureau gira come LaunchAgent: parte quando accedi al Mac e resta in esecuzione
+finché non esci dalla sessione. macOS può segnalare un nuovo elemento in
+background. Quando il Mac è in stop, Bureau e i suoi lavori sono sospesi.
+
+La scelta della porta e della cartella è la stessa di Linux.
+
+```bash
+curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/macos/install.sh -o bureau-install.sh && bash ./bureau-install.sh
 ```
 
 ### Windows
@@ -147,15 +165,15 @@ L’installer include automaticamente nell’ambiente Python di Bureau (`.venv`)
 
 Puoi anche includere esplicitamente gli SDK per CLI non ancora installate. Gli altri provider non richiedono SDK. `none` disattiva la selezione automatica, ma non disinstalla gli SDK già presenti.
 
-| Opzione | Linux | Windows |
-| --- | --- | --- |
-| GitHub Copilot SDK | `--providers copilot` | `-Providers copilot` |
-| Claude Agent SDK | `--providers claude` | `-Providers claude` |
-| Entrambi gli SDK | `--providers all` | `-Providers all` |
-| Disattivare la selezione automatica degli SDK | `--providers none` | `-Providers none` |
-| Porta HTTPS (predefinita `7891`) | Richiesta interattiva o `--port 8443` | Richiesta interattiva |
+| Opzione | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| GitHub Copilot SDK | `--providers copilot` | `--providers copilot` | `-Providers copilot` |
+| Claude Agent SDK | `--providers claude` | `--providers claude` | `-Providers claude` |
+| Entrambi gli SDK | `--providers all` | `--providers all` | `-Providers all` |
+| Disattivare la selezione automatica degli SDK | `--providers none` | `--providers none` | `-Providers none` |
+| Porta HTTPS (predefinita `7891`) | Richiesta interattiva o `--port 8443` | Richiesta interattiva o `--port 8443` | Richiesta interattiva |
 
-**Linux:** aggiungi le opzioni dopo `./bureau-install.sh` nel comando rapido.
+**Linux e macOS:** aggiungi le opzioni dopo `./bureau-install.sh` nel comando rapido.
 
 **Windows:** scarica lo script ed eseguilo con `-File`. Per esempio, per
 installare entrambi gli SDK (la porta viene richiesta interattivamente):
@@ -193,7 +211,7 @@ locale. Verificala prima di installarla su un dispositivo: il dispositivo
 accetterà tutti i certificati firmati da quella CA.
 
 1. Copia sul dispositivo solo il certificato della CA tramite un canale
-   fidato. Il percorso è `~/.bureau/bureau_tls/ca.crt` su Linux o
+   fidato. Il percorso è `~/.bureau/bureau_tls/ca.crt` su Linux e macOS o
    `%LOCALAPPDATA%\Bureau\bureau_tls\ca.crt` su Windows.
 
 2. Confronta l’impronta SHA-256 con quella mostrata dall’installer, poi
@@ -429,16 +447,16 @@ impostazioni della chat o i lavori in corso.
 
 Esegui i comandi dalla cartella di installazione, con l’utente che ha
 installato Bureau. La cartella predefinita è `~/.local/share/bureau` su
-Linux o `%LOCALAPPDATA%\Programs\Bureau` su Windows.
+Linux e macOS o `%LOCALAPPDATA%\Programs\Bureau` su Windows.
 
-| Azione | Linux | Windows (PowerShell) |
-| --- | --- | --- |
-| Mostrare stato, URL e percorso dei log | `bash deploy/linux/status.sh` | `.\deploy\windows\status.ps1` |
-| Arrestare | `bash deploy/linux/stop.sh` | `.\deploy\windows\stop.ps1` |
-| Avviare | `bash deploy/linux/start.sh` | `.\deploy\windows\start.ps1` |
-| Installare o riconfigurare | `bash deploy/linux/install.sh` | `.\deploy\windows\install.ps1` |
-| Aggiornare a servizio fermo | `bash deploy/linux/update.sh` | `.\deploy\windows\update.ps1` |
-| Disinstallare | `bash deploy/linux/uninstall.sh` | `.\deploy\windows\uninstall.ps1` |
+| Azione | Linux | macOS | Windows (PowerShell) |
+| --- | --- | --- | --- |
+| Mostrare stato, URL e percorso dei log | `bash deploy/linux/status.sh` | `bash deploy/macos/status.sh` | `.\deploy\windows\status.ps1` |
+| Arrestare | `bash deploy/linux/stop.sh` | `bash deploy/macos/stop.sh` | `.\deploy\windows\stop.ps1` |
+| Avviare | `bash deploy/linux/start.sh` | `bash deploy/macos/start.sh` | `.\deploy\windows\start.ps1` |
+| Installare o riconfigurare | `bash deploy/linux/install.sh` | `bash deploy/macos/install.sh` | `.\deploy\windows\install.ps1` |
+| Aggiornare a servizio fermo | `bash deploy/linux/update.sh` | `bash deploy/macos/update.sh` | `.\deploy\windows\update.ps1` |
+| Disinstallare | `bash deploy/linux/uninstall.sh` | `bash deploy/macos/uninstall.sh` | `.\deploy\windows\uninstall.ps1` |
 
 **Riavvio e aggiornamento.** Attendi la fine dei lavori in corso e in coda,
 poi risolvi eventuali rewind in sospeso. In **Impostazioni → Servizio**
@@ -455,11 +473,14 @@ aggiornare esegui `stop`, poi `update` e, solo se l’aggiornamento riesce,
 Per aggiungere un SDK o cambiare porta, esegui `stop` e poi
 `install` con le opzioni desiderate. L’installer avvia Bureau e conserva
 la porta salvata se non ne indichi una. Il rilevamento automatico degli SDK
-avviene anche quando reinstalli a servizio fermo. Su Windows, riesegui
+avviene anche quando reinstalli a servizio fermo. Su macOS, riesegui
+l’installer a servizio fermo se cambi il `PATH` o la posizione di una CLI. Su Windows, riesegui
 l’installer a servizio fermo per aggiornare un task esistente al lanciatore
 senza finestra.
 
 ### Accesso root temporaneo
+
+Disponibile su Linux e Windows.
 
 #### Linux
 
@@ -507,7 +528,7 @@ notificare mai, Bureau rifiuta l’attivazione.
 ### Dati e backup
 
 Bureau conserva impostazioni, dati dei lavori, allegati, credenziali, chiavi
-e certificati TLS in `~/.bureau` su Linux o `%LOCALAPPDATA%\Bureau` su Windows.
+e certificati TLS in `~/.bureau` su Linux e macOS o `%LOCALAPPDATA%\Bureau` su Windows.
 
 > [!NOTE]
 > **Questa cartella da sola non è un backup completo.** Copilot, Claude e Codex
@@ -517,7 +538,7 @@ e certificati TLS in `~/.bureau` su Linux o `%LOCALAPPDATA%\Bureau` su Windows.
 
 ### Disinstallazione e reinstallazione
 
-**Linux** — La disinstallazione rimuove servizio e ambiente Python dopo conferma,
+**Linux e macOS** — La disinstallazione rimuove servizio e ambiente Python dopo conferma,
 conservando clone e dati.
 
 **Windows** — La disinstallazione richiede conferma ed elimina definitivamente

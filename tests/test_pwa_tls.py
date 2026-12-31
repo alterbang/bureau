@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import ssl
+import subprocess
 import sys
 import tempfile
 import threading
@@ -22,7 +23,8 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tls_support import (
-    build_https_server, ensure_tls_certificates, resolve_server_certificate, start_https_listener,
+    build_https_server, collect_tls_subject_alt_names, ensure_tls_certificates,
+    resolve_server_certificate, start_https_listener,
 )
 
 
@@ -103,6 +105,34 @@ class PwaTlsTests(unittest.TestCase):
         response = self.client.get("/api/tls/ca")
         self.assertEqual(response.status_code, 503)
         self.assertIn("error", response.json())
+
+    def test_macos_certificate_names_include_bonjour_and_interface_addresses(self):
+        outputs = {
+            "scutil": "Studio-Mac\n",
+            "ifconfig": (
+                "en0: flags=8863<UP> mtu 1500\n"
+                "\tinet6 fe80::1%en0 prefixlen 64\n"
+                "\tinet 192.168.1.20 netmask 0xffffff00 broadcast 192.168.1.255\n"
+                "utun4: flags=8051<UP> mtu 1280\n"
+                "\tinet 100.101.102.103 --> 100.101.102.103 netmask 0xffffffff\n"
+                "\tinet 8.8.8.8 netmask 0xffffffff\n"
+            ),
+        }
+
+        def run(command, **_kwargs):
+            return subprocess.CompletedProcess(command, 0, outputs[Path(command[0]).name], "")
+
+        with (
+            patch("bureau.services.tls.sys.platform", "darwin"),
+            patch("bureau.services.tls.shutil.which", return_value=None),
+            patch("bureau.services.tls.socket.getaddrinfo", side_effect=OSError),
+            patch("bureau.services.tls.subprocess.run", side_effect=run),
+        ):
+            names = collect_tls_subject_alt_names()
+        self.assertIn("DNS:studio-mac.local", names)
+        self.assertIn("IP:192.168.1.20", names)
+        self.assertIn("IP:100.101.102.103", names)
+        self.assertFalse({"IP:fe80::1", "IP:8.8.8.8", "IP:192.168.1.255"} & set(names))
 
     def test_local_ca_signs_private_server_certificate(self):
         names = ["DNS:server.example", "IP:192.0.2.10"]

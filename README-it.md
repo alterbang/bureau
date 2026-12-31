@@ -56,13 +56,19 @@ abituale: chiede una password, avvia Bureau come servizio e controlla HTTPS.
 curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/linux/install.sh -o bureau-install.sh && bash ./bureau-install.sh
 ```
 
+**macOS** (Apple Silicon o Intel)
+
+```bash
+curl -fL https://raw.githubusercontent.com/alterbang/bureau/main/deploy/macos/install.sh -o bureau-install.sh && bash ./bureau-install.sh
+```
+
 **Windows** (PowerShell, senza WSL)
 
 ```powershell
 irm https://raw.githubusercontent.com/alterbang/bureau/main/deploy/windows/install.ps1 | iex
 ```
 
-Entrambi installano l’ultima release stabile. Per leggere prima il codice, vedi
+Tutti installano l’ultima release stabile. Per leggere prima il codice, vedi
 [l’installazione da un clone](docs/guide/README-it.md#installazione).
 
 Poi [collega browser e telefono](docs/guide/README-it.md#accedi-dal-browser) e

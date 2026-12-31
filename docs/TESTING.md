@@ -42,6 +42,12 @@ inoltrata dal bootstrap, mantenimento senza opzione e rifiuto delle porte
 errate o occupate. Una home o un clone temporanei da soli non
 isolano il servizio di sistema.
 
+`test_install_macos.py` fa lo stesso per `deploy/macos/`, con `launchctl` simulato,
+e gira anche su Linux; su macOS usa `/bin/bash` 3.2. Non prova il comportamento
+reale di launchd: prima del rilascio collaudare su un Mac installazione, riavvio
+dalle Impostazioni, stop, avvio al login e disinstallazione. Su macOS
+`test_install_linux.py` fallisce, perché gli script Linux richiedono strumenti GNU.
+
 `test_provider_readiness.py` verifica CLI, SDK e file credenziali senza
 eseguirli; `test_service_readiness.py` verifica che la sonda HTTPS riconosca
 la pagina di login e segnali listener estranei o timeout. Su Linux eseguire

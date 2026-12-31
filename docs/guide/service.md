@@ -1,17 +1,17 @@
 # Run the service
 
 Run these commands from the installation directory as the user who installed
-Bureau. The default directory is `~/.local/share/bureau` on Linux or
+Bureau. The default directory is `~/.local/share/bureau` on Linux and macOS or
 `%LOCALAPPDATA%\Programs\Bureau` on Windows.
 
-| Action | Linux | Windows (PowerShell) |
-| --- | --- | --- |
-| Show status, URL and log location | `bash deploy/linux/status.sh` | `.\deploy\windows\status.ps1` |
-| Stop | `bash deploy/linux/stop.sh` | `.\deploy\windows\stop.ps1` |
-| Start | `bash deploy/linux/start.sh` | `.\deploy\windows\start.ps1` |
-| Install or reconfigure | `bash deploy/linux/install.sh` | `.\deploy\windows\install.ps1` |
-| Update while stopped | `bash deploy/linux/update.sh` | `.\deploy\windows\update.ps1` |
-| Uninstall | `bash deploy/linux/uninstall.sh` | `.\deploy\windows\uninstall.ps1` |
+| Action | Linux | macOS | Windows (PowerShell) |
+| --- | --- | --- | --- |
+| Show status, URL and log location | `bash deploy/linux/status.sh` | `bash deploy/macos/status.sh` | `.\deploy\windows\status.ps1` |
+| Stop | `bash deploy/linux/stop.sh` | `bash deploy/macos/stop.sh` | `.\deploy\windows\stop.ps1` |
+| Start | `bash deploy/linux/start.sh` | `bash deploy/macos/start.sh` | `.\deploy\windows\start.ps1` |
+| Install or reconfigure | `bash deploy/linux/install.sh` | `bash deploy/macos/install.sh` | `.\deploy\windows\install.ps1` |
+| Update while stopped | `bash deploy/linux/update.sh` | `bash deploy/macos/update.sh` | `.\deploy\windows\update.ps1` |
+| Uninstall | `bash deploy/linux/uninstall.sh` | `bash deploy/macos/uninstall.sh` | `.\deploy\windows\uninstall.ps1` |
 
 **Restart or update.** Wait for active and queued work to finish and resolve
 pending rewinds. In **Settings → Service**, choose **Restart service** or
@@ -25,10 +25,13 @@ run `stop`, then `update`, then `start` only if the update succeeds.
 
 To add an SDK or change ports, run `stop` followed by `install` with the desired
 options. Automatic SDK detection also runs when installing while stopped.
-The installer starts Bureau and keeps the saved port if you omit it. On Windows,
+The installer starts Bureau and keeps the saved port if you omit it. On macOS,
+rerun it while stopped after changing `PATH` or the location of a CLI. On Windows,
 rerun it while stopped to update an existing scheduled task to the hidden launcher.
 
 ## Temporary root access
+
+Available on Linux and Windows.
 
 ### Linux
 
@@ -74,7 +77,7 @@ to enable access.
 ## Data and backups
 
 Bureau stores settings, job data, uploads, credentials and TLS material in
-`~/.bureau` on Linux or `%LOCALAPPDATA%\Bureau` on Windows.
+`~/.bureau` on Linux and macOS or `%LOCALAPPDATA%\Bureau` on Windows.
 
 > [!NOTE]
 > **That directory alone is not a complete backup.** Copilot, Claude and Codex
@@ -83,7 +86,7 @@ Bureau stores settings, job data, uploads, credentials and TLS material in
 
 ## Uninstalling and reinstalling
 
-**Linux** — Uninstalling removes the service and Python environment after
+**Linux and macOS** — Uninstalling removes the service and Python environment after
 confirmation, preserving the clone and Bureau data.
 
 **Windows** — Uninstalling requires confirmation and permanently removes

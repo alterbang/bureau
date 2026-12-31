@@ -15,7 +15,16 @@ trap 'rm -rf -- "$temporary"' EXIT
 "$temporary/venv/bin/python" -m pip install --upgrade -r requirements.txt
 {
     printf '%s\n' '# Registro delle versioni Python verificate; rigenerare con utilities/refresh-constraints.sh.'
-    "$temporary/venv/bin/python" -m pip freeze
+    # Intel Macs keep the last cryptography release that ships wheels for them.
+    "$temporary/venv/bin/python" -m pip freeze | awk '
+        /^cryptography==/ {
+            print $0 "; sys_platform != '"'darwin'"' or platform_machine != '"'x86_64'"'"
+            print "# Last release with wheels for Intel Macs."
+            print "cryptography==48.0.1; sys_platform == '"'darwin'"' and platform_machine == '"'x86_64'"'"
+            next
+        }
+        { print }
+    '
 } > constraints.txt
 
 if git ls-files --error-unmatch constraints.txt >/dev/null 2>&1; then

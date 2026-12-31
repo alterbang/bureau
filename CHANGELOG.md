@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/root 3d`, and agents can run commands as root until the time runs out. A badge in the header
   shows the time left and revokes it. Linux asks for the system password; Windows asks for
   confirmation on the PC and can keep access until you sign out.
+- **macOS installer.** Bureau installs on Apple Silicon and Intel Macs as a LaunchAgent that starts
+  at sign-in, with the same service commands and the same restart and updates from Settings.
 
 ### Changed
 

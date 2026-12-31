@@ -3169,7 +3169,7 @@ def github_settings():
     return jsonify({"ok": True, "default_user": user})
 
 
-SERVICE_MANAGER = "windows" if sys.platform == "win32" else "systemd"
+SERVICE_MANAGER = {"win32": "windows", "darwin": "launchd"}.get(sys.platform, "systemd")
 
 
 def service_activity_error():
