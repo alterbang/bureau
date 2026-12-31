@@ -220,7 +220,8 @@ class Helper:
             kind: threading.Thread(target=forward, args=(kind, stream), daemon=True)
             for kind, stream in ((OUTPUT, process.stdout), (ERRORS, process.stderr))
         }
-        for thread in (*pumps.values(), threading.Thread(target=watch, daemon=True)):
+        watcher = threading.Thread(target=watch, daemon=True)
+        for thread in (*pumps.values(), watcher):
             thread.start()
         while process.poll() is None:
             if self.kill.is_set():
@@ -238,6 +239,9 @@ class Helper:
                 thread.join(0.05)
         with write_lock:
             send_message(connection, {"exit": process.returncode})
+        # Let the client receive the exit status before closing with a recv pending.
+        connection.shutdown(socket.SHUT_WR)
+        watcher.join(1)
 
 
 def serve(pending):

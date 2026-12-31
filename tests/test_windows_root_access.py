@@ -94,7 +94,36 @@ class WindowsRootAccessTests(unittest.TestCase):
     def test_large_output_is_complete(self):
         self.service.open({"duration": "1h"})
         result = self.python("import sys; sys.stdout.write('x' * 3000000)")
-        self.assertEqual((result.returncode, len(result.stdout)), (0, 3000000))
+        self.assertEqual(
+            (result.returncode, len(result.stdout)), (0, 3000000), result.stderr,
+        )
+
+    def test_exit_status_is_delivered_before_connection_closes(self):
+        helper = root_helper.Helper("ab" * 32, None)
+        server, client = socket.socketpair()
+        client.settimeout(5)
+        thread = threading.Thread(target=helper._run, args=(server, {
+            "argv": [sys.executable, "-c", "print('done')"],
+            "cwd": str(self.root), "env": self.environment,
+        }), daemon=True)
+        thread.start()
+        try:
+            output = b""
+            while True:
+                kind, data = root_helper.receive_frame(client)
+                if kind == root_helper.MESSAGE:
+                    self.assertEqual(json.loads(data), {"exit": 0})
+                    break
+                self.assertEqual(kind, root_helper.OUTPUT)
+                output += data
+            self.assertEqual(output.splitlines(), [b"done"])
+            self.assertEqual(client.recv(1), b"")
+        finally:
+            client.close()
+            thread.join(5)
+            server.close()
+            helper.listener.close()
+        self.assertFalse(thread.is_alive())
 
     def test_new_window_replaces_the_previous_helper(self):
         self.service.open({"duration": "session"})
