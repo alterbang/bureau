@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Copilot's local statistics list the month's sessions again.
+- Chats from the other providers stay in the list when the Copilot CLI is not installed.
 - Opening an old Claude chat no longer moves it to the top of the list as if it were recent.
 
 ## [0.8.7] - 2026-12-27

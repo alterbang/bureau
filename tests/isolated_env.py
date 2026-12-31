@@ -42,6 +42,13 @@ missing_bins = TEMP_HOME / "missing-bins"
 for name in ("COPILOT_BIN", "CLAUDE_BIN", "CODEX_BIN", "ANTIGRAVITY_BIN"):
     os.environ[name] = str(missing_bins / name.lower())
 
+# Tests replace the Copilot client, so its CLI must look installed; the
+# placeholder is not executable and can never start a real runtime.
+placeholder_bins = TEMP_HOME / "placeholder-bins"
+placeholder_bins.mkdir()
+(placeholder_bins / "copilot").touch(mode=0o600)
+os.environ["COPILOT_BIN"] = str(placeholder_bins / "copilot")
+
 
 TEST_PASSWORD = "bureau-test-password"
 BASE_URL = "https://bureau.example"

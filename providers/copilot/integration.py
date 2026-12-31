@@ -45,9 +45,10 @@ class CopilotBureauAdapter:
         session_yaml_string, normalized_event_timestamp,
         dispatch_stream, dispatch_stream_async, session_store_db, message_timestamp,
         bureau_database_path, has_database_scope, nonnegative_number,
-        copilot_bin, package_version, run_process,
+        copilot_bin, package_version, run_process, available,
     ):
         self._manager = manager
+        self.available = available
         self.native_sessions = native_sessions
         self.service_sessions = set()
         self._read_native_chat = read_native_chat
@@ -97,9 +98,6 @@ class CopilotBureauAdapter:
 
     def accepts_request(self, request):
         return isinstance(request, SdkChatRequest)
-
-    def available(self):
-        return True
 
     def prompt(self, prompt):
         from copilot._jsonrpc import JsonRpcError, ProcessExitedError

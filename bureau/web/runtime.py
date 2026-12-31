@@ -1216,9 +1216,14 @@ def run_sdk_operation(operation, timeout=30, runner="sdk"):
     return sdk_manager.run(operation, timeout=timeout)
 
 
+def copilot_available():
+    return bool(shutil.which(COPILOT_BIN) or Path(COPILOT_BIN).is_file())
+
+
 def create_copilot_adapter():
     return CopilotBureauAdapter(
         manager=lambda: sdk_manager,
+        available=lambda: copilot_available(),
         native_sessions=lambda: native_sessions(),
         read_native_chat=lambda *args, **kwargs: read_native_chat(*args, **kwargs),
         sdk_history_messages=lambda *args, **kwargs: sdk_history_messages(*args, **kwargs),

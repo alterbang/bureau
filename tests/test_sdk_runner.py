@@ -953,6 +953,14 @@ class SdkRunnerTests(SdkRunnerTestCase):
             self.assertEqual(second.json()[0]["id"], chat_id)
             self.assertEqual(db.execute("PRAGMA data_version").fetchone()[0], version)
 
+    def test_chat_list_skips_copilot_when_its_cli_is_missing(self):
+        self.client.list_sessions = AsyncMock(side_effect=RuntimeError("Copilot CLI not found"))
+        missing = str(self.backend.SESSION_STATE_DIR / "missing-copilot")
+        with patch.object(self.backend, "COPILOT_BIN", missing):
+            response = self.browser.get("/api/chats")
+        self.assertEqual(response.status_code, 200, response.json())
+        self.client.list_sessions.assert_not_called()
+
     def test_sdk_session_list_api_errors_are_explicit(self):
         self.client.list_sessions = AsyncMock(side_effect=RuntimeError("session.list fallita"))
         with patch.object(self.backend.subprocess, "run") as cli:
