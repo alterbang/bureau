@@ -2,7 +2,9 @@
 """Entry point for the Bureau service."""
 
 import logging
+import os
 import sys
+from pathlib import Path
 
 from bureau.core.config import Config
 from bureau.web.app import create_app
@@ -10,6 +12,10 @@ from tls_support import start_https_listener
 
 
 def main():
+    if sys.platform == "win32":
+        # Agents inherit the bureau-root command.
+        tools = Path(__file__).resolve().parent / "deploy" / "windows" / "bin"
+        os.environ["PATH"] = f"{tools}{os.pathsep}{os.environ.get('PATH', '')}"
     config = Config.from_environment()
     app = create_app(config)
     logging.basicConfig(level=logging.ERROR)

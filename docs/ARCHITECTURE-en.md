@@ -814,6 +814,15 @@ with `sudo -v` alone, any password could extend an open window. A thread renews 
 cache until the deadline and then clears it with `sudo -K`. State is only in memory:
 if Bureau crashes, access ends with the `sudo` timeout.
 
+On Windows (`bureau/services/windows_root_access.py`) the UAC prompt is the
+confirmation and starts an elevated `root_helper.py` in the user's session: there is no
+permanent service. The helper only listens on the loopback; both ends prove with HMAC
+that they know a random key stored in the profile, so any process of the same user can
+use it. There is no way to extend a window: a new one needs a new prompt and replaces
+the previous helper. The helper survives a Bureau restart, which finds it through
+`root_helper.json`, and ends at sign-out. On revocation, started commands finish;
+`stop.ps1` interrupts them, because it cannot terminate elevated processes.
+
 ## Service and updates
 
 ### Supervision

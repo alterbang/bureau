@@ -48,7 +48,7 @@ their contents.
 | Guide and tour | — | `modules/guided-tour.js`, `index.html` |
 | Settings and restart | routes in `bureau/web/runtime.py`, services in `bureau/services/` | `modules/settings-index.js`, `showSettings` |
 | Release updates | `service_updates.py`, `bureau/services/service_control.py`, `utilities/update_release.py` | `modules/service-updates.js` |
-| Temporary root access | `bureau/services/root_access.py`, route in `bureau/web/runtime.py` | `modules/root-access.js` |
+| Temporary root access | `bureau/services/root_access.py`, `windows_root_access.py`, `root_helper.py`, route in `bureau/web/runtime.py` | `modules/root-access.js` |
 | Versions and compatibility | `bureau/services/versions.py`, routes in `bureau/web/runtime.py` | `loadVersions` |
 | API error codes | `bureau/web/error_codes.py`, hooks in `bureau/web/runtime.py` | existing error handling |
 

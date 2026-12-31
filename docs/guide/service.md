@@ -28,7 +28,9 @@ options. Automatic SDK detection also runs when installing while stopped.
 The installer starts Bureau and keeps the saved port if you omit it. On Windows,
 rerun it while stopped to update an existing scheduled task to the hidden launcher.
 
-## Temporary root access (Linux)
+## Temporary root access
+
+### Linux
 
 To let agents use `sudo` only when needed, choose **Enable** in
 **Settings → Agents → Temporary root access**, or type `/root 15m`, `/root 2h`
@@ -55,6 +57,19 @@ sudo chmod 440 /etc/sudoers.d/bureau-timestamp && sudo visudo -c
 
 With this setting, using `sudo` in your own terminal also authorizes agents until
 `sudo` expires, usually 5 to 15 minutes. Run `sudo -K` to end it early.
+
+### Windows
+
+Use the same setting or `/root`, then confirm the User Account Control (UAC) prompt on
+the PC's desktop, in person or through remote desktop. If it does not appear in front,
+check the taskbar. Without a duration, access lasts until you sign out of Windows;
+`/root 15m`, `/root 2h` or `/root 3d` set a limit.
+
+Agents run administrator commands with `bureau-root <program> [arguments]`. The command
+cannot ask for input. Agents in **every** chat can use it until you revoke access.
+Restarting Bureau from Settings does not revoke it; `stop.ps1` does, and interrupts
+administrator commands still running. If UAC is set to never notify, Bureau refuses
+to enable access.
 
 ## Data and backups
 

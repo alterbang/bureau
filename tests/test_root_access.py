@@ -70,7 +70,7 @@ class RootAccessServiceTests(unittest.TestCase):
         sudo = FakeSudo()
         service = self.make(sudo)
         self.assertEqual(self.open(service, "2h"), (
-            {"available": True, "remaining_seconds": 7200}, 200,
+            {"available": True, "confirmation": "password", "remaining_seconds": 7200}, 200,
         ))
         self.now += 60
         self.assertEqual(service.status()[0]["remaining_seconds"], 7140)

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Git Bash does not find bureau-root.cmd without its extension.
+repo=$(cd "$(dirname "$0")/../../.." && pwd) || exit 1
+exec "$repo/.venv/Scripts/python.exe" -I "$repo/bureau/services/root_helper.py" run "$@"

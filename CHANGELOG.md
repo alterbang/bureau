@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Temporary root access on Linux.** Enter the system password in **Settings → Agents** or with
-  `/root 15m`, `/root 2h` or `/root 3d` to let agents use `sudo` until the time runs out. A badge
-  in the header shows the time left and revokes it.
+- **Temporary root access.** Turn it on in **Settings → Agents** or with `/root 15m`, `/root 2h` or
+  `/root 3d`, and agents can run commands as root until the time runs out. A badge in the header
+  shows the time left and revokes it. Linux asks for the system password; Windows asks for
+  confirmation on the PC and can keep access until you sign out.
 
 ### Changed
 

@@ -1012,6 +1012,15 @@ aperta si potrebbe prolungare con qualsiasi password. Un thread rinnova la cache
 fino alla scadenza e poi la svuota con `sudo -K`. Lo stato è solo in memoria: se
 Bureau termina in modo anomalo, l'accesso scade con il timeout di `sudo`.
 
+Su Windows (`bureau/services/windows_root_access.py`) la conferma è il prompt UAC, che
+avvia `root_helper.py` elevato nella sessione dell'utente: nessun servizio permanente.
+L'helper ascolta solo su loopback; le due parti provano con HMAC di conoscere una chiave
+casuale salvata nel profilo, accessibile quindi a tutti i processi dello stesso utente.
+Non esiste un'operazione di proroga: una nuova finestra richiede un nuovo prompt e
+sostituisce l'helper precedente. L'helper sopravvive al riavvio di Bureau, che lo
+ritrova da `root_helper.json`, e termina al logout. Alla revoca i comandi avviati
+finiscono; `stop.ps1` li interrompe, perché non può terminare processi elevati.
+
 ## Servizio e aggiornamenti
 
 ### Supervisione

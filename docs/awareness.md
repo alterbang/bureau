@@ -32,9 +32,11 @@ them.
   skip that selection.
 - `/image` requests a generated image.
 - `/autoname` renames the chat.
-- `/root 15m` (or `2h`, `3d`), on Linux, asks the user for the system password and lets
-  agents use `sudo` for that time. If `sudo -n` asks for a password, suggest this
-  command; never ask for the password in the chat.
+- `/root 15m` (or `2h`, `3d`) lets agents run commands as root or administrator for that
+  time, after the user confirms. On Linux use `sudo -n`; on Windows prefix the command
+  with `bureau-root`, for example `bureau-root powershell -NoProfile -File C:\path\script.ps1`:
+  it takes no input, and complex commands belong in a script. If access is not active,
+  suggest `/root`; never ask for a password in the chat.
 
 ## What to avoid
 

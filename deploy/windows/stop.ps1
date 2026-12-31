@@ -20,6 +20,13 @@ function Stop-BureauCapturedProcess {
     }
 }
 
+# The elevated helper cannot be stopped from here: ask it to exit first.
+if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA "Bureau\root_helper.json")) {
+    & (Join-Path $repo ".venv\Scripts\python.exe") -I (Join-Path $repo "bureau\services\root_helper.py") stop
+    if ($LASTEXITCODE -ne 0) { throw "Could not stop the root access helper." }
+    Start-Sleep -Seconds 1
+}
+
 $launcherArgument = Get-BureauArgumentPattern "-File" (Join-Path $repo "deploy\windows\run-bureau.ps1")
 $repoArgument = Get-BureauArgumentPattern "-RepoPath" $repo
 $processes = @(Get-CimInstance Win32_Process)

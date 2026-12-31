@@ -214,6 +214,7 @@ from bureau.services.root_access import RootAccessService
 from bureau.services.service_control import ServiceControlService
 from bureau.services.theme_settings import ThemeSettingsService
 from bureau.services.versions import VersionService
+from bureau.services.windows_root_access import WindowsRootAccessService
 from service_updates import (
     apply_repository_update, inspect_update_repository, run_update_command, update_git,
 )
@@ -3281,8 +3282,11 @@ def restart_service():
     return jsonify(result), status
 
 
-COMPONENTS["bureau.root_access"] = RootAccessService(
-    logger=LOGGER, available=RootAccessService.supported(sys.platform),
+COMPONENTS["bureau.root_access"] = (
+    WindowsRootAccessService(logger=LOGGER, config_dir=CONFIG_DIR)
+    if sys.platform == "win32" else RootAccessService(
+        logger=LOGGER, available=RootAccessService.supported(sys.platform),
+    )
 )
 
 

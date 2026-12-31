@@ -459,7 +459,9 @@ avviene anche quando reinstalli a servizio fermo. Su Windows, riesegui
 l’installer a servizio fermo per aggiornare un task esistente al lanciatore
 senza finestra.
 
-### Accesso root temporaneo (Linux)
+### Accesso root temporaneo
+
+#### Linux
 
 Per consentire `sudo` agli agenti solo quando serve, scegli **Attiva** in
 **Impostazioni → Agenti → Accesso root temporaneo**, oppure scrivi `/root 15m`,
@@ -488,6 +490,19 @@ sudo chmod 440 /etc/sudoers.d/bureau-timestamp && sudo visudo -c
 Con questa impostazione, anche usare `sudo` nel tuo terminale autorizza gli agenti
 fino alla scadenza di `sudo`, di solito da 5 a 15 minuti. Esegui `sudo -K` per
 chiuderla prima.
+
+#### Windows
+
+Usa la stessa impostazione o `/root`, poi conferma la richiesta di Controllo account
+utente (UAC) sul desktop del PC, di persona o da desktop remoto. Se non appare in primo
+piano, controlla la barra delle applicazioni. Senza durata l’accesso vale fino al logout
+da Windows; `/root 15m`, `/root 2h` o `/root 3g` impostano un limite.
+
+Gli agenti eseguono i comandi da amministratore con `bureau-root <programma> [argomenti]`.
+Il comando non può chiedere input. Gli agenti di **tutte** le chat possono usarlo finché
+non revochi l’accesso. Il riavvio di Bureau dalle Impostazioni non lo revoca; `stop.ps1`
+sì, e interrompe i comandi da amministratore ancora in corso. Se UAC è impostato per non
+notificare mai, Bureau rifiuta l’attivazione.
 
 ### Dati e backup
 

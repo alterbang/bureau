@@ -63,7 +63,10 @@ class RootAccessService:
     def status(self, check_passwordless=False):
         deadline = self.deadline
         remaining = max(0, round(deadline - self.clock())) if deadline is not None else 0
-        result = {"available": self.available, "remaining_seconds": remaining}
+        result = {
+            "available": self.available, "confirmation": "password",
+            "remaining_seconds": remaining,
+        }
         if self.available and check_passwordless:
             try:
                 # With a command, -k ignores the cache without clearing it.

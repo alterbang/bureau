@@ -1,0 +1,3 @@
+# Git Bash rejects CRLF scripts.
+bureau-root text eol=lf
+bureau-root.cmd -text

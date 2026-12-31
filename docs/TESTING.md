@@ -67,6 +67,10 @@ non predefinita e verificare invio e test di trasferimento tra porte diverse.
 Verificare che un host senza provider mostri l'avviso ma consenta accesso alle Impostazioni;
 autenticazione e primo turno vanno provati solo con account e sessioni dedicati.
 
+L'accesso root su Windows è provato con l'helper reale ma non elevato. Il prompt UAC va
+collaudato a mano su Windows: conferma, annullamento, `bureau-root whoami /groups`
+con livello High, revoca, riavvio di Bureau e `stop.ps1` con l'accesso attivo.
+
 ## Comandi
 
 ```bash

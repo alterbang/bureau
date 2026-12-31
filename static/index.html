@@ -447,7 +447,7 @@
                 <p id="rootAccessPasswordless" class="settings-note is-warning" hidden>
                   <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4Z"/><path d="M12 10v4.5M12 17.3h.01"/></svg>
                   <span data-i18n="rootAccess.passwordless">sudo è già senza password (NOPASSWD): gli agenti hanno root anche a finestra chiusa.</span></p>
-                <p class="settings-note" data-i18n="rootAccess.description">Finché è attivo, gli agenti di tutte le chat possono usare sudo.</p>
+                <p class="settings-note" data-i18n="rootAccess.description">Finché è attivo, gli agenti di tutte le chat possono eseguire comandi come root o amministratore.</p>
               </div>
             </section>
           </section>
@@ -1024,9 +1024,10 @@
           <option value="m" data-i18n="rootAccess.unit.minutes">minuti</option>
           <option value="h" data-i18n="rootAccess.unit.hours">ore</option>
           <option value="d" data-i18n="rootAccess.unit.days">giorni</option>
+          <option id="rootAccessSession" value="session" hidden disabled data-i18n="rootAccess.unit.session">fino al logout da Windows</option>
         </select>
       </div>
-      <label for="rootAccessPassword" data-i18n="rootAccess.password">Password di sistema (sudo)</label>
+      <label id="rootAccessPasswordLabel" for="rootAccessPassword" data-i18n="rootAccess.password">Password di sistema (sudo)</label>
       <input id="rootAccessPassword" type="password" maxlength="1024" autocomplete="off" required>
       <p id="rootAccessDialogStatus" role="alert"></p>
       <div class="rewind-dialog-actions">
