@@ -21,7 +21,7 @@ class LocalizedGitHubAuthError(LocalizedError, GitHubAuthError):
 class GitService:
     def __init__(
         self, *, run_process, environment, logger, read_session_metadata,
-        session_is_running, refresh_job, generate_commit_message,
+        provider_registry, refresh_job, generate_commit_message,
         build_commit_prompt, build_commit_diff_context, generate_release_notes, build_release_prompt,
         build_commit_revision_prompt, build_release_revision_prompt,
         load_default_user, valid_session_id,
@@ -31,7 +31,7 @@ class GitService:
         self.environment = environment
         self.logger = logger
         self.read_session_metadata = read_session_metadata
-        self.session_is_running = session_is_running
+        self.provider_registry = provider_registry
         self.refresh_job = refresh_job
         self.generate_commit_message = generate_commit_message
         self.build_commit_prompt = build_commit_prompt
@@ -202,7 +202,33 @@ class GitService:
             )},
         )
 
-    def _repository_safety_error(self, db, repo_root, session_state_dir):
+    def _provider_label(self, provider_id):
+        definition = self.provider_registry.definition(provider_id)
+        return definition.label if definition else str(provider_id or "Bureau")
+
+    def _working_in_repository(self, provider_id):
+        return self._response({
+            "error": localized_message(
+                "api.git.providerWorkingInRepository",
+                {"provider": self._provider_label(provider_id)},
+            ),
+        }, 409)
+
+    def _is_in_repository(self, directory, repo_root):
+        try:
+            result = self.run_process(
+                ["git", "rev-parse", "--show-toplevel"],
+                cwd=Path(directory).expanduser().resolve(strict=True),
+                capture_output=True, text=True, encoding="utf-8", timeout=5,
+            )
+            return (
+                result.returncode == 0
+                and Path(result.stdout.strip()).resolve() == repo_root
+            )
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+            return False
+
+    def _repository_safety_error(self, db, repo_root, session_state_dir, chat_provider):
         active_jobs = db.execute(
             "SELECT id, chat_id FROM chat_jobs WHERE status = 'running'"
         ).fetchall()
@@ -211,7 +237,7 @@ class GitService:
             if not refreshed or refreshed["status"] != "running":
                 continue
             active_chat = db.execute(
-                "SELECT working_directory FROM chats WHERE id = ?",
+                "SELECT working_directory, provider FROM chats WHERE id = ?",
                 (active_job["chat_id"],),
             ).fetchone()
             active_metadata = Path(session_state_dir) / active_job["chat_id"]
@@ -219,61 +245,36 @@ class GitService:
                 self.read_session_metadata(active_metadata).get("cwd")
                 if active_metadata.is_dir() else None
             )
-            active_cwd = Path(
+            active_cwd = (
                 (active_chat["working_directory"] if active_chat else None)
                 or active_metadata_cwd or Path.cwd()
-            ).expanduser()
-            try:
-                active_cwd = active_cwd.resolve(strict=True)
-                active_root = self.run_process(
-                    ["git", "rev-parse", "--show-toplevel"],
-                    cwd=active_cwd, capture_output=True, text=True, encoding="utf-8",
-                    timeout=5,
+            )
+            if self._is_in_repository(active_cwd, repo_root):
+                return self._working_in_repository(
+                    active_chat["provider"] if active_chat else None
                 )
-            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
-                continue
-            if (
-                active_root.returncode == 0
-                and Path(active_root.stdout.strip()).resolve() == repo_root
-            ):
-                return self._response({
-                    "error": localized_message("api.git.copilotWorkingInRepository"),
-                }, 409)
 
-        try:
-            session_dirs = list(Path(session_state_dir).iterdir())
-        except FileNotFoundError:
-            # Copilot creates this directory on first use: no directory, no sessions.
-            session_dirs = []
-        except OSError as exc:
-            self.logger.error(
-                "Impossibile verificare sessioni attive per /git: %s", exc
-            )
-            return self._response(
-                {"error": localized_message("api.git.activeJobsUnavailable")}, 503
-            )
-        for active_session in session_dirs:
-            if not active_session.is_dir() or not self.session_is_running(active_session):
-                continue
-            active_metadata_cwd = self.read_session_metadata(active_session).get("cwd")
-            if not active_metadata_cwd:
+        for provider_id in self.provider_registry.ids():
+            module = self.provider_registry.module(provider_id)
+            if module is None or not module.supports_operation("active_directories"):
                 continue
             try:
-                active_cwd = Path(active_metadata_cwd).expanduser().resolve(strict=True)
-                active_root = self.run_process(
-                    ["git", "rev-parse", "--show-toplevel"],
-                    cwd=active_cwd, capture_output=True, text=True, encoding="utf-8",
-                    timeout=5,
+                directories = module.active_directories()
+            except OSError as exc:
+                self.logger.error(
+                    "Impossibile verificare sessioni attive %s per /git: %s", provider_id, exc
                 )
-            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
-                continue
-            if (
-                active_root.returncode == 0
-                and Path(active_root.stdout.strip()).resolve() == repo_root
-            ):
+                # Only the chat's own provider may block it: others stay independent.
+                if provider_id != self.provider_registry.canonical_id(chat_provider):
+                    continue
                 return self._response({
-                    "error": localized_message("api.git.copilotWorkingInRepository"),
-                }, 409)
+                    "error": localized_message(
+                        "api.git.activeJobsUnavailable",
+                        {"provider": self._provider_label(provider_id)},
+                    ),
+                }, 503)
+            if any(self._is_in_repository(path, repo_root) for path in directories):
+                return self._working_in_repository(provider_id)
 
         try:
             status = self.run_process(
@@ -444,7 +445,9 @@ class GitService:
             return result.stdout.strip() or None, None
 
         def repository_safety_error():
-            return self._repository_safety_error(db, repo_root, session_state_dir)
+            return self._repository_safety_error(
+                db, repo_root, session_state_dir, chat["provider"],
+            )
 
         if git_action == "branch":
             current_branch, error = read_current_branch()

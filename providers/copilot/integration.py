@@ -40,7 +40,7 @@ class CopilotBureauAdapter:
     def __init__(
         self, *, manager, native_sessions, read_native_chat, sdk_history_messages,
         chat_rows_by_ids, ensure_chat_import, get_db, run_sdk,
-        session_state, session_is_running, attach_expired_interaction_status,
+        session_state, session_is_running, read_session_metadata, attach_expired_interaction_status,
         auto_model_response_timestamps, valid_session, write_session_name, logger,
         session_yaml_string, normalized_event_timestamp,
         dispatch_stream, dispatch_stream_async, session_store_db, message_timestamp,
@@ -67,6 +67,7 @@ class CopilotBureauAdapter:
         self.run_sdk = run_sdk
         self.session_state = session_state
         self.session_is_running = session_is_running
+        self.read_session_metadata = read_session_metadata
         self.attach_expired_interaction_status = attach_expired_interaction_status
         self.auto_model_response_timestamps = auto_model_response_timestamps
         self.valid_session = valid_session
@@ -589,6 +590,18 @@ class CopilotBureauAdapter:
             chat_id in self.manager.active or chat_id in self.manager.blocked_sessions
             or self.session_is_running(self.session_state() / chat_id)
         )
+
+    def active_directories(self):
+        try:
+            session_dirs = list(self.session_state().iterdir())
+        except FileNotFoundError:
+            # Copilot creates this directory on first use: no directory, no sessions.
+            return []
+        directories = (
+            self.read_session_metadata(path).get("cwd") for path in session_dirs
+            if path.is_dir() and self.session_is_running(path)
+        )
+        return [directory for directory in directories if directory]
 
     def copy_details(self, chat_id, fallback_cwd):
         chat = self.read_native_chat(chat_id, include_messages=False)

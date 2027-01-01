@@ -203,7 +203,7 @@ BUILTIN_PROVIDERS = (
             "auto_tiers",
             "cli_version", "sdk_status",
             "composer_commands", "parse_chat_command",
-            "is_busy", "copy_details", "copy_session", "transfer_session",
+            "is_busy", "active_directories", "copy_details", "copy_session", "transfer_session",
             "transfer_transcript_path", "validate_transfer_transcript",
             "receive_transfer", "rollback_transfer_import", "remove_transfer_staging",
         }),

@@ -368,7 +368,10 @@ di applicabilità restituiti da `session.instructions.getSources` prima di
 disconnettere il turno completato. L'ispettore non rilegge il filesystem e non
 riapre la sessione per ricostruire l'elenco.
 `/git pull` aggiorna il branch corrente solo con albero di lavoro pulito e senza
-job Bureau o sessioni CLI Copilot attivi nel repository.
+job Bureau o sessioni native attive nel repository. Le sessioni avviate fuori da
+Bureau le dichiara ogni provider con l'operazione facoltativa `active_directories`,
+oggi solo Copilot. Se la verifica fallisce, blocca solo le chat di quel provider;
+per le altre l'errore resta nel log.
 Commit chiede se includere solo lo staged quando esiste, altrimenti esegue
 `git add .`; senza messaggio genera il subject con il runner configurato per i
 messaggi di commit, inviandogli il diff staged. Il subject è proposto in chat

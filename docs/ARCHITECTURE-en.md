@@ -282,8 +282,11 @@ separate arguments, no shell, a timeout, and no interactive prompts.
 The inspector refreshes status on open, after jobs, Git commands, and
 directory changes, including individual untracked files.
 Pull, branch switching, and branch deletion reject a dirty worktree or
-active Bureau jobs or Copilot CLI sessions in that repository. Branch
-deletion uses Git's safe delete.
+active Bureau jobs or native sessions in that repository. Each provider
+reports sessions started outside Bureau through the optional
+`active_directories` operation, currently only Copilot. A failed check blocks
+only that provider's chats; for the others it is logged. Branch deletion uses
+Git's safe delete.
 
 Commit asks whether to use only existing staged changes when present;
 otherwise it runs `git add .`. Without a subject, the `/autoname` runner

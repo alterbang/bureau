@@ -33,7 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Copilot's local statistics list the month's sessions again.
 - Chats from the other providers stay in the list when the Copilot CLI is not installed.
-- `/git branch switch` and `/git branch delete` work when Copilot has never been used.
+- `/git branch switch`, `/git branch delete` and `/git pull` work when Copilot has never been used,
+  and a problem reading its sessions no longer blocks chats of other providers.
 - Bureau installs again with the Claude SDK on Python 3.11.
 - Opening an old Claude chat no longer moves it to the top of the list as if it were recent.
 

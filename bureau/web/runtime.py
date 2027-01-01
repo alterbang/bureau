@@ -1238,6 +1238,7 @@ def create_copilot_adapter():
         run_sdk=lambda operation, timeout=30: run_sdk_operation(operation, timeout),
         session_state=lambda: SESSION_STATE_DIR,
         session_is_running=lambda path: session_is_running(path),
+        read_session_metadata=lambda path: read_session_metadata(path),
         attach_expired_interaction_status=lambda db, chat_id, messages:
             attach_expired_interaction_status(db, chat_id, messages),
         auto_model_response_timestamps=lambda db, chat_id:
@@ -2966,7 +2967,7 @@ def create_git_service(
         environment=CONFIG.environment if environment is None else environment,
         logger=LOGGER,
         read_session_metadata=read_session_metadata,
-        session_is_running=session_is_running,
+        provider_registry=PROVIDER_REGISTRY,
         refresh_job=refresh_job,
         generate_commit_message=(
             generate_git_commit_message
