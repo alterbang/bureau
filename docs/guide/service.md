@@ -31,9 +31,9 @@ rerun it while stopped to update an existing scheduled task to the hidden launch
 
 ## Temporary root access
 
-Available on Linux and Windows.
+Available on Linux, macOS and Windows.
 
-### Linux
+### Linux and macOS
 
 To let agents use `sudo` only when needed, choose **Enable** in
 **Settings → Agents → Temporary root access**, or type `/root 15m`, `/root 2h`
@@ -54,8 +54,8 @@ password, and keep a root shell open until you have tried again.
   <img src="../screenshots/root-en.png" width="480" alt="Temporary root access dialog with a duration of 2 hours and the system password field">
 </p>
 
-`sudo` must share its authorization between processes. Raspberry Pi OS already does;
-elsewhere, if Bureau asks for it, run this as the Bureau user:
+`sudo` must share its authorization between processes. Raspberry Pi OS already does,
+macOS normally does not. If Bureau asks for it, run this as the Bureau user:
 
 ```bash
 echo "Defaults:$(id -un) timestamp_type=global" | sudo tee /etc/sudoers.d/bureau-timestamp
@@ -64,6 +64,8 @@ sudo chmod 440 /etc/sudoers.d/bureau-timestamp && sudo visudo -c
 
 With this setting, using `sudo` in your own terminal also authorizes agents until
 `sudo` expires, usually 5 to 15 minutes. Run `sudo -K` to end it early.
+
+If the computer sleeps until `sudo` expires, access ends before the time you chose.
 
 ### Windows
 

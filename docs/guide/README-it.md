@@ -522,9 +522,9 @@ senza finestra.
 
 ### Accesso root temporaneo
 
-Disponibile su Linux e Windows.
+Disponibile su Linux, macOS e Windows.
 
-#### Linux
+#### Linux e macOS
 
 Per consentire `sudo` agli agenti solo quando serve, scegli **Attiva** in
 **Impostazioni → Agenti → Accesso root temporaneo**, oppure scrivi `/root 15m`,
@@ -546,8 +546,8 @@ tieni aperta una shell root finché non hai riprovato.
   <img src="../screenshots/root-it.png" width="480" alt="Finestra Accesso root temporaneo con durata di 2 ore e campo per la password di sistema">
 </p>
 
-`sudo` deve condividere l’autorizzazione tra i processi. Raspberry Pi OS lo fa già;
-altrove, se Bureau lo richiede, esegui con l’utente di Bureau:
+`sudo` deve condividere l’autorizzazione tra i processi. Raspberry Pi OS lo fa già,
+macOS di norma no. Se Bureau lo richiede, esegui con l’utente di Bureau:
 
 ```bash
 echo "Defaults:$(id -un) timestamp_type=global" | sudo tee /etc/sudoers.d/bureau-timestamp
@@ -557,6 +557,9 @@ sudo chmod 440 /etc/sudoers.d/bureau-timestamp && sudo visudo -c
 Con questa impostazione, anche usare `sudo` nel tuo terminale autorizza gli agenti
 fino alla scadenza di `sudo`, di solito da 5 a 15 minuti. Esegui `sudo -K` per
 chiuderla prima.
+
+Se il computer resta in stop fino alla scadenza di `sudo`, l’accesso termina prima del
+tempo scelto.
 
 #### Windows
 

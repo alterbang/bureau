@@ -1005,7 +1005,7 @@ MCP agiscono come l'utente del servizio. L'eliminazione controlla job e lock CLI
 I permessi delegati al provider non costituiscono un confine di sicurezza
 comune. Vedi anche [sicurezza e privacy](../SECURITY.md).
 
-L'accesso root temporaneo (`bureau/services/root_access.py`, solo Linux) usa la
+L'accesso root temporaneo (`bureau/services/root_access.py`, Linux e macOS) usa la
 cache di `sudo`, senza componenti privilegiati. La finestra è globale: gli agenti
 condividono UID e, per Copilot e Codex, anche il processo, quindi un limite per
 sessione non sarebbe reale. Per questo richiede la password di sistema e non un
@@ -1013,7 +1013,9 @@ semplice interruttore, che un agente potrebbe attivare. La password è verificat
 con `sudo -k -v`, che ignora la cache: con la sola `sudo -v` una finestra già
 aperta si potrebbe prolungare con qualsiasi password. Un thread rinnova la cache
 fino alla scadenza e poi la svuota con `sudo -K`. Lo stato è solo in memoria: se
-Bureau termina in modo anomalo, l'accesso scade con il timeout di `sudo`.
+Bureau termina in modo anomalo, l'accesso scade con il timeout di `sudo`. Lo stesso
+accade se il computer resta sospeso oltre quel timeout: al risveglio il rinnovo fallisce
+e la finestra si chiude.
 
 Su Windows (`bureau/services/windows_root_access.py`) la conferma è il prompt UAC, che
 avvia `root_helper.py` elevato nella sessione dell'utente: nessun servizio permanente.

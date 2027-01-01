@@ -847,14 +847,16 @@ and MCP tools run as the service user. Chat deletion checks jobs and CLI
 locks. A provider's delegated permissions are not a common security
 boundary. See [security and privacy](../SECURITY.md).
 
-Temporary root access (`bureau/services/root_access.py`, Linux only) relies on
+Temporary root access (`bureau/services/root_access.py`, Linux and macOS) relies on
 the `sudo` credential cache, with no privileged component. The window is global:
 agents share a UID and, for Copilot and Codex, a process, so a per-session limit
 would not be real. It asks for the system password because an agent could flip a
 plain switch. The password is verified with `sudo -k -v`, which ignores the cache:
 with `sudo -v` alone, any password could extend an open window. A thread renews the
 cache until the deadline and then clears it with `sudo -K`. State is only in memory:
-if Bureau crashes, access ends with the `sudo` timeout.
+if Bureau crashes, access ends with the `sudo` timeout. The same happens
+if the computer sleeps past that timeout: on wake-up the renewal fails and the window
+closes.
 
 On Windows (`bureau/services/windows_root_access.py`) the UAC prompt is the
 confirmation and starts an elevated `root_helper.py` in the user's session: there is no

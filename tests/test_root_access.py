@@ -155,11 +155,27 @@ class RootAccessServiceTests(unittest.TestCase):
             self.assertEqual(service.status(check_passwordless=True)[1], 503)
         self.assertNotIn(PASSWORD, "\n".join(logs.output))
 
-    def test_supported_only_on_linux_for_regular_users(self):
+    def test_supported_on_linux_and_macos_for_regular_users(self):
         with patch.object(root_access.os, "access", return_value=True), \
                 patch.object(root_access.os, "geteuid", return_value=1000, create=True):
-            self.assertTrue(RootAccessService.supported("linux"))
+            for platform in ("linux", "darwin"):
+                self.assertTrue(RootAccessService.supported(platform), platform)
             self.assertFalse(RootAccessService.supported("win32"))
+            with patch.object(root_access.os, "geteuid", return_value=0, create=True):
+                self.assertFalse(RootAccessService.supported("darwin"))
+            with patch.object(root_access.os, "access", return_value=False):
+                self.assertFalse(RootAccessService.supported("darwin"))
+
+    def test_clock_counts_suspension_on_each_platform(self):
+        for platform, expected in (("linux", "boottime"), ("darwin", "monotonic")):
+            clocks = SimpleNamespace(
+                CLOCK_MONOTONIC="monotonic", clock_gettime=lambda clock: clock,
+            )
+            if platform == "linux":  # Missing from Python on macOS.
+                clocks.CLOCK_BOOTTIME = "boottime"
+            with patch.object(root_access, "time", clocks), \
+                    patch.object(root_access.sys, "platform", platform):
+                self.assertEqual(root_access.boot_clock(), expected)
 
 
 class RootAccessRouteTests(unittest.TestCase):

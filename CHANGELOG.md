@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Temporary root access on macOS**, with the system password as on Linux. macOS normally needs the
+  one-time `sudo` setting described in the service guide.
+
 ## [0.9.0] - 2027-01-01
 
 **Bureau on the Mac, and Codex on a par.** Bureau now installs on macOS. Codex

@@ -1456,7 +1456,7 @@
   "rootAccess.remaining.d": "{count}g",
   "rootAccess.password": "Password di sistema (sudo)",
   "rootAccess.syntax": "Sintassi: /root [durata], per esempio /root 15m, /root 2h o /root 3g; /root off per revocare",
-  "api.rootAccess.unavailable": "L'accesso root temporaneo richiede Windows, oppure Linux con sudo e un utente diverso da root",
+  "api.rootAccess.unavailable": "L'accesso root temporaneo richiede Windows, oppure Linux o macOS con sudo e un utente diverso da root",
   "api.rootAccess.invalidDuration": "Durata non valida: da 1 minuto a 30 giorni",
   "api.rootAccess.wrongPassword": "Password di sistema errata",
   "api.rootAccess.sudoFailed": "sudo non ha concesso l'accesso; controlla i log di Bureau",

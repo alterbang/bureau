@@ -77,6 +77,10 @@ L'accesso root su Windows è provato con l'helper reale ma non elevato. Il promp
 collaudato a mano su Windows: conferma, annullamento, `bureau-root whoami /groups`
 con livello High, revoca, riavvio di Bureau e `stop.ps1` con l'accesso attivo.
 
+Su Linux e macOS i test simulano `sudo`. Su macOS collaudare a mano password errata,
+errore senza `timestamp_type=global`, `sudo -n` da un agente, rinnovo oltre 5 minuti,
+scadenza, revoca e riavvio di Bureau con l'accesso attivo.
+
 ## Comandi
 
 ```bash

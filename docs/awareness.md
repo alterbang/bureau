@@ -34,8 +34,8 @@ them.
 - `/image` requests a generated image.
 - `/autoname` renames the chat.
 - `/root 15m` (or `2h`, `3d`) lets agents run commands as root or administrator for that
-  time, after the user confirms. On Linux use `sudo -n`; on Windows prefix the command
-  with `bureau-root`, for example `bureau-root powershell -NoProfile -File C:\path\script.ps1`:
+  time, after the user confirms. On Linux and macOS use `sudo -n`; on Windows prefix
+  the command with `bureau-root`, for example `bureau-root powershell -NoProfile -File C:\path\script.ps1`:
   it takes no input, and complex commands belong in a script. If access is not active,
   suggest `/root`; never ask for a password in the chat.
 

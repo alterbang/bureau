@@ -12,8 +12,8 @@ Bureau.
   plugins. Changes to CLI skills and plugins can affect other projects too.
 - **Temporary root access.** While [root access](docs/guide/service.md#temporary-root-access)
   is active, agents in every chat can run commands as root or administrator, and
-  can make that access permanent. On Linux the system password is passed to `sudo`
-  and never stored; on Windows you confirm a UAC prompt. This limits mistakes; it does not contain a hostile agent, which runs
+  can make that access permanent. On Linux and macOS the system password is
+  passed to `sudo` and never stored; on Windows you confirm a UAC prompt. This limits mistakes; it does not contain a hostile agent, which runs
   as the same user as Bureau.
 - **Stored data.** Bureau stores a password hash, not the password. Protect
   the service account and its backups. The keys for encrypted Direct Line

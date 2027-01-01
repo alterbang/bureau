@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 
@@ -12,12 +13,16 @@ from bureau.core.service_result import localized_message
 SUDO = "/usr/bin/sudo"
 UNIT_SECONDS = {"m": 60, "h": 3600, "d": 86400}
 MAX_SECONDS = 30 * 86400
-# Shorter than the default sudo timeout, which is 5 minutes upstream.
+# Shorter than the default sudo timeout: 5 minutes upstream and on macOS.
 REFRESH_SECONDS = 240
 
 
 def boot_clock():
     """Monotonic time that also counts system suspension."""
+    if sys.platform == "darwin":
+        # No CLOCK_BOOTTIME on macOS, where CLOCK_MONOTONIC keeps counting during
+        # sleep; time.monotonic() stops.
+        return time.clock_gettime(time.CLOCK_MONOTONIC)
     return time.clock_gettime(time.CLOCK_BOOTTIME)
 
 
@@ -48,7 +53,8 @@ class RootAccessService:
 
     @classmethod
     def supported(cls, platform):
-        return platform == "linux" and os.geteuid() != 0 and os.access(SUDO, os.X_OK)
+        return (platform in ("linux", "darwin") and os.geteuid() != 0
+                and os.access(SUDO, os.X_OK))
 
     def _run(self, *command, password=None):
         source = {"input": f"{password}\n"} if password is not None else {
