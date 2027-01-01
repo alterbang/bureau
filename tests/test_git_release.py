@@ -1,5 +1,6 @@
 import isolated_env
 import json
+import os
 import subprocess
 import tempfile
 import threading
@@ -44,7 +45,7 @@ class GitReleaseTests(unittest.TestCase):
             return subprocess.run(args, **kwargs)
 
         self.service = SimpleNamespace(
-            run_process=run, environment={}, github_auth_lock=threading.Lock(),
+            run_process=run, environment={"PATH": os.environ["PATH"]}, github_auth_lock=threading.Lock(),
             load_default_user=lambda _db: "", switch_repository_github_account=lambda *_: None,
             build_release_prompt=lambda tag, previous_tag, commits, _db: (
                 self.release_prompts.append((tag, previous_tag, commits))
