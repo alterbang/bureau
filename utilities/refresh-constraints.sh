@@ -23,6 +23,12 @@ trap 'rm -rf -- "$temporary"' EXIT
             print "cryptography==48.0.1; sys_platform == '"'darwin'"' and platform_machine == '"'x86_64'"'"
             next
         }
+        /^rpds-py==/ {
+            print $0 "; python_version >= '"'3.12'"'"
+            print "# Last release for Python 3.11."
+            print "rpds-py==2026.9.1; python_version < '"'3.12'"'"
+            next
+        }
         { print }
     '
 } > constraints.txt
