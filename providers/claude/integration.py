@@ -672,8 +672,11 @@ class ClaudeProvider:
         entries = self._transfer_entries(transcript)
         for entry in entries:
             entry["cwd"] = str(directory)
+        # Compact like the SDK: its title reader lets a spaced "customTitle"
+        # win over a later compact one, which would hide every rename.
         return ("\n".join(
-            json.dumps(entry, ensure_ascii=False) for entry in entries
+            json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
+            for entry in entries
         ) + "\n").encode("utf-8")
 
     def receive_transfer(self, chat_id, title, transcript, directory, created_at):

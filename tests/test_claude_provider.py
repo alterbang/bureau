@@ -368,6 +368,39 @@ class ClaudeProviderTests(unittest.TestCase):
         with self.assertRaises((ValueError, json.JSONDecodeError)):
             module.validate_transfer_transcript(b"non-json\n")
 
+    def test_rewritten_transcripts_keep_the_compact_title_format(self):
+        # The SDK title reader lets `"customTitle": "..."` win over a later
+        # `"customTitle":"..."`, so a spaced entry would hide every rename.
+        from providers.claude import history
+
+        module = self.backend.PROVIDER_REGISTRY.module("claude")
+        source = Path(self.home.name).resolve()
+        target = source / "altrove"
+        transcript = (json.dumps({"type": "user", "cwd": str(source)}) + "\n" + json.dumps(
+            {"type": "custom-title", "customTitle": "Vecchio titolo"},
+        ) + "\n").encode()
+        compact = b'"customTitle":"Vecchio titolo"'
+        self.assertIn(compact, module.rewrite_transfer_transcript(transcript, target))
+
+        copied_id = str(uuid.uuid4())
+        project = self.projects / "-origine"
+        project.mkdir()
+        forked = project / f"{copied_id}.jsonl"
+        forked.write_bytes(transcript)
+        with patch.object(fake_sdk, "fork_session", create=True,
+                          return_value=types.SimpleNamespace(session_id=copied_id)), \
+                patch.object(fake_sdk, "project_key_for_directory",
+                             return_value="-altrove", create=True):
+            history.fork_to_directory(
+                "origine", source, target, "Copia",
+                valid_session=lambda _value: True,
+                session_file=lambda _value: forked,
+                projects_dir=self.projects,
+                logger=self.backend.LOGGER,
+            )
+        copied = self.projects / "-altrove" / f"{copied_id}.jsonl"
+        self.assertIn(compact, copied.read_bytes())
+
     def test_chat_turn_settings_are_validated_and_persisted(self):
         chat_id = self.create_chat()
         directory = Path(self.home.name) / "extra"

@@ -322,7 +322,10 @@ def fork_to_directory(chat_id, source_directory, target_directory, title, *,
                         if matches_source:
                             entry["cwd"] = str(target_directory)
                             changed_directory = True
-                    entries.append(json.dumps(entry, ensure_ascii=False))
+                    # Compact like the SDK, or its title reader ignores renames.
+                    entries.append(json.dumps(
+                        entry, ensure_ascii=False, separators=(",", ":"),
+                    ))
             if not changed_directory:
                 raise ValueError("la cronologia Claude non contiene la directory di origine")
             # Always write JSONL with LF, even on Windows (text mode would write CRLF).
