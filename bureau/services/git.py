@@ -242,6 +242,9 @@ class GitService:
 
         try:
             session_dirs = list(Path(session_state_dir).iterdir())
+        except FileNotFoundError:
+            # Copilot creates this directory on first use: no directory, no sessions.
+            session_dirs = []
         except OSError as exc:
             self.logger.error(
                 "Impossibile verificare sessioni attive per /git: %s", exc

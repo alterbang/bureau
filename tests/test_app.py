@@ -1320,7 +1320,13 @@ class BureauTests(unittest.TestCase):
         subprocess.run(["git", "add", "."], cwd=repository, check=True)
         subprocess.run(["git", "commit", "-m", "feature"], cwd=repository, check=True,
                        capture_output=True, text=True)
-        self.assertEqual(git_command("/git branch switch main").status_code, 200)
+        sessions = self.backend.SESSION_STATE_DIR
+        sessions.rename(self.config_dir / "moved-sessions")
+        sessions.write_text("not a directory")
+        self.assertEqual(git_command("/git branch switch main").status_code, 503)
+        sessions.unlink()
+        without_copilot = git_command("/git branch switch main")
+        self.assertEqual(without_copilot.status_code, 200, without_copilot.json())
         unmerged = git_command("/git branch delete feature")
         self.assertEqual(unmerged.status_code, 409)
         self.assertIn("not fully merged", unmerged.json()["error"])
