@@ -11,6 +11,6 @@
 - [Git from the chat](git.md): status, commits, branches and releases
 - [Images](images.md): generate, preview and download
 - [Copy, rewind and forward chats](sessions.md): try a variant, go back, change computer
-- [Customize](customize.md): themes, MCP servers, skills and statistics
-- [Run the service](service.md): restart, update, back up and uninstall
+- [Customize](customize.md): settings, themes, MCP servers, skills and usage
+- [Run the service](service.md): restart, update, temporary root access, back up and uninstall
 - [What runs locally](privacy.md): what stays on your computer and what leaves it

@@ -16,7 +16,7 @@ is separate from remote control.
 
 Install Bureau on your phone as a **progressive web app (PWA)**, straight
 from your browser. [Web Push notifications](connect.md#mobile-app-and-notifications)
-let you know when a task ends or Copilot or Claude needs your input,
+let you know when a task ends or Copilot, Claude or Codex needs your input,
 **even when the app is closed**.
 
 **[Take a session to another Bureau](sessions.md#forward-sessions-between-instances).**

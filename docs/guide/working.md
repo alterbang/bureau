@@ -15,7 +15,7 @@ When the agent is waiting for an answer, pick one of the options or use the free
 
 ## Steering the turn or queueing
 
-With Copilot and Claude, use turn steering to correct the direction right away (“Don’t modify the database”). Queue instead a follow-up step (“Now run the tests”): it starts only after the previous work succeeds.
+With Copilot, Claude and Codex, **Send now** corrects the direction right away (“Don’t modify the database”). **Queue** adds a follow-up step (“Now run the tests”): it starts only after the previous work succeeds.
 
 You can queue up to five undelivered messages per chat, in insertion order. Both steering and the queue accept text only and are not available while questions or plans are pending. After a restart check the queue: explicitly resume paused items and verify those with an uncertain outcome.
 
@@ -23,7 +23,7 @@ You can queue up to five undelivered messages per chat, in insertion order. Both
 
 Use the button in the chat header to open the right-hand panel. **Repository and Git** shows the branch and changed files, including untracked ones. The status refreshes when you open it, when work finishes, and after Git commands or directory changes.
 
-**Tools used** lists the agent’s operations. **Message queue** shows requests waiting. If the files you expect do not appear, check the chat’s folder first.
+**Tools used** lists the agent’s operations. **Message queue** shows requests waiting. For GitHub Copilot, **Session instructions** lists the instruction files used. If the files you expect do not appear, check the chat’s folder first.
 
 <p align="center">
   <img src="../screenshots/inspector-en.gif" width="840" alt="Animated demo: open the session inspector to see the current branch, modified files and tools the agent used.">
@@ -35,4 +35,4 @@ In **Claude turn settings** set the maximum spend in USD, the maximum turns, a f
 
 While it works you can steer the turn with a new message. If delivery is not confirmed, check the conversation before repeating it. Background tasks appear in the progress: use **Stop** to interrupt the selected one. Subagent messages are grouped under the tool that started them.
 
-Once the session exists and is idle, refresh the MCP status to see which servers are connected. Enable, disable or reconnect a server for the current session without changing the saved configuration.
+With a Claude chat open, **Settings → Tools** shows which MCP servers are connected to its session. Enable, disable or reconnect a server for that session without changing the saved configuration.

@@ -26,6 +26,7 @@ suggest them when useful. Availability depends on the provider; `/help` lists
 them.
 
 - `/cwd` chooses the working directory.
+- `/worktree` starts a new chat in a separate Git worktree, on its own `bureau/…` branch.
 - `/git` offers status, commit, pull, push, branch and release. Before commit,
   pull and push, Bureau selects the `gh` account that owns the GitHub remote,
   or the default account set in Bureau. Git commands you run in your own shell

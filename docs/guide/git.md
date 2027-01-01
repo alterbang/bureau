@@ -10,7 +10,7 @@ Use `/git status` to check the chat’s repository. To create a branch type `/gi
 
 With `/git commit` choose whether to include only what is staged when something is. Otherwise Bureau stages the files with `git add .`. Without an explicit message the configured provider receives the staged diff and proposes the text. Ask for revisions in the chat, confirm with OK or cancel: the files stay staged.
 
-For commit, pull and push on GitHub, Bureau looks for the remote’s owner among the accounts authenticated in `gh`. In **General → Default GitHub account** choose the alternative. The change does not alter the Git author, HTTPS credentials or SSH keys.
+For commit, pull and push on GitHub, Bureau looks for the remote’s owner among the accounts authenticated in `gh`. In **Settings → Git and titles → Default GitHub account** choose the alternative. The change does not alter the Git author, HTTPS credentials or SSH keys.
 
 ## Publishing a release
 

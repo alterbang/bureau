@@ -35,15 +35,32 @@ Funzionano anche **Antigravity** e **Copilot Studio**.
 
 - **Lasciarlo lavorare.** Attività e messaggi in coda restano sul server. Se cade la connessione o chiudi il browser il lavoro continua, e il telefono ti avvisa quando finisce.
 - **Riprendere qualsiasi sessione.** Le chat di Copilot, Claude e Codex avviate nel terminale compaiono in Bureau, raggruppate per progetto.
-- **Decidere dal telefono.** Nella modalità **Accept edits** di Claude i comandi shell aspettano te: apri la notifica e scegli **Consenti** o **Nega**.
+- **Decidere dal telefono.** Nelle modalità **Accept edits** di Claude e **Agent (chiedi approvazione)** di Codex l’agente chiede prima di procedere: apri la notifica e scegli **Consenti** o **Nega**.
 - **[Programmare i prompt](docs/guide/README-it.md#programmare-prompt-ricorrenti)** ogni ora, giorno, giorno feriale o settimana.
 - **[Dare a una chat il suo worktree](docs/guide/README-it.md#lavorare-in-un-worktree-separato)**, così due agenti lavorano sullo stesso repository.
 - **[Fare commit dalla chat](docs/guide/git.md)** (guida in inglese). Bureau propone il messaggio, tu lo correggi o lo confermi.
 - **Vedere cosa è successo.** Branch, file modificati, strumenti usati e messaggi in coda sono accanto alla conversazione.
 - **Cercare in tutte le chat** e aprire il messaggio esatto.
+- **[Concedere root per un tempo limitato](docs/guide/README-it.md#accesso-root-temporaneo)** su Linux e Windows. Un badge mostra il tempo residuo e permette di revocarlo.
 - **[Spostare una chat su un altro computer](docs/guide/README-it.md#inoltro-tra-istanze)** con Bureau.
 
 <p align="center"><img src="docs/screenshots/mobile-it.png" width="240" alt="La stessa sessione sul telefono"></p>
+
+### Prompt pianificati
+
+Ogni esecuzione apre una nuova chat, pronta da leggere quando vuoi.
+
+<p align="center">
+  <a href="docs/screenshots/scheduled-it.png"><img src="docs/screenshots/scheduled-it.png" width="840" alt="Pagina Pianificate con un controllo giornaliero delle dipendenze, le ultime esecuzioni e un riepilogo settimanale in pausa"></a>
+</p>
+
+### Impostazioni con ricerca
+
+Otto pagine, ciascuna con il suo stato attuale nell’indice.
+
+<p align="center">
+  <a href="docs/screenshots/settings-it.png"><img src="docs/screenshots/settings-it.png" width="840" alt="Impostazioni con l’indice delle pagine a sinistra e la pagina Agenti aperta"></a>
+</p>
 
 ## Installazione
 

@@ -44,8 +44,8 @@ Open Bureau’s HTTPS address on your device, then install it from the browser:
   Enable **Open as Web App** if shown, then tap **Add**. Web Push requires
   iOS or iPadOS 16.4 or later and the Home Screen app.
 
-Launch Bureau from the Home Screen and sign in. Under **Settings → General →
-Notifications**, select **Enable push notifications**, allow notifications,
+Launch Bureau from the Home Screen and sign in. Under **Settings →
+Notifications**, turn on **On for this device**, allow notifications,
 then select **Send test push**. Repeat on each device.
 
 Tap a task notification to open its chat. Your device must be able to reach

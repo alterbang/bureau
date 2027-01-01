@@ -13,20 +13,21 @@ Switch between English and Italian in **Settings → Appearance → Instance lan
    providers starts a separate chat. Use **New chat** to start another
    conversation with the same provider.
 
-3. Type `/` for available commands and `@` to mention a project file. If `/cwd` is available, use it to choose
+3. Type `/`, or select the **/** button, for available commands and `@` to mention a project file. If `/cwd` is available, use it to choose
    your project folder. Then try asking: *How do I run this project’s tests?*
 
 Open the **Session inspector** on the right to see Git status, tools used
 and queued messages. Select a section heading to expand or collapse it.
 Your browser remembers each section's state. Find a conversation again under
-**Folders** or **History**. **Search**, below Settings, finds words in the titles and messages of all chats and opens the exact message. When there are unread replies, a row above the list filters both views to those chats.
+**Folders** or **History**. **Search**, in the sidebar, finds words in the titles and messages of all chats and opens the exact message. When there are unread replies, a row above the list filters both views to those chats.
+
+<p align="center">
+  <img src="../screenshots/search-en.png" width="840" alt="Search results for trail, grouped by chat, with the matching words highlighted">
+</p>
 
 For GitHub Copilot, **Session instructions** lists the files reported by the
 SDK at the end of the last completed turn in Bureau, in the SDK's merge order.
 The list shows paths, not file contents.
-
-Long-press a received message, or open its context menu, to copy its
-original text or insert it as a Markdown quote in the composer.
 
 Avoid using the same session in Bureau and the CLI at once.
 **Delete** removes the native history, not just the sidebar entry.
@@ -45,7 +46,7 @@ sandbox. During a turn, steer the current task or queue a separate message.
 The available reasoning levels depend on the selected model.
 
 For Claude, Codex and GitHub Copilot, the circle below the composer shows context usage
-after each turn when available. Select it for a breakdown if the model provides one.
+after each turn when available, and turns orange from 80%. Select it for a breakdown if the model provides one.
 
 ## Tell the agent about Bureau
 
@@ -76,7 +77,7 @@ it, or press Tab in the empty composer, then edit or send it. Turn it off in
 
 ## Slash commands and the project
 
-Type `/` for the suggestions available in the chat or `/help` for the list. With `/cwd`, or by selecting the folder name below the composer, open the project picker. If the chat cannot change folder, as with a Claude chat already started or with Antigravity, the picker opens a new chat in the folder you choose. If the provider allows the change, `/cwd path` sets the directory directly. Check the path before asking for edits.
+Type `/` for the suggestions available in the chat or `/help` for the list. With GitHub Copilot the suggestions include its own commands and the enabled skills. With `/cwd`, or by selecting the folder name below the composer, open the project picker. If the chat cannot change folder, as with a Claude chat already started or with Antigravity, the picker opens a new chat in the folder you choose. If the provider allows the change, `/cwd path` sets the directory directly. Check the path before asking for edits.
 
 When work is done, `/autoname` generates a title using up to 24 recent text messages (12,000 characters). The content is sent to the provider chosen for titles, which may differ from the chat’s agent.
 
@@ -84,4 +85,4 @@ When work is done, `/autoname` generates a title using up to 24 recent text mess
 
 With **Attach file** add material to the request if the provider supports it. Say what to check, for example “Compare these two screenshots”. Verify what you send to the provider, especially if the files contain private data.
 
-Press and hold a reply, or open its context menu, to copy the original text or insert it into the draft as a Markdown quote. The eye menu shows or hides the activity, tools and reasoning details that are available: it changes the view, not the agent’s work.
+Select **⋯** next to a reply, long-press it or open its context menu to copy the original text or insert it into the draft as a Markdown quote. The eye menu shows or hides the activity, tools and reasoning details that are available: it changes the view, not the agent’s work.

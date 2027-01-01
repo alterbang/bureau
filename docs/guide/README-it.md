@@ -9,9 +9,9 @@
 
 - **Per iniziare:** [Installazione](#installazione), [configurazione dei provider](#configura-i-tuoi-provider) e [accesso dal browser](#accedi-dal-browser), anche [fuori casa](#fuori-casa)
 
-- **Sessioni:** [La prima chat](#la-prima-chat), [statistiche](#statistiche-crediti-e-cache) e [inoltro tra istanze](#inoltro-tra-istanze)
+- **Sessioni:** [La prima chat](#la-prima-chat), [prompt ricorrenti](#programmare-prompt-ricorrenti), [impostazioni](#trovare-unimpostazione), [statistiche](#statistiche-crediti-e-cache) e [inoltro tra istanze](#inoltro-tra-istanze)
 
-- **Manutenzione:** [Gestione del servizio](#gestione-del-servizio) e [dati e backup](#dati-e-backup)
+- **Manutenzione:** [Gestione del servizio](#gestione-del-servizio), [accesso root temporaneo](#accesso-root-temporaneo) e [dati e backup](#dati-e-backup)
 
 - **Documentazione del progetto:** [Architettura](../ARCHITECTURE.md), [come contribuire](../../CONTRIBUTING.md), [sicurezza e privacy](../../SECURITY.md) e [novità](../../CHANGELOG.md)
 
@@ -77,7 +77,7 @@ delle sessioni di Copilot CLI](https://docs.github.com/en/copilot/concepts/secur
 
 Installa Bureau sul telefono come **app web progressiva (PWA)** direttamente
 dal browser. Le [notifiche Web Push](#app-mobile-e-notifiche) ti avvisano
-quando termina un lavoro o quando Copilot o Claude ti fanno una domanda,
+quando termina un lavoro o quando Copilot, Claude o Codex ti fanno una domanda,
 **anche ad app chiusa**.
 
 **[Porta una sessione su un altro Bureau](#inoltro-tra-istanze).**
@@ -255,8 +255,8 @@ Apri l’indirizzo HTTPS di Bureau sul dispositivo e installa l’app dal browse
   Per le notifiche Web Push servono iOS o iPadOS 16.4 o successivo e l’app
   aggiunta alla schermata Home.
 
-Apri Bureau dalla schermata Home e accedi. In **Impostazioni → Generali →
-Notifiche** scegli **Attiva notifiche push**, concedi il permesso e tocca
+Apri Bureau dalla schermata Home e accedi. In **Impostazioni → Notifiche**
+attiva **Attive su questo dispositivo**, concedi il permesso e tocca
 **Invia push di prova**. Ripeti su ogni dispositivo.
 
 Tocca la notifica di un lavoro per aprire la chat corrispondente. Per farlo,
@@ -280,7 +280,7 @@ Puoi scegliere tra italiano e inglese in **Impostazioni → Aspetto → Lingua d
    provider apri una chat separata. Usa **Nuova chat** per iniziare un’altra
    conversazione con lo stesso provider.
 
-3. Digita `/` per vedere i comandi disponibili e `@` per citare un file del progetto. Se trovi `/cwd`, usalo per
+3. Digita `/`, o premi il pulsante **/**, per vedere i comandi disponibili e `@` per citare un file del progetto. Se trovi `/cwd`, usalo per
    scegliere la cartella del progetto, oppure premi il nome della cartella sotto
    il composer. Se la chat non può cambiare cartella, come una chat Claude già
    avviata o una chat Antigravity, se ne apre una nuova in quella scelta. Poi prova a chiedere: *Come si
@@ -289,13 +289,17 @@ Puoi scegliere tra italiano e inglese in **Impostazioni → Aspetto → Lingua d
 Apri l’**Ispettore sessione** a destra per vedere lo stato Git, gli strumenti
 usati e i messaggi in coda. Seleziona il titolo di un riquadro per espanderlo
 o comprimerlo: il browser ricorda lo stato di ogni riquadro.
-Ritrovi le conversazioni in **Cartelle** o **Cronologia**. **Cerca**, sotto Impostazioni, trova parole nei titoli e nei messaggi di tutte le chat e apre il punto esatto. Quando ci sono risposte non lette, una riga sopra l'elenco filtra entrambe le viste mostrando solo quelle chat.
+Ritrovi le conversazioni in **Cartelle** o **Cronologia**. **Cerca**, nella barra laterale, trova parole nei titoli e nei messaggi di tutte le chat e apre il punto esatto. Quando ci sono risposte non lette, una riga sopra l'elenco filtra entrambe le viste mostrando solo quelle chat.
+
+<p align="center">
+  <img src="../screenshots/search-it.png" width="840" alt="Risultati della ricerca di sentiero, raggruppati per chat, con le parole trovate evidenziate">
+</p>
 
 Per GitHub Copilot, **Istruzioni della sessione** elenca i file riportati
 dall’SDK alla fine dell’ultimo turno completato in Bureau, nell’ordine in cui
 l’SDK li combina. L’elenco mostra i percorsi, non il contenuto dei file.
 
-Tieni premuto un messaggio ricevuto, oppure apri il suo menu contestuale,
+Premi **⋯** accanto a un messaggio ricevuto, tienilo premuto o apri il suo menu contestuale
 per copiarne il testo originale o inserirlo come citazione Markdown nel composer.
 
 Evita di usare la stessa sessione contemporaneamente da
@@ -318,7 +322,7 @@ senza sandbox. Durante un turno puoi correggere le istruzioni in corso o mettere
 in coda un messaggio separato. I livelli di ragionamento dipendono dal modello.
 
 Per Claude, Codex e GitHub Copilot, il cerchio sotto il composer mostra dopo ogni turno
-l’uso del contesto, se disponibile. Selezionalo per vedere il dettaglio per
+l’uso del contesto, se disponibile, e diventa arancione dall’80%. Selezionalo per vedere il dettaglio per
 categoria quando il modello lo fornisce.
 
 ### Far conoscere Bureau all’agente
@@ -379,6 +383,14 @@ che chiedono conferma aspettano la tua risposta: scegline una che possa finire d
 sola, e solo per cartelle fidate. Le esecuzioni consumano limiti o crediti del
 provider.
 
+Premi **Nuova attività** per crearne una. Ogni attività mostra la prossima esecuzione e
+le ultime: selezionane una per aprire la sua chat. **Esegui ora** la avvia subito;
+**Metti in pausa** la conserva senza eseguirla.
+
+<p align="center">
+  <img src="../screenshots/schedule-it.gif" width="840" alt="Demo animata: apri Pianificate, crea un’attività che esegue i test nei giorni feriali alle 07:30 e trovi la prossima esecuzione nell’elenco.">
+</p>
+
 ### Lavorare in un worktree separato
 
 In una chat dentro un repository Git, scrivi `/worktree`, oppure premi il nome del
@@ -389,6 +401,10 @@ file ignorati, come `.env` o `node_modules`, non vengono copiati. La chat resta
 sotto la cartella del progetto originale. Eliminando la chat si rimuove il
 worktree, se non contiene modifiche fuori da un commit; il branch resta se ha
 commit non uniti altrove.
+
+<p align="center">
+  <img src="../screenshots/worktree-it.png" width="640" alt="Il menu del branch sotto il composer, con la voce Nuova chat in un worktree separato">
+</p>
 
 ### Copiare una chat o tornare a un messaggio precedente
 
@@ -403,6 +419,28 @@ successivo, non un messaggio inviato durante il turno.
 **Plan** di Claude attende approvazione prima di implementare; alle sue domande
 si può rispondere nella chat.
 
+### Trovare un’impostazione
+
+**Impostazioni** si apre su un indice di otto pagine. Ogni voce mostra lo stato attuale
+della sua pagina, per esempio gli agenti attivi o la versione installata. Scrivi in
+**Cerca** per andare direttamente a una singola impostazione. Sul telefono la pagina
+scorre sopra l’indice.
+
+| Pagina | Cosa contiene |
+| --- | --- |
+| **Aspetto** | Palette, sfondo, animazioni, logo in filigrana, lingua |
+| **Notifiche** | Notifiche push su questo dispositivo |
+| **Agenti** | Agenti attivi, Claude nel browser, suggerimenti di Claude, secret Direct Line, confronto funzionalità, accesso root temporaneo |
+| **Consumi** | Quote, limiti del piano e statistiche locali |
+| **Strumenti** | Server MCP, skill e plugin |
+| **Git e titoli** | Chi scrive titoli, commit e note di release; account GitHub predefinito |
+| **Accesso e dispositivi** | Certificato della CA, trasferimento delle chat tra istanze |
+| **Servizio** | Aggiornamenti, riavvio, log, versioni, guida interattiva |
+
+<p align="center">
+  <img src="../screenshots/settings-it.gif" width="840" alt="Demo animata: apri le Impostazioni, controlla i limiti del piano Claude nella pagina Consumi, poi cerca sfondo e vai a quell’impostazione.">
+</p>
+
 ### Statistiche, crediti e cache
 
 Apri **Impostazioni → Consumi**. Distingui la quota mensile
@@ -412,6 +450,10 @@ token e cache nei dettagli delle risposte per i turni registrati da Bureau.
 Per Claude controlla i limiti del piano,
 aggiornati dopo ogni turno; richiedono un abbonamento Claude. Le statistiche locali
 non sono una fattura: uno zero può indicare che non sono stati registrati eventi.
+
+<p align="center">
+  <img src="../screenshots/usage-it.png" width="840" alt="Pagina Consumi con la quota mensile di GitHub Copilot e i crediti giornalieri registrati in locale">
+</p>
 
 Nei dettagli di una risposta Copilot, i crediti riguardano il turno. La percentuale
 di cache indica quanti token di input sono stati letti dalla cache, non lo sconto
@@ -499,6 +541,10 @@ Impostazioni segnalano `NOPASSWD`, trova la regola con
 `sudo grep -r NOPASSWD /etc/sudoers /etc/sudoers.d`. Prima di rimuoverla con
 `visudo`, esegui `sudo -k; sudo -v` per verificare di conoscere la password e
 tieni aperta una shell root finché non hai riprovato.
+
+<p align="center">
+  <img src="../screenshots/root-it.png" width="480" alt="Finestra Accesso root temporaneo con durata di 2 ore e campo per la password di sistema">
+</p>
 
 `sudo` deve condividere l’autorizzazione tra i processi. Raspberry Pi OS lo fa già;
 altrove, se Bureau lo richiede, esegui con l’utente di Bureau:

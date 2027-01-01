@@ -50,6 +50,10 @@ warns about `NOPASSWD`, find the rule with `sudo grep -r NOPASSWD /etc/sudoers /
 Before removing it with `visudo`, run `sudo -k; sudo -v` to check that you know the
 password, and keep a root shell open until you have tried again.
 
+<p align="center">
+  <img src="../screenshots/root-en.png" width="480" alt="Temporary root access dialog with a duration of 2 hours and the system password field">
+</p>
+
 `sudo` must share its authorization between processes. Raspberry Pi OS already does;
 elsewhere, if Bureau asks for it, run this as the Bureau user:
 

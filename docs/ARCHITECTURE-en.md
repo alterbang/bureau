@@ -123,6 +123,12 @@ Antigravity share `providers/jsonrpc.py`. An absent module or SDK makes
 that provider unavailable without preventing startup, erasing its sessions
 or preferences, or breaking statistics for other providers.
 
+Settings is an index (`static/modules/settings-index.js`) with eight pages in
+`index.html`. Each setting is a `data-settings-item` block with a title and
+keywords: search reads these blocks, not a separate list. Modules write their
+page's state to the index through `onSummary`. Index and page share the central
+panel next to the sidebar; when there is no room for both, one shows at a time.
+
 Tests create isolated apps with temporary configuration. `TestClient`
 drives lifespan for route tests; HTTP behavior tests use a real local
 Uvicorn listener, including HTTPS. Service and adapter tests inject
@@ -215,6 +221,14 @@ the `commands` field: from chat metadata after a turn, otherwise from the model
 catalog. Claude's selection is in `providers/claude/commands.py`; `/clear` is
 excluded because it changes the session ID and the turn would be rejected.
 
+For GitHub Copilot, `GET /api/composer-commands` reads the SDK commands and the
+enabled, invocable skills of the chat directory, even before the first turn.
+`providers/copilot/commands.py` admits commands that return text or a prompt
+managed by Bureau; subcommands that change settings, permissions or sessions
+are excluded. Skills are checked again in the session before invocation. Local
+output is transient; prompts returned by the SDK follow the normal turn, and
+`/plan <prompt>` uses Bureau's approval without changing the chat's saved mode.
+
 #### Session copy
 
 Copy in the session menu opens a directory picker. For Copilot or Claude
@@ -268,12 +282,37 @@ to the selected provider and applies only the returned title to the original cha
 
 `/cwd` sets `working_directory` if the provider allows it. With no
 argument it opens a picker rooted at Home, the service directory, or the
-chat directory. If no chat is active or pending, the UI creates one for
+chat directory. If the chat cannot change directory (`can_change` from
+`/api/directories`), the picker opens a new chat in the chosen one with the same
+provider. If no chat is active or pending, the UI creates one for
 the selected provider if it supports working directories.
 `POST /api/new-chat` stores cwd immediately in `chats`, inheriting it from
 `source_chat_id` when available and otherwise using the service directory.
 The response lets the UI show cwd before the first prompt. Unstarted
 Copilot chats are not listed because the sidebar uses native sessions.
+
+#### Scheduled tasks
+
+Lifespan starts a check every 20 seconds on the shared loop; SQLite and
+submissions stay on a worker. A due task is claimed by updating `next_run_at`
+before it starts, then creates a chat and submits to it with the same services
+as the routes, outside an HTTP request. Times are the host's local time. If the
+service was down, one run is caught up within seven days; if the previous run is
+still in progress, the new one is recorded as skipped. The outcome is the job's;
+`scheduled_runs` only adds failures to start and keeps the last 50 runs. Modes
+that ask for approval wait for the user as in any chat.
+
+#### Separate worktrees
+
+`/api/new-chat` with `worktree: true` creates a worktree from the `HEAD` of the
+requested directory, in `worktrees/<repository>/chat-<id>` of the profile and on
+branch `bureau/chat-<id>`; uncommitted changes and ignored files stay in the
+source checkout. The `worktrees` table links it to the source directory, used to
+group the chat in the sidebar. Deleting the last chat removes the worktree with
+`git worktree remove` without `--force`, only if `git status` is empty; the branch
+is deleted with `git branch -d`, so unmerged commits remain. Git-ignored files in
+the worktree are lost. The next creation removes clean worktrees of chats that
+were never started and are more than a day old.
 
 #### Git and publishing releases
 

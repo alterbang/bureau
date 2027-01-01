@@ -35,15 +35,32 @@ Bureau adds no account, no relay and no telemetry of its own.
 
 - **Leave it running.** Jobs and queued messages stay on the server. Lose the connection or close the browser: the work goes on, and your phone tells you when it ends.
 - **Pick up any session.** Copilot, Claude and Codex chats started in the terminal appear in Bureau, grouped by project.
-- **Decide from the phone.** In Claude's **Accept edits** mode, shell commands wait for you: open the notification and choose **Allow** or **Deny**.
+- **Decide from the phone.** In Claude's **Accept edits** and Codex's **Agent (request approval)** modes, the agent asks before going further: open the notification and choose **Allow** or **Deny**.
 - **[Schedule prompts](docs/guide/automate.md)** every hour, day, weekday or week.
 - **[Give a chat its own worktree](docs/guide/automate.md#work-in-a-separate-worktree)**, so two agents can work on one repository.
 - **[Commit from the chat](docs/guide/git.md).** Bureau proposes the message; you revise or confirm it.
 - **See what happened.** Branch, changed files, tools used and queued messages sit next to the conversation.
 - **Search every chat** and open the exact message.
+- **[Grant root for a limited time](docs/guide/service.md#temporary-root-access)** on Linux and Windows. A badge shows the time left and revokes it.
 - **[Move a chat to another computer](docs/guide/sessions.md#forward-sessions-between-instances)** that runs Bureau.
 
 <p align="center"><img src="docs/screenshots/mobile-en.png" width="240" alt="The same session on a phone"></p>
+
+### Prompts on a schedule
+
+Each run opens a new chat, ready to read when you are.
+
+<p align="center">
+  <a href="docs/screenshots/scheduled-en.png"><img src="docs/screenshots/scheduled-en.png" width="840" alt="Scheduled page with a daily dependency check, its latest runs and a paused weekly summary"></a>
+</p>
+
+### Settings you can search
+
+Eight pages, each with its current state in the index.
+
+<p align="center">
+  <a href="docs/screenshots/settings-en.png"><img src="docs/screenshots/settings-en.png" width="840" alt="Settings with the index of pages on the left and the Agents page open"></a>
+</p>
 
 ## Install
 
@@ -118,8 +135,8 @@ notifications. [Details](docs/guide/privacy.md).
 | [Git](docs/guide/git.md) | Status, commits, branches, releases |
 | [Images](docs/guide/images.md) | Generate and preview |
 | [Copy, rewind, forward](docs/guide/sessions.md) | Move chats around |
-| [Customize](docs/guide/customize.md) | Themes, MCP servers, skills, statistics |
-| [Run the service](docs/guide/service.md) | Restart, update, back up, uninstall |
+| [Customize](docs/guide/customize.md) | Settings, themes, MCP servers, skills, usage |
+| [Run the service](docs/guide/service.md) | Restart, update, root access, back up, uninstall |
 | [Privacy](docs/guide/privacy.md) | What runs locally |
 
 To work on Bureau, read [CONTRIBUTING](CONTRIBUTING.md) and the
