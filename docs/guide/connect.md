@@ -12,8 +12,8 @@ that CA signs.
    **Settings → General → About → Certificate Trust Settings**.
 
 3. Open the HTTPS address printed by the installer or `status`. On another
-   device, replace `localhost` with the computer’s LAN name or private IP,
-   keeping the displayed port. Sign in with the password you set during installation.
+   device, replace `localhost` with the computer’s LAN name or private IP
+   (on a Mac, also its `.local` name), keeping the displayed port. Sign in with the password you set during installation.
 
 If you have a trusted certificate, skip the local CA steps. Before installing
 Bureau, set `BUREAU_TLS_CERT` and `BUREAU_TLS_KEY` in the service environment

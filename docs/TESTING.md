@@ -17,7 +17,7 @@ prima di creare l'applicazione. Il modulo imposta `HOME`, `USERPROFILE` e
 e imposta i percorsi delle CLI dei provider su file inesistenti.
 Le applicazioni di prova si creano con `create_test_backend()` e la
 factory `create_app(config)`; importare `app.py` non inizializza il runtime né
-crea dati. L'isolamento vale con la suite e con un singolo file, su Linux e
+crea dati. L'isolamento vale con la suite e con un singolo file, su Linux, macOS e
 Windows; non impostare `PYTHONPATH` o variabili d'ambiente aggiuntive per
 eseguire i test.
 
@@ -136,7 +136,8 @@ elencati in AGENTS segnala ogni riga come spazio finale, da cui
 modifiche documentali.
 
 Eseguire le verifiche su Linux a ogni modifica e anche su Windows quando
-la modifica tocca percorsi, file, processi o script PowerShell.
+la modifica tocca percorsi, file, processi o script PowerShell; su macOS quando
+tocca `deploy/macos/`, la supervisione launchd o il rilevamento degli indirizzi.
 Su Windows si eseguono inoltre i test PowerShell
 `tests\test_windows_*.ps1` con `powershell.exe -NoProfile -File`; usano
 `.venv\Scripts\python.exe`. Per l'intero ciclo Windows, inclusi suite Python,

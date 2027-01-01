@@ -221,7 +221,7 @@ accetterà tutti i certificati firmati da quella CA.
 
 3. Apri l’indirizzo HTTPS mostrato dall’installer o da `status`. Da un altro
    dispositivo sostituisci `localhost` con il nome del computer sulla LAN o
-   il suo IP privato, mantenendo la porta indicata. Accedi con la password
+   il suo IP privato (per un Mac, anche il nome `.local`), mantenendo la porta indicata. Accedi con la password
    scelta durante l’installazione.
 
 Se hai già un certificato attendibile, prima dell’installazione imposta

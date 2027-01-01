@@ -153,7 +153,7 @@ Installation, configuration, and usage: [guide](docs/guide/README.md).
   checks. Do not claim unverified successes.
 - Deployment tests must stub privileged commands and service managers without
   falling back to host executables. A temporary checkout or home does not
-  isolate systemd or Task Scheduler. Never run deployment smoke tests against
+  isolate systemd, launchd or Task Scheduler. Never run deployment smoke tests against
   the Bureau instance hosting the current session.
 - Update documentation only when durable project knowledge changes, not on
   every edit: ARCHITECTURE for flows, constraints, and decisions; README /

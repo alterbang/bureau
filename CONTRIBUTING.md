@@ -16,7 +16,10 @@ the service installer to contribute.
 If you plan to submit a pull request, fork the repository first and use
 your fork's URL in the clone command below.
 
-### Linux
+### Linux and macOS
+
+On macOS, create the virtualenv with Python 3.11+ from Homebrew or python.org:
+the `python3` in Apple's Command Line Tools is older.
 
 ```bash
 git clone https://github.com/alterbang/bureau.git
@@ -49,7 +52,7 @@ frontend files for your change. Isolated test suites are in `tests/`.
 Run the smallest test command covering your change first, then run the full
 suite for cross-cutting changes:
 
-### Python tests (Linux)
+### Python tests (Linux and macOS)
 
 ```bash
 # Single test file
@@ -58,6 +61,8 @@ suite for cross-cutting changes:
 # Full Python suite
 .venv/bin/python -m unittest discover -s tests
 ```
+
+On macOS, `test_install_linux.py` is expected to fail: the Linux scripts need GNU tools.
 
 ### JavaScript tests and syntax check
 

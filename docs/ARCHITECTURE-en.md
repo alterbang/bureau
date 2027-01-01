@@ -71,7 +71,7 @@ FastAPI and Uvicorn serve HTTPS on Linux, macOS, and Windows; Werkzeug hashes an
 verifies passwords. [`compatibility.json`](../compatibility.json) records
 verified CLI versions. `/api/versions` compares detected CLI and SDK versions
 with these references; mismatches are informational, not startup blockers.
-Tests run on Linux and Windows hosts, not in CI.
+Tests run on Linux, macOS, and Windows hosts, not in CI.
 
 Copilot SDK starts the authenticated local CLI runtime; Claude Agent SDK
 uses the local Claude Code CLI. Codex uses its app-server over stdio,
@@ -164,7 +164,7 @@ and focus on exit.
 
 ## Data and continuity
 
-Bureau's data lives in `~/.bureau/` on Linux and `%LOCALAPPDATA%\Bureau` on
+Bureau's data lives in `~/.bureau/` on Linux and macOS and `%LOCALAPPDATA%\Bureau` on
 Windows. Copilot sessions, configuration, usage, and locks remain in
 `~/.copilot/` (`%USERPROFILE%\.copilot` on Windows). Claude, Codex, and
 Antigravity likewise own their native session history. Only Studio uses
@@ -887,15 +887,18 @@ The systemd unit captures the shell's `PATH` and explicit CLI paths
 (`COPILOT_BIN`, `CLAUDE_BIN`, `CODEX_BIN`, `ANTIGRAVITY_BIN`), profile
 paths (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), and TLS paths. Change them with
 `sudo systemctl edit bureau.service`, without putting secrets in the unit.
+The macOS LaunchAgent captures the same variables but is rewritten at each
+install: to change them, stop Bureau and rerun `install.sh` with all of them
+set, because missing ones are removed.
 On Windows use persistent user environment variables. `status` points to
 the supervisor logs.
 
-Before modifying a systemd unit or task, scripts check that it belongs to
-the checkout and user. `stop` stops the systemd service or the Windows
+Before modifying a systemd unit, LaunchAgent, or task, scripts check that it belongs to
+the checkout and user. `stop` stops the systemd service, the LaunchAgent, or the Windows
 task and supervised process tree, then checks the configured HTTPS port
 is no longer listening. Stopping the task alone is insufficient: Windows
 records descendants before stopping it, and rechecks PID and creation
-time before killing survivors. Linux uninstall removes supervision and
+time before killing survivors. Linux and macOS uninstall removes supervision and
 the virtual environment, preserving checkout and data. Windows uninstall
 removes the checkout after confirmation and the Bureau data directory only
 after a separate confirmation; native provider profiles are untouched.
@@ -905,14 +908,14 @@ The installer stores the HTTPS port as an ASCII decimal integer in
 choice to the checkout; reinstall keeps the proposed default unless the
 user changes it. Only a missing file implies `7891`; invalid values fail.
 `Config.tls_port`, the local probe, and management scripts read this source,
-not a setting in the unit or task. On Windows, use `process_exists` with
+not a setting in the unit, LaunchAgent, or task. On Windows, use `process_exists` with
 `OpenProcess` instead of `os.kill(pid, 0)`, which terminates the process.
 Instance locking uses `msvcrt.locking`; files and subprocesses use explicit
 UTF-8 and runtime-written files use LF.
 
 ### HTTPS listener and certificates
 
-Uvicorn is the sole server on Linux and Windows: one process, one HTTPS
+Uvicorn is the sole server on Linux, macOS, and Windows: one process, one HTTPS
 listener on the configured port, no fallback HTTP port, and no trusted
 proxy headers. TLS or bind failure stops startup with nonzero status.
 Uvicorn's access log is disabled in favor of `bureau.access`. Shutdown
@@ -928,7 +931,8 @@ and key; a lone path is an error. This skips
 `SSLContext.load_cert_chain`, and leaves `/api/tls/ca` at 503 because no
 local CA is available to download. Otherwise Bureau generates and renews
 a CA under `bureau_tls/`. SANs come from the hostname, FQDN, name
-resolution, and `ip -j address show`, including private and RFC 6598
+resolution, and `ip -j address show` (on macOS, `ifconfig` and the Bonjour
+`<name>.local` name instead of `ip`), including private and RFC 6598
 shared space addresses. Only the local CA certificate is downloadable
 after login.
 

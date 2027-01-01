@@ -72,7 +72,7 @@ incerto. Le sezioni seguenti spiegano il motivo e le eccezioni.
 - [compatibility.json](../compatibility.json) registra le versioni delle CLI
   verificate; `/api/versions` le confronta con quelle rilevate e con le versioni
   SDK nei vincoli. Il confronto è informativo: una differenza non blocca l'uso.
-- Non c'è CI: le verifiche si eseguono sugli host reali, Linux e Windows;
+- Non c'è CI: le verifiche si eseguono sugli host reali, Linux, macOS e Windows;
   comandi e limiti sono descritti in [TESTING](TESTING.md).
 - Copilot SDK avvia il runtime CLI locale autenticato; Copilot Studio usa Direct Line
   dal backend; Claude usa il CLI Claude Code tramite Claude Agent SDK; Codex usa
@@ -192,7 +192,7 @@ endpoint o stream. All'uscita ripristina la vista e il focus precedenti.
 
 ## Dati e continuità
 
-I dati Bureau stanno in `~/.bureau/` su Linux e `%LOCALAPPDATA%\Bureau`
+I dati Bureau stanno in `~/.bureau/` su Linux e macOS e in `%LOCALAPPDATA%\Bureau`
 su Windows; sessioni, configurazione, consumi e lock Copilot restano in
 `~/.copilot/` (su Windows `%USERPROFILE%\.copilot`). La factory esegue la
 migrazione iniziale una sola volta in transazione e usa `PRAGMA user_version`;
@@ -1094,15 +1094,17 @@ Alla registrazione, l'unità systemd acquisisce il `PATH` della shell e i
 percorsi espliciti delle CLI (`COPILOT_BIN`, `CLAUDE_BIN`, `CODEX_BIN`,
 `ANTIGRAVITY_BIN`), dei profili (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) e della
 coppia TLS. Per modificarli usare `sudo systemctl edit bureau.service`,
-senza inserire segreti nell'unità. Su Windows usare variabili d'ambiente
-persistenti dell'utente. `status` indica dove leggere i log del supervisore.
+senza inserire segreti nell'unità. Il LaunchAgent macOS acquisisce le stesse
+variabili, ma viene riscritto a ogni installazione: per modificarle fermare Bureau
+e rieseguire `install.sh` impostandole tutte, perché quelle assenti vengono rimosse.
+Su Windows usare variabili d'ambiente persistenti dell'utente. `status` indica dove leggere i log del supervisore.
 
-I comandi verificano che unità o attività appartengano a clone e utente
-correnti prima di modificarle. `stop` arresta il servizio systemd o
-l'attività e l'albero di processi supervisionato Windows, poi verifica che
+I comandi verificano che unità, LaunchAgent o attività appartengano a clone e utente
+correnti prima di modificarle. `stop` arresta il servizio systemd,
+il LaunchAgent o l'attività e l'albero di processi supervisionato Windows, poi verifica che
 la porta HTTPS configurata non ascolti più. Su Windows la sola terminazione del task
 non basta: si registrano i discendenti prima di fermarlo e si ricontrollano
-PID e data di creazione prima di terminare i superstiti. Su Linux `uninstall`
+PID e data di creazione prima di terminare i superstiti. Su Linux e macOS `uninstall`
 rimuove supervisione e virtualenv, conservando clone e dati. Su Windows, dopo
 conferma, rimuove l'intero checkout; un'ulteriore conferma elimina anche la
 directory dati Bureau. I profili nativi dei provider restano invariati.
@@ -1113,11 +1115,11 @@ la scelta al checkout; la reinstallazione conserva il valore predefinito
 proposto se l'utente non ne seleziona un altro.
 Solo l'assenza del file implica il default `7891`; un valore non valido è un
 errore. `Config.tls_port`, la sonda HTTPS locale e gli script di gestione
-leggono questa configurazione; non è definita nell'unità systemd o nel task.
+leggono questa configurazione; non è definita nell'unità systemd, nel LaunchAgent o nel task.
 
 ### Listener HTTPS e certificati
 
-Uvicorn è l'unico server, identico su Linux e Windows: un processo, un solo
+Uvicorn è l'unico server, identico su Linux, macOS e Windows: un processo, un solo
 listener HTTPS sulla porta configurata, senza porta HTTP di ripiego o header proxy
 fidati. Un problema TLS o di bind interrompe l'avvio con esito non zero;
 l'access log Uvicorn è disattivato per evitare duplicati e `bureau.access`
@@ -1139,7 +1141,8 @@ generata una CA: `ensure_tls_certificates` non viene chiamata, la coppia è
 validata subito con `SSLContext.load_cert_chain` invece di scoprirne un errore
 al primo handshake, e `/api/tls/ca` resta 503 perché non c'è una CA locale da
 scaricare. Con la CA locale i SAN derivano da hostname, FQDN, risoluzione
-del nome e `ip -j address show`. Includono gli indirizzi privati e quelli
+del nome e `ip -j address show`; su macOS da `ifconfig` e dal nome Bonjour
+(`<nome>.local`) al posto di `ip`. Includono gli indirizzi privati e quelli
 dello spazio condiviso (RFC 6598). Dopo il login è possibile scaricare solo
 il certificato della CA locale. Il service worker è network-only: nessuna
 cache di API, credenziali o conversazioni.
