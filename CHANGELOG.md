@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
+**Bureau on the Mac, and Codex on a par.** Bureau now installs on macOS. Codex
+chats can be steered, queued, copied and rewound, and agents can get
+administrator access for a limited time. Includes the changes released in 0.8.8
+and 0.8.9.
+
 ### Added
 
 - **Temporary root access.** Turn it on in **Settings → Agents** or with `/root 15m`, `/root 2h` or
@@ -15,11 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   confirmation on the PC and can keep access until you sign out.
 - **macOS installer.** Bureau installs on Apple Silicon and Intel Macs as a LaunchAgent that starts
   at sign-in, with the same service commands and the same restart and updates from Settings.
+- **Codex:** a mode that asks for approval, steering and message queue, copy, rewind into a new chat,
+  reasoning levels, and context and token use.
+- **Copilot:** slash commands in the composer, including `/compact`, `/context`, `/review` and
+  `/research`.
+- Images with Windows drive paths are shown in answers.
 
 ### Changed
 
 - Folder, branch and usage move to a line below the composer, hidden on phones while the
-  keyboard is open. A circle fills up with Claude's context use and turns orange from 80%.
+  keyboard is open. A circle fills up with the context use of Claude, Codex and Copilot, and
+  turns orange from 80%.
 - Separate worktrees start from `/worktree` or from the branch name below the composer, no longer
   from a button in every new chat.
 - The folder name below the composer opens the project picker. If the chat cannot change folder,
@@ -37,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a problem reading its sessions no longer blocks chats of other providers.
 - Bureau installs again with the Claude SDK on Python 3.11.
 - Opening an old Claude chat no longer moves it to the top of the list as if it were recent.
+- Opening an existing chat no longer moves the focus to the composer.
+- On Windows, a browser opened from a chat no longer blocks restarts, and scheduled tasks with quoted
+  paths no longer stop Bureau from finding its own.
 
 ## [0.8.7] - 2026-12-27
 
@@ -180,6 +196,7 @@ before confirming.
 - Linux systemd service and Windows scheduled task.
 - Updates from stable GitHub Releases, confirmed in Settings or run from the terminal.
 
+[0.9.0]: https://github.com/alterbang/bureau/releases/tag/v0.9.0
 [0.8.7]: https://github.com/alterbang/bureau/releases/tag/v0.8.7
 [0.8.6]: https://github.com/alterbang/bureau/releases/tag/v0.8.6
 [0.8.5]: https://github.com/alterbang/bureau/releases/tag/v0.8.5
